@@ -1,0 +1,59 @@
+name: AMAN Closure 4 - Docker persistence verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/closure4-compose-retry.yml'
+permissions:
+  contents: read
+jobs:
+  compose:
+    if: github.event.repository.private == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and unpack cumulative source
+        run: |
+          echo 'cab591c95b6b24ec3ebab2305ac18e4509b58632d2a622d8dd22a1c20f7772f7  AMAN_FAMILY_Closure4_Cumulative.zip' | sha256sum --check
+          mkdir evidence
+          python3 .github/closure4/prepare.py --archive AMAN_FAMILY_Closure4_Cumulative.zip --source source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Correct persistence acceptance to use authenticated family membership
+        working-directory: source
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('tests/compose_acceptance.py')
+          s=p.read_text()
+          old="        assert c.get('/api/families/'+v['family_id']).json()['name']=='Fictional CI family'"
+          new="""        me=c.get('/api/me');assert me.status_code==200
+          assert any(f['id']==v['family_id'] and f['name']=='Fictional CI family' and f['role']=='owner' for f in me.json()['families'])
+          overview=c.get('/api/families/'+v['family_id']);assert overview.status_code==200 and overview.json()['role']=='owner'
+          assert any(e['event']=='family_created' for e in overview.json()['audit'])"""
+          assert s.count(old)==1
+          p.write_text(s.replace(old,new))
+          PY
+      - name: Disposable container and restart acceptance
+        working-directory: source
+        run: |
+          set -o pipefail
+          python -m pip install -r requirements-dev.txt
+          docker compose -p aman-ci -f deployment/compose.yaml config --quiet
+          docker compose -p aman-ci -f deployment/compose.yaml up -d --build
+          python tests/compose_acceptance.py create --state "$RUNNER_TEMP/aman-fictional.json" --fictional-data-only | tee ../evidence/compose-create.txt
+          docker compose -p aman-ci -f deployment/compose.yaml restart aman-staging
+          python tests/compose_acceptance.py verify --state "$RUNNER_TEMP/aman-fictional.json" --fictional-data-only | tee ../evidence/compose-verify.txt
+      - if: always()
+        working-directory: source
+        run: docker compose -p aman-ci -f deployment/compose.yaml down -v
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: AMAN-Closure4-compose-retry-evidence
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 7
