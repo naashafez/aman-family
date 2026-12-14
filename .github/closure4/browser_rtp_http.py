@@ -52,7 +52,9 @@ def run(base):
             assert all(x.evaluate('()=>amanTestMedia.starts===0') for x in pages)
             p.locator('#connect').click();k.locator('#connect').click()
             for x in pages:wait(x,"async()=>{if(!pc||pc.connectionState!=='connected')return false;return [...(await pc.getStats()).values()].some(s=>s.type==='inbound-rtp'&&(s.kind||s.mediaType)==='audio'&&s.bytesReceived>100)}",30)
-            for x in pages:assert x.evaluate('()=>connected && amanTestMedia.starts===1')
+            for x in pages:
+                wait(x,'()=>connected && amanTestMedia.starts===1 && statusKey==="callActive"',12)
+                expect(x.locator('#status')).to_have_text(x.evaluate('()=>extT("callActive")'))
             k.locator('#end').click()
             for x in pages:wait(x,'()=>amanTestMedia.stops===1',10)
             assert not errors,errors

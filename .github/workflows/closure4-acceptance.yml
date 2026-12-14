@@ -1,4 +1,4 @@
-name: AMAN Closure 4 - independent cumulative acceptance
+name: AMAN V1.0 RC - unified private acceptance
 on:
   workflow_dispatch:
   push:
@@ -31,6 +31,7 @@ jobs:
           cd source
           node tests/voice_route_vectors.js
           node --check aman/static/calls.js
+          python3 -m py_compile tests/compose_acceptance.py tests/browser_rtp_http.py tests/browser_no_route.py
   android:
     needs: source-check
     if: github.event.repository.private == true
@@ -107,7 +108,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: AMAN-Closure4-private-test-APKs
+          name: AMAN-V1-RC-private-test-APKs
           path: |
             source/android/app/build/outputs/apk/debug/*.apk
             source/android/demo/build/outputs/apk/debug/*.apk
@@ -205,6 +206,13 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -project ios/LocalWellbeing/AMANLocalWellbeing.xcodeproj -scheme AMANLocalWellbeing -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO build 2>&1 | tee ../evidence/ios-build.txt
+      - name: Run actual simulator UI smoke tests
+        working-directory: source
+        run: |
+          set -o pipefail
+          xcrun simctl list devices available -j > ../evidence/ios-devices.json
+          device=$(python3 -c 'import json; d=json.load(open("../evidence/ios-devices.json"))["devices"]; print(next(x["udid"] for key in sorted(d,reverse=True) if ".iOS-" in key for x in d[key] if x["isAvailable"] and x["name"].startswith("iPhone")))')
+          xcodebuild -project ios/LocalWellbeing/AMANLocalWellbeing.xcodeproj -scheme AMANLocalWellbeing -configuration Debug -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/AMANPrivateUITests.xcresult" test 2>&1 | tee ../evidence/ios-ui.txt
       - name: Publish iOS diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -269,7 +277,9 @@ jobs:
           docker compose -p aman-ci -f deployment/compose.yaml up -d --build
           python tests/compose_acceptance.py create --state "$RUNNER_TEMP/aman-fictional.json" --fictional-data-only | tee ../evidence/compose-create.txt
           docker compose -p aman-ci -f deployment/compose.yaml restart aman-staging
-          python tests/compose_acceptance.py verify --state "$RUNNER_TEMP/aman-fictional.json" --fictional-data-only | tee ../evidence/compose-verify.txt
+          python tests/compose_acceptance.py verify --state "$RUNNER_TEMP/aman-fictional.json" --fictional-data-only --keep-state | tee ../evidence/compose-verify.txt
+          docker compose -p aman-ci -f deployment/compose.yaml up -d --force-recreate
+          python tests/compose_acceptance.py verify --state "$RUNNER_TEMP/aman-fictional.json" --fictional-data-only | tee ../evidence/compose-recreated.txt
       - if: always()
         working-directory: source
         run: docker compose -p aman-ci -f deployment/compose.yaml down -v

@@ -1,6 +1,7 @@
 """Prepare an immutable private staging source; never download untrusted archives."""
 import argparse, hashlib, json, stat, zipfile, shutil
 from pathlib import Path, PurePosixPath
+from unified_rc import apply_unified
 BASE_SHA='cab591c95b6b24ec3ebab2305ac18e4509b58632d2a622d8dd22a1c20f7772f7'
 
 def replace_once(text,old,new):
@@ -31,7 +32,8 @@ function hasCandidate(sdp){return typeof sdp==='string'&&/^a=candidate:[^\r\n]+/
     p=source/'aman/release.py';s=p.read_text();p.write_text(replace_once(s,"VERSION='0.999-closure4'","VERSION='0.999-closure4-integration2'"))
     for name in ('browser_rtp_http.py','voice_route_vectors.js','browser_no_route.py'):
         shutil.copyfile(Path(__file__).with_name(name),source/'tests'/name)
-    print(json.dumps({'archive_sha256':BASE_SHA,'integration':'closure4-integration2','production_ready':False,'android_version_code':1004}))
+    apply_unified(source)
+    print(json.dumps({'archive_sha256':BASE_SHA,'integration':'1.0.0-rc-private','production_ready':False,'android_version_code':1005}))
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--archive',type=Path,required=True);parser.add_argument('--source',type=Path,required=True);a=parser.parse_args();prepare(a.archive,a.source)
