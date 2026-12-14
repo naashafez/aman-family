@@ -5,6 +5,8 @@ on:
     branches: [main, master]
     paths:
       - 'AMAN_FAMILY_Closure4_Cumulative.zip'
+      - '.github/closure4/**'
+      - '.github/workflows/closure4-acceptance.yml'
 permissions:
   contents: read
 concurrency:
@@ -21,8 +23,7 @@ jobs:
         run: |
           test -f AMAN_FAMILY_Closure4_Cumulative.zip
           echo 'cab591c95b6b24ec3ebab2305ac18e4509b58632d2a622d8dd22a1c20f7772f7  AMAN_FAMILY_Closure4_Cumulative.zip' | sha256sum --check
-          mkdir source
-          unzip -q AMAN_FAMILY_Closure4_Cumulative.zip -d source
+          python3 .github/closure4/prepare.py --archive AMAN_FAMILY_Closure4_Cumulative.zip --source source
           test -f source/android/settings.gradle.kts
           test -f source/tests/android_emulator_acceptance.py
       - uses: actions/setup-python@v5
@@ -117,8 +118,8 @@ jobs:
       - name: Verify and unpack cumulative source
         run: |
           echo 'cab591c95b6b24ec3ebab2305ac18e4509b58632d2a622d8dd22a1c20f7772f7  AMAN_FAMILY_Closure4_Cumulative.zip' | sha256sum --check
-          mkdir source evidence
-          unzip -q 'AMAN_FAMILY_Closure4_Cumulative.zip' -d source
+          mkdir evidence
+          python3 .github/closure4/prepare.py --archive AMAN_FAMILY_Closure4_Cumulative.zip --source source
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
@@ -137,6 +138,7 @@ jobs:
           python scripts/verify_native_labels.py | tee ../evidence/labels.txt
           for f in aman/static/*.js; do node --check "$f"; done
           node tests/area_vectors.js
+          node tests/voice_route_vectors.js
           set +e
           python scripts/release_preflight.py --commercial > ../evidence/release.json
           status=$?
@@ -170,8 +172,8 @@ jobs:
       - name: Verify and unpack cumulative source
         run: |
           echo 'cab591c95b6b24ec3ebab2305ac18e4509b58632d2a622d8dd22a1c20f7772f7  AMAN_FAMILY_Closure4_Cumulative.zip' | shasum -a 256 -c
-          mkdir source evidence
-          unzip -q 'AMAN_FAMILY_Closure4_Cumulative.zip' -d source
+          mkdir evidence
+          python3 .github/closure4/prepare.py --archive AMAN_FAMILY_Closure4_Cumulative.zip --source source
       - name: Generate iOS project
         working-directory: source/ios/LocalWellbeing
         run: |
@@ -199,8 +201,8 @@ jobs:
       - name: Verify and unpack cumulative source
         run: |
           echo 'cab591c95b6b24ec3ebab2305ac18e4509b58632d2a622d8dd22a1c20f7772f7  AMAN_FAMILY_Closure4_Cumulative.zip' | sha256sum --check
-          mkdir source evidence
-          unzip -q 'AMAN_FAMILY_Closure4_Cumulative.zip' -d source
+          mkdir evidence
+          python3 .github/closure4/prepare.py --archive AMAN_FAMILY_Closure4_Cumulative.zip --source source
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
@@ -230,8 +232,8 @@ jobs:
       - name: Verify and unpack cumulative source
         run: |
           echo 'cab591c95b6b24ec3ebab2305ac18e4509b58632d2a622d8dd22a1c20f7772f7  AMAN_FAMILY_Closure4_Cumulative.zip' | sha256sum --check
-          mkdir source evidence
-          unzip -q 'AMAN_FAMILY_Closure4_Cumulative.zip' -d source
+          mkdir evidence
+          python3 .github/closure4/prepare.py --archive AMAN_FAMILY_Closure4_Cumulative.zip --source source
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
@@ -276,8 +278,8 @@ jobs:
       - name: Verify and unpack cumulative source
         run: |
           echo 'cab591c95b6b24ec3ebab2305ac18e4509b58632d2a622d8dd22a1c20f7772f7  AMAN_FAMILY_Closure4_Cumulative.zip' | sha256sum --check
-          mkdir source evidence
-          unzip -q 'AMAN_FAMILY_Closure4_Cumulative.zip' -d source
+          mkdir evidence
+          python3 .github/closure4/prepare.py --archive AMAN_FAMILY_Closure4_Cumulative.zip --source source
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
