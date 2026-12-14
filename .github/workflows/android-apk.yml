@@ -69,10 +69,24 @@ jobs:
           api-level: 35
           target: google_apis
           arch: x86_64
-          disk-size: '4096M'
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          pre-emulator-launch-script: df -h "${ANDROID_AVD_HOME:?}"
+          # API 35's userdata image needs more space than the runner may have left after SDK setup.
+          # The job has already built the APKs and does not use the preinstalled native NDKs.
+          pre-emulator-launch-script: >-
+            set -eu;
+            [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ];
+            [ "${ANDROID_HOME:-}" = /usr/local/lib/android/sdk ];
+            available_kib() { df -Pk -- "${ANDROID_AVD_HOME:?}" | awk 'NR == 2 {print $4}'; };
+            for package in "$ANDROID_HOME"/ndk/*; do
+            [ "$(available_kib)" -lt 9437184 ] || break;
+            [ -f "$package/source.properties" ] || continue;
+            version="${package##*/}";
+            printf 'Removing unused NDK %s from this disposable runner\n' "$version";
+            sdkmanager --uninstall "ndk;$version";
+            done;
+            df -h -- "$ANDROID_AVD_HOME";
+            [ "$(available_kib)" -ge 9437184 ] || { echo 'Need 9 GiB free on the AVD filesystem after system-image installation' >&2; exit 1; }
           script: cd source && python tests/android_emulator_acceptance.py
       - name: Publish APKs only after acceptance passes
         if: success()
