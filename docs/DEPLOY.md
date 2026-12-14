@@ -39,6 +39,12 @@ export AMAN_KEYSTORE_FILE=$PWD/aman-release.jks AMAN_KEYSTORE_PASSWORD=... AMAN_
 ./gradlew :app:bundleRelease -PAMAN_API_URL=https://api.example.com/
 ```
 
+## لوحة الإدارة والدعم والاشتراكات
+
+- **لوحة الإدارة**: على `https://api.example.com/app/#/admin`. فيها الإحصاءات وتذاكر الدعم والرد عليها وقائمة العائلات. لتفعيلها ضع في `.env` رمزًا طويلًا: `AMAN_ADMIN_TOKEN=$(openssl rand -hex 24)`. إذا تُرك الرمز فارغًا تبقى واجهة الإدارة معطلة بالكامل.
+- **الاشتراكات**: تعمل حاليًا في وضع تجريبي (`AMAN_BILLING_PROVIDER=test`)، فلا يُخصم أي مبلغ. للنجاح استخدم البطاقة `4242424242424242`، وأي رقم ينتهي بـ `0002` يُرفض. ربط مزود دفع حقيقي (مثل Stripe أو iyzico أو Google Play Billing) يحتاج حسابك لدى المزود، وهو مرحلة لاحقة.
+- **حد الخطة المجانية**: `AMAN_FREE_CHILD_LIMIT=1` يسمح بطفل واحد دون اشتراك. إذا تُرك فارغًا يبقى كل شيء مجانيًا.
+
 ## الإشعارات الفورية (اختياري)
 
 1. أنشئ مشروعًا في Firebase، ومنه حساب خدمة (Service Account) بصلاحية Firebase Cloud Messaging.

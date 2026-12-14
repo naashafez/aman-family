@@ -12,7 +12,7 @@ import uuid
 from pathlib import Path
 
 from sqlalchemy import (
-    ForeignKey, Index, Integer, String, Text, UniqueConstraint, create_engine, event,
+    BigInteger, ForeignKey, Index, Integer, String, Text, UniqueConstraint, create_engine, event,
 )
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
@@ -185,6 +185,56 @@ class Event(Base):
     alert: Mapped[int] = mapped_column(Integer, default=0)
     read: Mapped[int] = mapped_column(Integer, default=0)
     created: Mapped[int] = mapped_column(Integer, default=now)
+
+
+class Subscription(Base):
+    """One row per family that ever paid. No row (or an expired period) means the free plan."""
+    __tablename__ = "subscriptions"
+    family_id: Mapped[str] = mapped_column(ForeignKey("families.id", ondelete="CASCADE"), primary_key=True)
+    plan: Mapped[str] = mapped_column(String(24))
+    period_end: Mapped[int] = mapped_column(Integer)
+    cancel_at_period_end: Mapped[int] = mapped_column(Integer, default=0)
+    provider: Mapped[str] = mapped_column(String(24), default="test")
+    updated: Mapped[int] = mapped_column(Integer, default=now)
+
+
+class Payment(Base):
+    __tablename__ = "payments"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    family_id: Mapped[str] = mapped_column(ForeignKey("families.id", ondelete="CASCADE"), index=True)
+    account_id: Mapped[str] = mapped_column(String(36))
+    plan: Mapped[str] = mapped_column(String(24))
+    amount_cents: Mapped[int] = mapped_column(Integer)
+    currency: Mapped[str] = mapped_column(String(3))
+    provider: Mapped[str] = mapped_column(String(24))
+    status: Mapped[str] = mapped_column(String(12), default="pending")  # pending | paid | failed
+    created: Mapped[int] = mapped_column(Integer, default=now)
+    paid: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class Ticket(Base):
+    __tablename__ = "tickets"
+    __table_args__ = (Index("ix_tickets_status_updated", "status", "updated"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    family_id: Mapped[str] = mapped_column(ForeignKey("families.id", ondelete="CASCADE"), index=True)
+    account_id: Mapped[str] = mapped_column(String(36))
+    subject: Mapped[str] = mapped_column(String(120))
+    category: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(12), default="open")  # open | answered | closed
+    created: Mapped[int] = mapped_column(Integer, default=now)
+    updated: Mapped[int] = mapped_column(Integer, default=now)
+
+
+class TicketMessage(Base):
+    __tablename__ = "ticket_messages"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    ticket_id: Mapped[str] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"), index=True)
+    author: Mapped[str] = mapped_column(String(8))  # user | staff
+    author_name: Mapped[str] = mapped_column(String(80), default="")
+    body: Mapped[str] = mapped_column(Text)
+    created: Mapped[int] = mapped_column(Integer, default=now)
+    # microsecond timestamp: keeps message order stable when several arrive within one second
+    seq: Mapped[int] = mapped_column(BigInteger, default=lambda: time.time_ns() // 1000)
 
 
 def make_engine(url: str | None = None) -> Engine:

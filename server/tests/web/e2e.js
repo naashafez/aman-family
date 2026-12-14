@@ -3,6 +3,7 @@
 const { chromium } = require('playwright');
 const B = process.env.AMAN_BASE || 'http://127.0.0.1:8000';
 const out = process.env.AMAN_SHOTS || __dirname;
+const ADMIN = process.env.AMAN_ADMIN_TOKEN || '';
 const EMAIL = 'sara+' + Date.now() + '@example.com';
 async function api(m, p, body, tok) {
   const r = await fetch(B + p, { method: m, headers: { 'Content-Type': 'application/json', ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: body ? JSON.stringify(body) : undefined });
@@ -12,7 +13,8 @@ async function api(m, p, body, tok) {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const errors = [];
-  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  // the declined test card answers 402 on purpose; every other console error fails the test
+  page.on('console', m => { if (m.type() === 'error' && !m.text().includes('status of 402')) errors.push(m.text()); });
   page.on('pageerror', e => errors.push(String(e)));
   const step = s => console.log('== ' + s);
   await page.goto(B + '/');
@@ -121,6 +123,52 @@ async function api(m, p, body, tok) {
   await page.fill('input[type=password]', '4826');
   await page.click('main .card:nth-child(2) button.pri');
   await page.waitForSelector('text=PIN is set.', { timeout: 3000 }).catch(() => {});
+  step('support ticket');
+  await page.goto(B + '/app/#/support');
+  await page.fill('form.card input', 'Roblox still opens');
+  await page.fill('form.card textarea', 'After bedtime Roblox still opened once.');
+  await page.click('[data-test=send-ticket]');
+  await page.waitForSelector('[data-author=user]');
+  const ticketUrl = page.url();
+  step('billing: declined then paid (test mode)');
+  await page.goto(B + '/app/#/billing');
+  await page.waitForSelector('[data-plan=free]');
+  await page.click('[data-buy=family_monthly]');
+  await page.fill('dialog input[name=card]', '4000 0000 0000 0002');
+  await page.click('[data-test=pay]');
+  await page.waitForSelector('text=Declined');
+  await page.click('[data-buy=family_yearly]');
+  await page.fill('dialog input[name=card]', '4242 4242 4242 4242');
+  await page.click('[data-test=pay]');
+  await page.waitForSelector('[data-plan=family_yearly]');
+  await page.screenshot({ path: out + '/10-billing.png', fullPage: true });
+  if (ADMIN) {
+    step('admin panel: stats, reply to the ticket');
+    const admin = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    admin.on('pageerror', e => errors.push(String(e)));
+    await admin.goto(B + '/app/#/admin');
+    await admin.evaluate(() => localStorage.setItem('aman.lang', 'en'));
+    await admin.reload();
+    await admin.fill('input[type=password]', 'wrong-token-wrong-token-wrong');
+    await admin.click('button[type=submit]');
+    await admin.waitForSelector('.err:not(:empty)');
+    await admin.fill('input[type=password]', ADMIN);
+    await admin.click('button[type=submit]');
+    await admin.waitForSelector('[data-stat=open_tickets]');
+    if (!(await admin.textContent('[data-stat=premium_families]')).match(/[1-9]/)) throw new Error('premium count');
+    await admin.screenshot({ path: out + '/11-admin.png' });
+    await admin.goto(B + '/app/#/admin/tickets');
+    await admin.click('[data-ticket] a');
+    await admin.fill('textarea', 'Thanks! Update the child app to 2.0.1.');
+    await admin.click('[data-test=admin-reply]');
+    await admin.waitForSelector('[data-ticket]');
+    await admin.goto(B + '/app/#/admin/families');
+    await admin.waitForSelector('td.ltr');
+    await admin.close();
+    await page.goto(ticketUrl);
+    await page.reload();
+    await page.waitForSelector('[data-author=staff]');
+  }
   step('arabic + turkish');
   await page.selectOption('header select', 'ar');
   await page.goto(B + '/app/#/');

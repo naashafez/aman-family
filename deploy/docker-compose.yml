@@ -25,6 +25,9 @@ services:
       AMAN_DATABASE_URL: postgresql+psycopg://aman:${POSTGRES_PASSWORD}@db:5432/aman
       AMAN_TRUST_PROXY: "1"
       AMAN_FCM_SERVICE_ACCOUNT: ${AMAN_FCM_SERVICE_ACCOUNT:-}
+      AMAN_ADMIN_TOKEN: ${AMAN_ADMIN_TOKEN:-}
+      AMAN_BILLING_PROVIDER: ${AMAN_BILLING_PROVIDER:-test}
+      AMAN_FREE_CHILD_LIMIT: ${AMAN_FREE_CHILD_LIMIT:-}
     volumes:
       - ./secrets:/run/secrets:ro
 

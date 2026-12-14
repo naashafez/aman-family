@@ -239,3 +239,73 @@ def test_web_dashboard_served_with_csp(client):
         assert client.get("/app/" + f).status_code == 200
     # the API keeps its own caching rule
     assert client.get("/v1/health").headers["cache-control"] == "no-store"
+
+
+def test_support_tickets_and_admin(client, monkeypatch):
+    tok = register(client)
+    other = register(client, "dad@example.com", "Dad")
+    r = client.post("/v1/tickets", json={"subject": "App blocked YouTube", "category": "technical",
+                                         "body": "It blocks even when allowed"}, headers=H(tok))
+    assert r.status_code == 201
+    tid = r.json()["id"]
+    assert r.json()["messages"][0]["author"] == "user"
+    # other families cannot see it
+    assert client.get(f"/v1/tickets/{tid}", headers=H(other)).status_code == 404
+    assert client.get("/v1/tickets", headers=H(other)).json()["tickets"] == []
+    # admin API is off without a strong token
+    assert client.get("/v1/admin/stats", headers=H("whatever")).status_code == 404
+    admin_token = "x" * 32
+    monkeypatch.setenv("AMAN_ADMIN_TOKEN", admin_token)
+    assert client.get("/v1/admin/stats", headers=H("wrong" * 8)).status_code == 401
+    assert client.get("/v1/admin/stats", headers=H(tok)).status_code == 401
+    stats = client.get("/v1/admin/stats", headers=H(admin_token)).json()
+    assert stats["families"] == 2 and stats["open_tickets"] == 1
+    fams = client.get("/v1/admin/families?q=dad", headers=H(admin_token)).json()["families"]
+    assert [f["owner_email"] for f in fams] == ["dad@example.com"]
+    lst = client.get("/v1/admin/tickets", headers=H(admin_token)).json()["tickets"]
+    assert lst[0]["id"] == tid and lst[0]["family_name"]
+    r = client.post(f"/v1/admin/tickets/{tid}/reply", json={"body": "Fixed in 2.0.1"}, headers=H(admin_token))
+    assert r.json()["status"] == "answered" and r.json()["messages"][-1]["author"] == "staff"
+    alerts = client.get("/v1/notifications?alerts_only=true", headers=H(tok)).json()["events"]
+    assert alerts[0]["kind"] == "ticket_reply"
+    r = client.post(f"/v1/tickets/{tid}/messages", json={"body": "Thanks"}, headers=H(tok))
+    assert r.json()["status"] == "open" and len(r.json()["messages"]) == 3
+    assert client.post(f"/v1/tickets/{tid}/close", headers=H(tok)).json()["status"] == "closed"
+    assert client.post(f"/v1/tickets/{tid}/messages", json={"body": "x"}, headers=H(tok)).status_code == 409
+
+
+def test_billing_test_mode_and_plan_limit(client, monkeypatch):
+    monkeypatch.setenv("AMAN_FREE_CHILD_LIMIT", "1")
+    tok = register(client)
+    b = client.get("/v1/billing", headers=H(tok)).json()
+    assert b["current"]["plan"] == "free" and b["provider"] == "test" and b["free_child_limit"] == 1
+    add_child(client, tok, "One")
+    r = client.post("/v1/children", json={"name": "Two"}, headers=H(tok))
+    assert r.status_code == 402 and r.json()["detail"] == "plan_limit"
+    # declined card
+    co = client.post("/v1/billing/checkout", json={"plan": "family_monthly"}, headers=H(tok)).json()
+    assert co["amount_cents"] == 499 and co["status"] == "pending"
+    r = client.post("/v1/billing/test/pay", json={"checkout_id": co["checkout_id"], "card_number": "4000000000000002"},
+                    headers=H(tok))
+    assert r.status_code == 402 and r.json()["detail"] == "card_declined"
+    # approved card
+    co = client.post("/v1/billing/checkout", json={"plan": "family_yearly"}, headers=H(tok)).json()
+    r = client.post("/v1/billing/test/pay", json={"checkout_id": co["checkout_id"], "card_number": "4242424242424242"},
+                    headers=H(tok))
+    assert r.status_code == 200 and r.json()["current"]["premium"] is True
+    assert r.json()["current"]["plan"] == "family_yearly"
+    # paying twice for the same checkout is refused
+    assert client.post("/v1/billing/test/pay", json={"checkout_id": co["checkout_id"],
+                                                     "card_number": "4242424242424242"},
+                       headers=H(tok)).status_code == 409
+    add_child(client, tok, "Two")  # premium lifts the limit
+    b = client.get("/v1/billing", headers=H(tok)).json()
+    assert sorted(p["status"] for p in b["payments"]) == ["failed", "paid"]
+    assert client.get("/v1/family", headers=H(tok)).json()["plan"]["premium"] is True
+    assert client.post("/v1/billing/cancel", headers=H(tok)).json()["current"]["cancel_at_period_end"] is True
+    # other providers are not wired yet
+    monkeypatch.setenv("AMAN_BILLING_PROVIDER", "stripe")
+    assert client.post("/v1/billing/checkout", json={"plan": "family_monthly"}, headers=H(tok)).status_code == 501
+    # deleting the owner account removes billing and support data too
+    client.post("/v1/tickets", json={"subject": "Bye now", "body": "x"}, headers=H(tok))
+    assert client.delete("/v1/me", headers=H(tok)).status_code == 204

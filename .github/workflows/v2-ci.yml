@@ -36,7 +36,7 @@ jobs:
       - name: Docker image builds and answers
         run: |
           docker build -t aman-api:ci .
-          docker run -d --name api -p 8000:8000 -e AMAN_DATABASE_URL=sqlite:////tmp/aman.db aman-api:ci
+          docker run -d --name api -p 8000:8000 -e AMAN_DATABASE_URL=sqlite:////tmp/aman.db -e AMAN_ADMIN_TOKEN=ci-admin-token-0123456789abcdef aman-api:ci
           for i in $(seq 1 20); do curl -fs http://127.0.0.1:8000/v1/health && exit 0; sleep 1; done
           docker logs api; exit 1
       - uses: actions/setup-node@v4
@@ -46,7 +46,7 @@ jobs:
           mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1 >/dev/null
           npx playwright install --with-deps chromium >/dev/null
           mkdir -p $GITHUB_WORKSPACE/web-shots
-          NODE_PATH=/tmp/pw/node_modules AMAN_BASE=http://127.0.0.1:8000 AMAN_SHOTS=$GITHUB_WORKSPACE/web-shots \
+          NODE_PATH=/tmp/pw/node_modules AMAN_ADMIN_TOKEN=ci-admin-token-0123456789abcdef AMAN_BASE=http://127.0.0.1:8000 AMAN_SHOTS=$GITHUB_WORKSPACE/web-shots \
             node $GITHUB_WORKSPACE/server/tests/web/e2e.js
       - uses: actions/upload-artifact@v4
         if: always()

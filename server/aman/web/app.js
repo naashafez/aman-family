@@ -128,7 +128,7 @@ const root = () => document.getElementById("app");
 let ME = null;
 
 function shell(active, ...content) {
-  const nav = [["home", "#/"], ["requests", "#/requests"], ["notifications", "#/notifications"], ["settings", "#/settings"]];
+  const nav = [["home", "#/"], ["requests", "#/requests"], ["notifications", "#/notifications"], ["support", "#/support"], ["settings", "#/settings"]];
   return h("div", null,
     h("header", null,
       h("div", { class: "brand", onclick: () => go("#/") }, h("img", { src: "icon.svg", alt: "" }), t("app_name")),
@@ -702,6 +702,9 @@ async function viewSettings() {
           await act(() => api("POST", "/family/join", { code: joinCode.value }), t("saved"));
           go("#/");
         } }, t("join")))),
+      h("div", { class: "card" }, h("h2", null, t("subscription")),
+        h("p", null, t("plan_" + fam.plan.plan)),
+        h("button", { class: "pri", onclick: () => go("#/billing") }, t("manage_subscription"))),
       h("div", { class: "card" }, h("h2", null, t("privacy")),
         h("p", { class: "muted" }, t("export_hint")),
         h("div", { class: "row" },
@@ -723,11 +726,197 @@ async function viewSettings() {
         h("button", { onclick: async () => { try { await api("POST", "/auth/logout"); } catch (e) { /* ignore */ } store.token = null; go("#/login"); } }, t("logout"))))));
 }
 
+/* -------------------------------------------------------------- support -- */
+async function viewSupport(tid) {
+  render(shell("support", loading()));
+  if (tid) return viewTicket(tid);
+  const r = await api("GET", "/tickets");
+  const subject = h("input", { required: true, minLength: 3, maxLength: 120 });
+  const cat = h("select", null, ["technical", "billing", "account", "suggestion", "other"].map(k => h("option", { value: k }, t("tcat_" + k))));
+  const body = h("textarea", { required: true, rows: 5, maxLength: 4000, style: "width:100%" });
+  const form = h("form", { class: "card" }, h("h2", null, t("new_ticket")),
+    h("label", { class: "f" }, t("subject"), subject),
+    h("label", { class: "f" }, t("category"), cat),
+    h("label", { class: "f" }, t("message"), body),
+    h("button", { class: "pri", type: "submit", "data-test": "send-ticket" }, t("send")));
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    const tk = await act(() => api("POST", "/tickets", { subject: subject.value.trim(), category: cat.value, body: body.value.trim() }), t("ticket_sent"));
+    go("#/support/" + tk.id);
+  });
+  render(shell("support",
+    h("h1", null, t("nav_support")),
+    h("div", { class: "grid" },
+      h("div", { class: "card" }, h("h2", null, t("my_tickets")),
+        r.tickets.length ? h("div", { class: "list" }, r.tickets.map(tk => h("div", { class: "row between", "data-ticket": tk.id },
+          h("a", { href: "#/support/" + tk.id }, tk.subject),
+          h("span", { class: "pill" + (tk.status === "answered" ? " warn" : "") }, t("tstatus_" + tk.status)))))
+          : h("p", { class: "muted" }, t("no_tickets"))),
+      form)));
+}
+
+async function viewTicket(tid) {
+  const tk = await api("GET", "/tickets/" + tid);
+  const reply = h("textarea", { rows: 3, maxLength: 4000, style: "width:100%" });
+  render(shell("support",
+    h("div", { class: "row between" }, h("h1", null, tk.subject), h("span", { class: "pill" }, t("tstatus_" + tk.status))),
+    h("div", { class: "card" }, h("div", { class: "list" }, tk.messages.map(m => h("div", { "data-author": m.author },
+      h("div", { class: "row between" }, h("strong", null, m.author === "staff" ? t("support_team") : m.author_name), h("span", { class: "muted" }, fmtTime(m.created))),
+      h("div", { style: "white-space:pre-wrap" }, m.body))))),
+    tk.status !== "closed" && h("div", { class: "card" }, reply,
+      h("div", { class: "row", style: "margin-top:8px" },
+        h("button", { class: "pri", onclick: async () => {
+          if (!reply.value.trim()) return;
+          await act(() => api("POST", `/tickets/${tid}/messages`, { body: reply.value.trim() }), t("ticket_sent"));
+          route();
+        } }, t("send")),
+        h("button", { onclick: async () => { await act(() => api("POST", `/tickets/${tid}/close`), t("done")); route(); } }, t("close_ticket")))),
+    h("button", { class: "ghost", onclick: () => go("#/support") }, "← " + t("back"))));
+}
+
+/* -------------------------------------------------------------- billing -- */
+function money(cents, cur) {
+  return new Intl.NumberFormat(locale(), { style: "currency", currency: cur }).format(cents / 100);
+}
+
+async function viewBilling() {
+  render(shell("settings", loading()));
+  const [b, me] = await Promise.all([api("GET", "/billing"), api("GET", "/me")]);
+  const owner = me.account.role === "owner";
+  const cur = b.current;
+  render(shell("settings",
+    h("h1", null, t("subscription")),
+    b.provider === "test" && h("div", { class: "card", style: "border-color:var(--warn)" }, t("test_mode_note")),
+    h("div", { class: "card" }, h("h2", null, t("current_plan")),
+      h("div", { class: "big", "data-plan": cur.plan }, t("plan_" + cur.plan)),
+      cur.premium && h("p", { class: "muted" }, (cur.cancel_at_period_end ? t("ends_on") : t("renews_on")) + " " + fmtTime(cur.period_end)),
+      !cur.premium && b.free_child_limit != null && h("p", { class: "muted" }, t("free_limit", { n: b.free_child_limit })),
+      owner && cur.premium && !cur.cancel_at_period_end && h("button", { class: "bad", onclick: async () => {
+        if (await confirmBox(t("cancel_plan_confirm"), true)) { await act(() => api("POST", "/billing/cancel"), t("done")); route(); }
+      } }, t("cancel_plan"))),
+    h("div", { class: "grid" }, b.plans.map(p => h("div", { class: "card" },
+      h("h2", null, t("plan_" + p.id)),
+      h("div", { class: "big" }, money(p.amount_cents, p.currency)),
+      h("p", { class: "muted" }, t("plan_desc_" + p.id)),
+      h("ul", { class: "muted" }, ["feat_children", "feat_web", "feat_reports", "feat_support"].map(k => h("li", null, t(k)))),
+      owner ? h("button", { class: "pri", "data-buy": p.id, onclick: () => payDialog(p) }, cur.premium ? t("extend") : t("subscribe"))
+        : h("p", { class: "muted" }, t("owner_only"))))),
+    h("div", { class: "card" }, h("h2", null, t("payments")),
+      b.payments.length ? h("table", null, b.payments.map(p => h("tr", null,
+        h("td", null, fmtTime(p.paid || p.created)), h("td", null, t("plan_" + p.plan)), h("td", null, money(p.amount_cents, p.currency)),
+        h("td", null, h("span", { class: "pill" + (p.status === "failed" ? " bad" : "") }, t("pay_" + p.status))))))
+        : h("p", { class: "muted" }, t("no_payments")))));
+}
+
+async function payDialog(plan) {
+  const co = await act(() => api("POST", "/billing/checkout", { plan: plan.id }));
+  const card = h("input", { name: "card", inputMode: "numeric", class: "ltr", placeholder: "4242 4242 4242 4242", required: true, autocomplete: "off" });
+  const err = h("div", { class: "err" });
+  modal(t("checkout") + " · " + money(co.amount_cents, co.currency),
+    h("div", null, h("p", { class: "muted" }, t("test_card_hint")), h("label", { class: "f" }, t("card_number"), card), err),
+    close => [
+      h("button", { onclick: close }, t("cancel")),
+      h("button", { class: "pri", "data-test": "pay", onclick: async () => {
+        err.textContent = "";
+        try {
+          await api("POST", "/billing/test/pay", { checkout_id: co.checkout_id, card_number: card.value.replace(/\D/g, "") });
+          close(); toast(t("payment_ok")); route();
+        } catch (e) { close(); toast(errText(e)); route(); }
+      } }, t("pay_now")),
+    ]);
+  card.focus();
+}
+
+/* ---------------------------------------------------------------- admin -- */
+const adminStore = {
+  get token() { return sessionStorage.getItem("aman.admin"); },
+  set token(v) { v ? sessionStorage.setItem("aman.admin", v) : sessionStorage.removeItem("aman.admin"); },
+};
+
+async function adminApi(method, path, body) {
+  const res = await fetch(API + "/admin" + path, { method, headers: { Authorization: "Bearer " + adminStore.token, "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body) });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, (data && data.detail) || "error");
+  return data;
+}
+
+async function viewAdmin(sub, id) {
+  const top = (...c) => h("div", null,
+    h("header", null, h("div", { class: "brand" }, h("img", { src: "icon.svg", alt: "" }), t("admin_panel")),
+      h("nav", null, [["stats", "#/admin"], ["tickets", "#/admin/tickets"], ["families", "#/admin/families"]].map(([k, href]) =>
+        h("button", { class: "ghost" + ((sub || "stats") === k ? " on" : ""), onclick: () => go(href) }, t("admin_" + k)))),
+      h("div", { class: "sp" }), langPicker(),
+      adminStore.token && h("button", { onclick: () => { adminStore.token = null; route(); } }, t("logout"))),
+    h("main", null, c));
+  if (!adminStore.token) {
+    const tok = h("input", { type: "password", required: true, autocomplete: "off" });
+    const err = h("div", { class: "err" });
+    const f = h("form", { class: "card auth" }, h("h1", null, t("admin_panel")), h("label", { class: "f" }, t("admin_token"), tok), err,
+      h("button", { class: "pri", type: "submit" }, t("login")));
+    f.addEventListener("submit", async e => {
+      e.preventDefault(); adminStore.token = tok.value.trim();
+      try { await adminApi("GET", "/stats"); route(); } catch (ex) { adminStore.token = null; err.textContent = errText(ex); }
+    });
+    return render(top(f));
+  }
+  try {
+    if (sub === "tickets" && id) {
+      const tk = await adminApi("GET", "/tickets/" + id);
+      const reply = h("textarea", { rows: 4, style: "width:100%", maxLength: 4000 });
+      const closeIt = h("input", { type: "checkbox" });
+      return render(top(
+        h("h1", null, tk.subject), h("p", { class: "muted" }, tk.family_name + " · " + t("tcat_" + tk.category) + " · " + t("tstatus_" + tk.status)),
+        h("div", { class: "card" }, h("div", { class: "list" }, tk.messages.map(m => h("div", null,
+          h("div", { class: "row between" }, h("strong", null, m.author === "staff" ? t("support_team") : m.author_name), h("span", { class: "muted" }, fmtTime(m.created))),
+          h("div", { style: "white-space:pre-wrap" }, m.body))))),
+        h("div", { class: "card" }, reply, h("label", { class: "chk" }, closeIt, t("close_after_reply")),
+          h("div", null, h("button", { class: "pri", "data-test": "admin-reply", onclick: async () => {
+            if (!reply.value.trim()) return;
+            await act(() => adminApi("POST", `/tickets/${id}/reply`, { body: reply.value.trim(), close: closeIt.checked }), t("ticket_sent"));
+            go("#/admin/tickets");
+          } }, t("send"))))));
+    }
+    if (sub === "tickets") {
+      const r = await adminApi("GET", "/tickets?status=all");
+      return render(top(h("h1", null, t("admin_tickets")), h("div", { class: "card" },
+        r.tickets.length ? h("table", null, r.tickets.map(tk => h("tr", { "data-ticket": tk.id },
+          h("td", null, h("a", { href: "#/admin/tickets/" + tk.id }, tk.subject)), h("td", null, tk.family_name),
+          h("td", null, t("tcat_" + tk.category)),
+          h("td", null, h("span", { class: "pill" + (tk.status === "open" ? " warn" : "") }, t("tstatus_" + tk.status))),
+          h("td", { class: "muted" }, fmtTime(tk.updated))))) : h("p", { class: "muted" }, t("no_tickets")))));
+    }
+    if (sub === "families") {
+      const q = h("input", { type: "search", placeholder: t("search") });
+      const box = h("div");
+      const load = async () => {
+        const r = await adminApi("GET", "/families?q=" + encodeURIComponent(q.value.trim()));
+        box.replaceChildren(h("table", null, h("tr", null, h("th", null, t("family_name")), h("th", null, t("email")), h("th", null, t("children")), h("th", null, t("current_plan")), h("th", null, t("created"))),
+          r.families.map(f => h("tr", null, h("td", null, f.name), h("td", { class: "ltr" }, f.owner_email), h("td", null, f.children),
+            h("td", null, t("plan_" + f.plan.plan)), h("td", { class: "muted" }, fmtTime(f.created))))));
+      };
+      q.addEventListener("change", load);
+      render(top(h("div", { class: "row between" }, h("h1", null, t("admin_families")), q), h("div", { class: "card" }, box)));
+      return load();
+    }
+    const s = await adminApi("GET", "/stats");
+    const tile = (k, v) => h("div", { class: "card", "data-stat": k }, h("div", { class: "muted" }, t("stat_" + k)), h("div", { class: "big" }, v));
+    return render(top(h("h1", null, t("admin_stats")),
+      h("div", { class: "grid" }, ["families", "accounts", "children", "devices", "devices_active_24h", "premium_families", "open_tickets"].map(k => tile(k, s[k])),
+        tile("revenue", Object.entries(s.revenue).map(([c, v]) => money(v, c)).join(" · ") || "0")),
+      h("p", { class: "muted" }, t("billing_provider_is", { p: s.billing_provider }))));
+  } catch (e) {
+    if (e.status === 401 || e.status === 404) { adminStore.token = null; toast(errText(e)); return route(); }
+    throw e;
+  }
+}
+
 /* --------------------------------------------------------------- router -- */
 async function route() {
   applyLang();
   const parts = (location.hash.replace(/^#\/?/, "") || "").split("/");
   const [page, a, b] = parts;
+  if (page === "admin") return viewAdmin(a, b);
   if (!store.token && page !== "register") { if (page !== "login") history.replaceState(null, "", "#/login"); return viewAuth("login"); }
   if (!store.token) return viewAuth("register");
   try {
@@ -737,6 +926,8 @@ async function route() {
       case "requests": return await viewRequests();
       case "notifications": return await viewNotifications();
       case "settings": return await viewSettings();
+      case "support": return await viewSupport(a);
+      case "billing": return await viewBilling();
       default: return await viewHome();
     }
   } catch (e) {

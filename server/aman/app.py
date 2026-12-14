@@ -1,5 +1,6 @@
 """AMAN FAMILY API server v2."""
 
+import hmac
 import json
 import os
 import time
@@ -18,10 +19,11 @@ from sqlalchemy.orm import Session as DbSession
 
 from . import push
 from .db import (
-    Account, Child, Device, Event, Family, Grant, Invite, Membership, PairingCode, Session, Task,
-    TimeRequest, UsageDay, make_engine, make_sessionmaker, now,
+    Account, Child, Device, Event, Family, Grant, Invite, Membership, PairingCode, Payment, Session,
+    Subscription, Task, Ticket, TicketMessage, TimeRequest, UsageDay, make_engine, make_sessionmaker, now,
 )
 from .schemas import (
+    PLANS, AdminReply, CheckoutIn, MessageIn, TestPay, TicketIn,
     AppsBody, BonusBody, ChildIn, ChildPatch, Decision, DeviceEventBody, HealthBody, JoinFamily,
     LockBody, Login, PairBody, PinBody, Policy, Profile, PushToken, Register, RequestIn, TaskDecision,
     TaskIn, TaskSubmit, UsageBody, default_policy,
@@ -196,6 +198,17 @@ def create_app(database_url: str | None = None) -> FastAPI:
         db.add(Grant(child_id=child.id, day=local_day(child_tz(db, child)), minutes=minutes,
                      package=package, source=source))
 
+    def free_child_limit() -> int | None:
+        v = os.environ.get("AMAN_FREE_CHILD_LIMIT", "").strip()
+        return int(v) if v.isdigit() else None
+
+    def plan_of(db: DbSession, family_id: str) -> dict:
+        sub = db.get(Subscription, family_id)
+        active = bool(sub and sub.period_end > now())
+        return {"plan": sub.plan if active else "free", "premium": active,
+                "period_end": sub.period_end if sub else None,
+                "cancel_at_period_end": bool(sub and sub.cancel_at_period_end)}
+
     def issue_session(db: DbSession, acc: Account) -> str:
         token = new_token("a")
         db.add(Session(token_hash=digest(token), account_id=acc.id, expires=now() + SESSION_TTL))
@@ -296,6 +309,10 @@ def create_app(database_url: str | None = None) -> FastAPI:
             db.execute(delete(Child).where(Child.family_id == fid))
             db.execute(delete(Event).where(Event.family_id == fid))
             db.execute(delete(Invite).where(Invite.family_id == fid))
+            tids = db.scalars(select(Ticket.id).where(Ticket.family_id == fid)).all()
+            db.execute(delete(TicketMessage).where(TicketMessage.ticket_id.in_(tids)))
+            for model in (Ticket, Payment, Subscription):
+                db.execute(delete(model).where(model.family_id == fid))
             members = db.scalars(select(Membership.account_id).where(Membership.family_id == fid)).all()
             db.execute(delete(Membership).where(Membership.family_id == fid))
             db.execute(delete(Session).where(Session.account_id.in_(members)))
@@ -317,6 +334,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         unread = db.scalar(select(func.count()).select_from(Event).where(
             Event.family_id == ctx.family.id, Event.alert == 1, Event.read == 0)) or 0
         return {"id": ctx.family.id, "name": ctx.family.name, "has_pin": bool(ctx.family.pin_hash),
+                "plan": plan_of(db, ctx.family.id),
                 "guardians": [account_json(a, m) for a, m in rows],
                 "children": [child_summary(db, c) for c in children], "unread_alerts": unread}
 
@@ -382,6 +400,9 @@ def create_app(database_url: str | None = None) -> FastAPI:
         n = db.scalar(select(func.count()).select_from(Child).where(Child.family_id == ctx.family.id))
         if n >= MAX_CHILDREN:
             fail("too_many_children", 409)
+        free_limit = free_child_limit()
+        if free_limit is not None and n >= free_limit and not plan_of(db, ctx.family.id)["premium"]:
+            fail("plan_limit", 402)
         c = Child(family_id=ctx.family.id, name=body.name, birth_year=body.birth_year, avatar=body.avatar,
                   policy=default_policy().model_dump_json())
         db.add(c)
@@ -720,6 +741,210 @@ def create_app(database_url: str | None = None) -> FastAPI:
         emit(db, c.family_id, "device_unlinked", c.id, {"name": d.name, "by": "device_pin"},
              "device:" + d.id, alert=True, title="AMAN", body=f"{c.name}: {d.name}")
         db.commit()
+
+    # --------------------------------------------------------- support ----
+    def ticket_json(t: Ticket, messages: list[TicketMessage] | None = None, family_name: str = "") -> dict:
+        out = {"id": t.id, "subject": t.subject, "category": t.category, "status": t.status,
+               "created": t.created, "updated": t.updated, "family_id": t.family_id}
+        if family_name:
+            out["family_name"] = family_name
+        if messages is not None:
+            out["messages"] = [{"id": m.id, "author": m.author, "author_name": m.author_name, "body": m.body,
+                                "created": m.created} for m in messages]
+        return out
+
+    def messages_of(db: DbSession, tid: str) -> list[TicketMessage]:
+        return list(db.scalars(select(TicketMessage).where(TicketMessage.ticket_id == tid)
+                               .order_by(TicketMessage.seq)))
+
+    def ticket_of(db: DbSession, ctx: Ctx, tid: str) -> Ticket:
+        t = db.get(Ticket, tid)
+        if not t or t.family_id != ctx.family.id:
+            fail("not_found", 404)
+        return t
+
+    @app.get("/v1/tickets")
+    def list_tickets(ctx: Parent, db: Db):
+        rows = db.scalars(select(Ticket).where(Ticket.family_id == ctx.family.id)
+                          .order_by(Ticket.updated.desc()).limit(100))
+        return {"tickets": [ticket_json(t) for t in rows]}
+
+    @app.post("/v1/tickets", status_code=201)
+    def create_ticket(body: TicketIn, ctx: Parent, db: Db):
+        open_n = db.scalar(select(func.count()).select_from(Ticket).where(
+            Ticket.family_id == ctx.family.id, Ticket.status != "closed")) or 0
+        if open_n >= 10:
+            fail("too_many_open_tickets", 409)
+        t = Ticket(family_id=ctx.family.id, account_id=ctx.account.id, subject=body.subject, category=body.category)
+        db.add(t)
+        db.flush()
+        db.add(TicketMessage(ticket_id=t.id, author="user", author_name=ctx.account.name, body=body.body))
+        emit(db, ctx.family.id, "ticket_opened", data={"title": t.subject}, actor=ctx.account.id)
+        db.commit()
+        return ticket_json(t, messages_of(db, t.id))
+
+    @app.get("/v1/tickets/{tid}")
+    def get_ticket(tid: str, ctx: Parent, db: Db):
+        t = ticket_of(db, ctx, tid)
+        return ticket_json(t, messages_of(db, t.id))
+
+    @app.post("/v1/tickets/{tid}/messages", status_code=201)
+    def ticket_message(tid: str, body: MessageIn, ctx: Parent, db: Db):
+        t = ticket_of(db, ctx, tid)
+        if t.status == "closed":
+            fail("ticket_closed", 409)
+        db.add(TicketMessage(ticket_id=t.id, author="user", author_name=ctx.account.name, body=body.body))
+        t.status, t.updated = "open", now()
+        db.commit()
+        return ticket_json(t, messages_of(db, t.id))
+
+    @app.post("/v1/tickets/{tid}/close")
+    def close_ticket(tid: str, ctx: Parent, db: Db):
+        t = ticket_of(db, ctx, tid)
+        t.status, t.updated = "closed", now()
+        db.commit()
+        return ticket_json(t, messages_of(db, t.id))
+
+    # --------------------------------------------------------- billing ----
+    def billing_provider() -> str:
+        return os.environ.get("AMAN_BILLING_PROVIDER", "test")
+
+    def payment_json(p: Payment) -> dict:
+        return {"id": p.id, "plan": p.plan, "amount_cents": p.amount_cents, "currency": p.currency,
+                "provider": p.provider, "status": p.status, "created": p.created, "paid": p.paid}
+
+    @app.get("/v1/billing")
+    def billing(ctx: Parent, db: Db):
+        pays = db.scalars(select(Payment).where(Payment.family_id == ctx.family.id)
+                          .order_by(Payment.created.desc()).limit(50))
+        return {"current": plan_of(db, ctx.family.id), "provider": billing_provider(),
+                "free_child_limit": free_child_limit(),
+                "plans": [{"id": k, **v} for k, v in PLANS.items()],
+                "payments": [payment_json(p) for p in pays if p.status != "pending"]}
+
+    @app.post("/v1/billing/checkout", status_code=201)
+    def checkout(body: CheckoutIn, ctx: Parent, db: Db):
+        if ctx.member.role != "owner":
+            fail("forbidden", 403)
+        if billing_provider() != "test":
+            fail("provider_not_configured", 501)
+        plan = PLANS[body.plan]
+        p = Payment(family_id=ctx.family.id, account_id=ctx.account.id, plan=body.plan,
+                    amount_cents=plan["amount_cents"], currency=plan["currency"], provider="test")
+        db.add(p)
+        db.commit()
+        return {"checkout_id": p.id, **payment_json(p)}
+
+    @app.post("/v1/billing/test/pay")
+    def test_pay(body: TestPay, ctx: Parent, db: Db):
+        """Test-mode card processor: numbers ending in 0002 are declined, anything else is approved.
+        Nothing is charged; no card data is stored."""
+        if billing_provider() != "test":
+            fail("provider_not_configured", 501)
+        p = db.get(Payment, body.checkout_id)
+        if not p or p.family_id != ctx.family.id:
+            fail("not_found", 404)
+        if p.status != "pending":
+            fail("already_decided", 409)
+        if body.card_number.endswith("0002"):
+            p.status = "failed"
+            emit(db, ctx.family.id, "payment_failed", data={"plan": p.plan}, actor=ctx.account.id)
+            db.commit()
+            fail("card_declined", 402)
+        p.status, p.paid = "paid", now()
+        sub = db.get(Subscription, ctx.family.id)
+        start = max(now(), sub.period_end) if sub else now()
+        end = start + PLANS[p.plan]["days"] * 86400
+        if sub:
+            sub.plan, sub.period_end, sub.cancel_at_period_end, sub.updated = p.plan, end, 0, now()
+        else:
+            db.add(Subscription(family_id=ctx.family.id, plan=p.plan, period_end=end, provider="test"))
+        emit(db, ctx.family.id, "payment_succeeded", data={"plan": p.plan}, actor=ctx.account.id)
+        db.commit()
+        return {"payment": payment_json(p), "current": plan_of(db, ctx.family.id)}
+
+    @app.post("/v1/billing/cancel")
+    def cancel_plan(ctx: Parent, db: Db):
+        if ctx.member.role != "owner":
+            fail("forbidden", 403)
+        sub = db.get(Subscription, ctx.family.id)
+        if not sub or sub.period_end <= now():
+            fail("no_subscription", 404)
+        sub.cancel_at_period_end, sub.updated = 1, now()
+        emit(db, ctx.family.id, "plan_canceled", data={"plan": sub.plan}, actor=ctx.account.id)
+        db.commit()
+        return {"current": plan_of(db, ctx.family.id)}
+
+    # ----------------------------------------------------------- admin ----
+    def admin(authorization: Annotated[str | None, Header()] = None) -> str:
+        expected = os.environ.get("AMAN_ADMIN_TOKEN", "")
+        if len(expected) < 24:
+            fail("not_found", 404)  # admin API disabled unless a strong token is configured
+        given = authorization[7:].strip() if authorization and authorization.startswith("Bearer ") else ""
+        if not hmac.compare_digest(given.encode(), expected.encode()):
+            fail("unauthorized", 401)
+        return "admin"
+
+    Admin = Annotated[str, Depends(admin)]
+
+    @app.get("/v1/admin/stats")
+    def admin_stats(_: Admin, db: Db):
+        count = lambda q: db.scalar(q) or 0  # noqa: E731
+        day = now() - 86400
+        revenue = db.execute(select(Payment.currency, func.sum(Payment.amount_cents))
+                             .where(Payment.status == "paid").group_by(Payment.currency)).all()
+        return {
+            "families": count(select(func.count()).select_from(Family)),
+            "accounts": count(select(func.count()).select_from(Account)),
+            "children": count(select(func.count()).select_from(Child)),
+            "devices": count(select(func.count()).select_from(Device).where(Device.revoked == 0)),
+            "devices_active_24h": count(select(func.count()).select_from(Device)
+                                        .where(Device.revoked == 0, Device.last_seen > day)),
+            "premium_families": count(select(func.count()).select_from(Subscription)
+                                      .where(Subscription.period_end > now())),
+            "open_tickets": count(select(func.count()).select_from(Ticket).where(Ticket.status == "open")),
+            "revenue": {c: cents for c, cents in revenue},
+            "billing_provider": billing_provider(),
+        }
+
+    @app.get("/v1/admin/families")
+    def admin_families(_: Admin, db: Db, q: str = "", limit: int = 50):
+        stmt = (select(Family, Account).join(Membership, Membership.family_id == Family.id)
+                .join(Account, Account.id == Membership.account_id).where(Membership.role == "owner"))
+        if q:
+            like = "%" + q.lower().replace("%", "").replace("_", "") + "%"
+            stmt = stmt.where(func.lower(Account.email).like(like) | func.lower(Family.name).like(like))
+        rows = db.execute(stmt.order_by(Family.created.desc()).limit(max(1, min(limit, 200)))).all()
+        out = []
+        for fam, owner in rows:
+            out.append({"id": fam.id, "name": fam.name, "owner_email": owner.email, "owner_name": owner.name,
+                        "created": fam.created, "plan": plan_of(db, fam.id),
+                        "children": db.scalar(select(func.count()).select_from(Child)
+                                              .where(Child.family_id == fam.id)) or 0})
+        return {"families": out}
+
+    @app.get("/v1/admin/tickets")
+    def admin_tickets(_: Admin, db: Db, status: str = "open"):
+        stmt = select(Ticket, Family.name).join(Family, Family.id == Ticket.family_id)
+        if status != "all":
+            stmt = stmt.where(Ticket.status == status)
+        rows = db.execute(stmt.order_by(Ticket.updated.desc()).limit(200)).all()
+        return {"tickets": [ticket_json(t, family_name=n) for t, n in rows]}
+
+    @app.get("/v1/admin/tickets/{tid}")
+    def admin_ticket(tid: str, _: Admin, db: Db):
+        t = db.get(Ticket, tid) or fail("not_found", 404)
+        return ticket_json(t, messages_of(db, t.id), db.get(Family, t.family_id).name)
+
+    @app.post("/v1/admin/tickets/{tid}/reply")
+    def admin_reply(tid: str, body: AdminReply, _: Admin, db: Db):
+        t = db.get(Ticket, tid) or fail("not_found", 404)
+        db.add(TicketMessage(ticket_id=t.id, author="staff", author_name="AMAN", body=body.body))
+        t.status, t.updated = ("closed" if body.close else "answered"), now()
+        emit(db, t.family_id, "ticket_reply", data={"title": t.subject}, actor="admin", alert=True,
+             title="AMAN", body=t.subject)
+        db.commit()
+        return ticket_json(t, messages_of(db, t.id), db.get(Family, t.family_id).name)
 
     # ------------------------------------------------------ web dashboard ----
     web_dir = os.path.join(os.path.dirname(__file__), "web")

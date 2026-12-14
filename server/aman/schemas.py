@@ -274,3 +274,35 @@ class TaskSubmit(Strict):
 
 class TaskDecision(Strict):
     approve: bool
+
+
+# --------------------------------------------------------------- support ----
+class TicketIn(Strict):
+    subject: str = Field(min_length=3, max_length=120)
+    category: Literal["technical", "billing", "account", "suggestion", "other"] = "technical"
+    body: str = Field(min_length=1, max_length=4000)
+
+
+class MessageIn(Strict):
+    body: str = Field(min_length=1, max_length=4000)
+
+
+class AdminReply(Strict):
+    body: str = Field(min_length=1, max_length=4000)
+    close: bool = False
+
+
+# --------------------------------------------------------------- billing ----
+PLANS = {
+    "family_monthly": {"amount_cents": 499, "currency": "USD", "days": 30},
+    "family_yearly": {"amount_cents": 3999, "currency": "USD", "days": 365},
+}
+
+
+class CheckoutIn(Strict):
+    plan: Literal["family_monthly", "family_yearly"]
+
+
+class TestPay(Strict):
+    checkout_id: str = Field(min_length=1, max_length=36)
+    card_number: str = Field(pattern=r"^\d{12,19}$")
