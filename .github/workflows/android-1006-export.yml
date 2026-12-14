@@ -1,0 +1,49 @@
+name: AMAN Android 1006 - complete source export
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/android-1006-export.yml'
+permissions:
+  contents: read
+jobs:
+  export:
+    if: github.event.repository.private == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '8e8d522cea70b104c272aee19d4c68cc9bfb981a'
+          persist-credentials: false
+      - name: Assemble exact accepted Android source and independent integration tools
+        run: |
+          set -eu
+          mkdir export
+          python3 .github/android-final/prepare_android.py --archive AMAN_FAMILY_Closure4_Cumulative.zip --source export/source
+          cp .github/rc-recovery/staging_recovery.py export/source/scripts/
+          cp .github/rc-recovery/staging_recovery_acceptance.py export/source/tests/
+          cp .github/rc-external/provider_lifecycle.py export/source/aman/
+          cp .github/rc-external/subscription_trial.py export/source/scripts/
+          cp .github/rc-external/test_provider_lifecycle.py export/source/tests/
+          cp .github/rc-external/browser_relay_local.py export/source/tests/
+          cp .github/rc-external/private_compose_check.py export/source/scripts/
+          git archive --format=zip --output=export/repository-8e8d522.zip HEAD
+          cp .github/android-final/README.md export/ANDROID_ACCEPTANCE.md
+          cp .github/rc-recovery/README.md export/RECOVERY.md
+          cp .github/rc-external/README.md export/EXTERNAL_INTEGRATIONS.md
+          printf '%s\n' 'Source: 8e8d522cea70b104c272aee19d4c68cc9bfb981a' 'Android 1006 accepted run: 49392925168' 'Previous integrated baseline: 49384254744' 'Private recovery: 49390113470' 'External rehearsal: 49390993781' 'Private fictional-data testing only; no production or store approval.' > export/PROVENANCE.txt
+          find export/source -type d -name __pycache__ -prune -exec rm -rf {} +
+          test -f export/source/android/app/build.gradle.kts
+          grep -F 'versionCode = 1006' export/source/android/app/build.gradle.kts
+          python3 -m compileall -q export/source/aman export/source/scripts export/source/tests
+          find export/source -type d -name __pycache__ -prune -exec rm -rf {} +
+          (cd export && zip -qr ../AMAN_ANDROID_FINAL_Complete_Source_1006.zip .)
+          unzip -tq AMAN_ANDROID_FINAL_Complete_Source_1006.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AMAN-Android-1006-complete-source
+          path: AMAN_ANDROID_FINAL_Complete_Source_1006.zip
+          if-no-files-found: error
+          retention-days: 7
