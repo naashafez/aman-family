@@ -1,0 +1,68 @@
+--- a/android/app/src/main/AndroidManifest.xml
++++ b/android/app/src/main/AndroidManifest.xml
+@@ -1,7 +1,10 @@
+-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
++<manifest xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:tools="http://schemas.android.com/tools">
+   <!-- Loopback private test transport; no background services or remote control. -->
+   <uses-permission android:name="android.permission.INTERNET" />
+-  <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
++  <!-- Optional Android Usage Access (AppOps): explicitly granted in system Settings.
++       No automatic grant, background collection, storage or upload. -->
++  <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+   <queries><package android:name="com.amanfamily.demotarget"/></queries>
+   <application android:label="@string/app_name" android:allowBackup="false" android:networkSecurityConfig="@xml/local_network" android:supportsRtl="true" android:theme="@android:style/Theme.Material.Light.NoActionBar" >
+     <receiver android:name=".AmanTestAdmin" android:label="@string/managed_title" android:permission="android.permission.BIND_DEVICE_ADMIN" android:exported="true"><meta-data android:name="android.app.device_admin" android:resource="@xml/test_admin"/><intent-filter><action android:name="android.app.action.DEVICE_ADMIN_ENABLED"/></intent-filter></receiver>
+--- a/android/app/src/main/java/com/amanfamily/lab/WellbeingActivity.kt
++++ b/android/app/src/main/java/com/amanfamily/lab/WellbeingActivity.kt
+@@ -17,7 +17,7 @@
+ import java.util.Locale
+ import java.util.Calendar
+ 
+-/** Local self-use only. No INTERNET permission, identifiers uploaded, remote controls or background service. */
++/** Local self-use only. This activity performs no network I/O, uploads, remote controls or background collection. */
+ class WellbeingActivity: Activity() {
+     private val handler=Handler(Looper.getMainLooper())
+     private var deadline:Long=0
+--- a/android/app/src/androidTest/java/com/amanfamily/lab/test/PrivateAcceptanceRunner.kt
++++ b/android/app/src/androidTest/java/com/amanfamily/lab/test/PrivateAcceptanceRunner.kt
+@@ -79,6 +79,9 @@
+             await("focus timer started") { views(focus).filterIsInstance<TextView>().any { it.text.toString().matches(Regex("[0-9]{2}:[0-9]{2}")) } }
+             tap(focus, R.string.wb_stop); expect(focus, R.string.wb_idle)
+             results.add("focus_start_stop")
++            // Fresh emulator: do not grant Usage Access or bypass Android Settings.
++            tap(focus, R.string.wb_refresh); expect(focus, R.string.wb_permission_needed)
++            results.add("usage_access_denied_without_opt_in")
+             val managed = open(ManagedDemoActivity::class.java)
+             expect(managed, R.string.managed_unavailable)
+             toggle(managed, R.string.managed_confirm, true); tap(managed, R.string.managed_suspend); expect(managed, R.string.managed_unavailable)
+--- a/tests/android_emulator_acceptance.py
++++ b/tests/android_emulator_acceptance.py
+@@ -103,13 +103,26 @@
+                     launch=adb('shell','am','start','-W','-n',DEMO+'/.DemoActivity')
+                     if 'Status: ok' not in launch: raise RuntimeError('Synthetic demo did not launch: '+launch)
+                     adb('shell','am','force-stop',DEMO)
++                    # Capture only the public sample-policy screen on the disposable emulator.
++                    # Never disable FLAG_SECURE or capture real records.
++                    launch=adb('shell','am','start','-W','-n',APP+'/.MainActivity')
++                    if 'Status: ok' not in launch: raise RuntimeError('Sample home did not launch: '+launch)
++                    try:
++                        time.sleep(1.5)
++                        image=subprocess.run(['adb','exec-out','screencap','-p'],check=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=20).stdout
++                        if not image.startswith(b'\x89PNG\r\n\x1a\n'): raise RuntimeError('Screenshot is not a PNG')
++                        (OUT/'sample-home.png').write_bytes(image)
++                    except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
++                        (OUT/'screenshot-warning.txt').write_text(str(exc),encoding='utf-8')
++                    finally:
++                        adb('shell','am','force-stop',APP)
+                     # The arguments contain only disposable fictional data; never include user secrets.
+                     result=adb('shell','am','instrument','-w','-r','-e','email',email,'-e','password',password,'-e','family',"'"+family+"'",'-e','child',"'"+child+"'",'-e','code',code,RUNNER,timeout=300,check=False)
+                     (OUT/'instrumentation.txt').write_text(result,encoding='utf-8')
+                     if 'AMAN_ANDROID_ACCEPTANCE_PASS:' not in result or not re.search(r'INSTRUMENTATION_CODE:\s*-1\b',result) or 'AMAN_ANDROID_ACCEPTANCE_FAIL:' in result:
+                         raise RuntimeError('Native activity acceptance failed; see instrumentation.txt')
+                     verify_final_state(c,path,cid)
+-                    (OUT/'result.txt').write_text('PASS: APK installation, demo launch, AR/TR/EN activities and rule evaluation, focus timer, unmanaged permission denial, guardian UI save, explicit pairing, local help/check-in and unlink.\nOnly a disposable emulator; no physical-device, real parental enforcement or commercial acceptance.\n',encoding='utf-8')
++                    (OUT/'result.txt').write_text('PASS: APK installation, demo launch, AR/TR/EN activities and rule evaluation, focus timer, usage access denied without opt-in, unmanaged permission denial, guardian UI save, explicit pairing, local help/check-in and unlink.\nOnly a disposable emulator; no physical-device, real parental enforcement or commercial acceptance.\n',encoding='utf-8')
+                     print((OUT/'result.txt').read_text())
+             finally:
+                 try:
