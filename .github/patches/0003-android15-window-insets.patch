@@ -1,0 +1,19 @@
+--- a/android/app/src/main/java/com/amanfamily/lab/TrialInsets.kt
++++ b/android/app/src/main/java/com/amanfamily/lab/TrialInsets.kt
+@@ -8,6 +8,8 @@
+ 
+ /** Keep the private trial controls inside visible bars and cutouts on Android 15+. */
+ internal fun Activity.installTrialContent(view: View) {
++    // Install the decor before accessing PhoneWindow.insetsController (Android 15).
++    setContentView(view)
+     if (Build.VERSION.SDK_INT >= 35) {
+         window.setDecorFitsSystemWindows(false)
+         val l = view.paddingLeft; val t = view.paddingTop
+@@ -22,6 +24,5 @@
+             WindowInsets.CONSUMED
+         }
+     }
+-    setContentView(view)
+-    view.requestApplyInsets()
++    view.post { view.requestApplyInsets() }
+ }
