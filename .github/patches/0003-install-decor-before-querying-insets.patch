@@ -1,0 +1,26 @@
+--- a/android/app/src/main/java/com/amanfamily/lab/TrialInsets.kt
++++ b/android/app/src/main/java/com/amanfamily/lab/TrialInsets.kt
+@@ -12,10 +12,6 @@
+         window.setDecorFitsSystemWindows(false)
+         val l = view.paddingLeft; val t = view.paddingTop
+         val r = view.paddingRight; val b = view.paddingBottom
+-        window.insetsController?.setSystemBarsAppearance(
+-            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+-            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+-        )
+         view.setOnApplyWindowInsetsListener { v, insets ->
+             val safe = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+             v.setPadding(l + safe.left, t + safe.top, r + safe.right, b + safe.bottom)
+@@ -23,5 +19,12 @@
+         }
+     }
+     setContentView(view)
++    // PhoneWindow creates its decor in setContentView before its insets controller can be queried.
++    if (Build.VERSION.SDK_INT >= 35) {
++        window.insetsController?.setSystemBarsAppearance(
++            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
++            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
++        )
++    }
+     view.requestApplyInsets()
+ }
