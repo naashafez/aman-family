@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      AMAN_MODE: staging
+      AMAN_MODE: development
       AMAN_ENABLE_GPS_CHECKIN: '0'
       AMAN_SECURE_COOKIES: '0'
     steps:
@@ -44,6 +44,7 @@ jobs:
       - name: Real browser acceptance and screenshot
         working-directory: source
         env:
+          AMAN_MODE: staging
           AMAN_SCREENSHOT: ${{ github.workspace }}/evidence/family-dashboard.png
         run: |
           set -o pipefail
