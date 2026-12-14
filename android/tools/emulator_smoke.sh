@@ -116,7 +116,9 @@ TARGET=$(api GET /v1/children/$CHILD '' "$TOKEN" | python3 -c "
 import json,sys
 apps=[a['package'] for a in json.load(sys.stdin)['apps']]
 pref=['com.android.chrome','com.google.android.youtube','com.google.android.apps.maps','com.android.settings']
-print(next((p for p in pref if p in apps and p!='com.android.settings'), apps[0]))")
+skip=('dialer','messaging','mms','contacts','launcher','settings','phone','inputmethod')
+ok=[a for a in apps if not any(k in a for k in skip)]
+print(next((p for p in pref if p in ok), ok[0] if ok else apps[0]))")
 echo "launching $TARGET"
 adb shell monkey -p "$TARGET" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 sleep 5

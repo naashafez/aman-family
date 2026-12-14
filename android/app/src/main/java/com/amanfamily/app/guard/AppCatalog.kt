@@ -16,6 +16,7 @@ class AppCatalog(private val context: Context) {
     @Volatile private var categoryCache: Map<String, String> = emptyMap()
     @Volatile private var labelCache: Map<String, String> = emptyMap()
     @Volatile private var essentialCache: Set<String> = emptySet()
+    @Volatile private var keyboardCache: Set<String> = emptySet()
     @Volatile private var refreshedAt = 0L
 
     fun refreshIfStale(maxAgeMs: Long = 10 * 60_000) {
@@ -26,7 +27,10 @@ class AppCatalog(private val context: Context) {
         val apps = launchableApps()
         categoryCache = apps.associate { it.`package` to it.category }
         labelCache = apps.associate { it.`package` to it.label }
-        essentialCache = computeEssential()
+        keyboardCache = runCatching {
+            context.getSystemService(InputMethodManager::class.java)?.inputMethodList?.map { it.packageName }?.toSet()
+        }.getOrNull().orEmpty()
+        essentialCache = computeEssential() + keyboardCache
         refreshedAt = System.currentTimeMillis()
     }
 
@@ -36,6 +40,7 @@ class AppCatalog(private val context: Context) {
     }.getOrDefault(pkg)
 
     fun isEssential(pkg: String): Boolean = pkg in essentialCache || pkg in ALWAYS_ESSENTIAL
+    fun isKeyboard(pkg: String): Boolean = pkg in keyboardCache
     fun isSettings(pkg: String): Boolean = pkg in SETTINGS || pkg in INSTALLERS
     val launchers: Set<String> get() = essentialCache.intersect(homePackages())
 
@@ -84,9 +89,6 @@ class AppCatalog(private val context: Context) {
         addAll(homePackages())
         runCatching { context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage }.getOrNull()?.let(::add)
         runCatching { Telephony.Sms.getDefaultSmsPackage(context) }.getOrNull()?.let(::add)
-        runCatching {
-            context.getSystemService(InputMethodManager::class.java)?.enabledInputMethodList?.forEach { add(it.packageName) }
-        }
     }
 
     companion object {

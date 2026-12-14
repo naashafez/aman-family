@@ -59,19 +59,18 @@ class GuardAccessibilityService : AccessibilityService() {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
             event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
-        if (pkg == packageName) return
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            // Ignore IME/system overlays so they don't mask the real foreground app.
-            if (pkg != "com.android.systemui" && !isInputMethod(pkg)) foreground = pkg
+            // Ignore keyboards and system overlays so they don't mask the real foreground app.
+            if (pkg != "com.android.systemui" && !guard.catalog.isKeyboard(pkg)) foreground = pkg
         }
+        // Our own screens (including the block screen) are never re-checked.
+        if (pkg == packageName) return
         if (guard.catalog.isSettings(pkg)) {
             if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || pkg in AppCatalog.INSTALLERS) protectSettings(pkg)
             return
         }
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) check(pkg)
     }
-
-    private fun isInputMethod(pkg: String) = guard.catalog.isEssential(pkg) && pkg.contains("inputmethod", true)
 
     private fun check(pkg: String) {
         val d = guard.decide(pkg)
