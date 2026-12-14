@@ -1,0 +1,83 @@
+name: AMAN Android - private archive build and emulator acceptance
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - 'AMAN_FAMILY_Android_Build_Source.zip'
+permissions:
+  contents: read
+concurrency:
+  group: aman-android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    if: github.event.repository.private == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and unpack the source baseline
+        run: |
+          test -f AMAN_FAMILY_Android_Build_Source.zip
+          echo '11d7aaf2e75607d8e573d8064b0f8486e6c5f03d32979f9fdc6bd3fa083e0f8f  AMAN_FAMILY_Android_Build_Source.zip' | sha256sum --check
+          mkdir source
+          unzip -q AMAN_FAMILY_Android_Build_Source.zip -d source
+          test -f source/android/settings.gradle.kts
+          test -f source/tests/android_emulator_acceptance.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Install dependencies and Android platform
+        working-directory: source
+        run: |
+          python -m pip install -r requirements-dev.txt
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Verify disposable API fixture
+        working-directory: source
+        run: python tests/android_emulator_acceptance.py --fixture-only
+      - name: Build debug and instrumentation APKs and lint
+        working-directory: source
+        run: gradle --no-daemon -p android :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :demo:assembleDebug :demo:lintDebug
+      - name: Enable KVM for the disposable emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and exercise actual APKs
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: cd source && python tests/android_emulator_acceptance.py
+      - name: Publish APKs only after acceptance passes
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AMAN-Android-private-test-APKs
+          path: |
+            source/android/app/build/outputs/apk/debug/*.apk
+            source/android/demo/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Publish diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AMAN-Android-diagnostics
+          path: |
+            source/android-acceptance/
+            source/android/app/build/reports/lint-results-debug.*
+            source/android/demo/build/reports/lint-results-debug.*
+          if-no-files-found: warn
+          retention-days: 7
