@@ -1,6 +1,7 @@
 package com.amanfamily.app.ui.parent
 
 import android.content.Intent
+import androidx.core.net.toUri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.navigation.NavHostController
 import com.amanfamily.app.AmanApp
+import com.amanfamily.app.BuildConfig
 import com.amanfamily.app.R
 import com.amanfamily.app.Routes
 import com.amanfamily.app.data.CodeResponse
@@ -92,6 +94,16 @@ fun SettingsScreen(nav: NavHostController) {
                 }
                 if (owner) Button(onClick = { act.run { invite = app.parentApi.invite() } }) { Text(stringResource(R.string.invite_guardian)) }
                 if (family.data?.children?.isEmpty() == true) TextButton(onClick = { joinDialog = true }) { Text(stringResource(R.string.join_family)) }
+            }
+            SectionCard(title = stringResource(R.string.web_dashboard)) {
+                Text(stringResource(R.string.web_dashboard_desc), style = MaterialTheme.typography.bodyMedium)
+                for ((label, path) in listOf(R.string.open_dashboard to "", R.string.support to "support", R.string.subscription to "billing")) {
+                    OutlinedButton(onClick = {
+                        runCatching {
+                            ctx.startActivity(Intent(Intent.ACTION_VIEW, (BuildConfig.API_URL.trimEnd('/') + "/app/#/" + path).toUri()))
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(label)) }
+                }
             }
             SectionCard(title = stringResource(R.string.privacy)) {
                 Text(stringResource(R.string.privacy_desc), style = MaterialTheme.typography.bodyMedium)

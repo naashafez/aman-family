@@ -193,6 +193,11 @@
     <string name="join">Join</string>
     <string name="invite_code_msg">Code: %1$s\nValid for 48 hours. The other guardian creates an account, then uses \"Join a family\" in Settings.</string>
     <string name="invite_share_text">Join our family on AMAN Family with code %1$s</string>
+    <string name="web_dashboard">Web dashboard</string>
+    <string name="web_dashboard_desc">Manage everything from a computer too, contact support and manage your subscription. Sign in with the same account.</string>
+    <string name="open_dashboard">Open the web dashboard</string>
+    <string name="support">Support</string>
+    <string name="subscription">Subscription</string>
     <string name="privacy">Privacy &amp; data</string>
     <string name="privacy_desc">You can download everything stored about your family, or delete it permanently.</string>
     <string name="export_data">Export my data</string>
