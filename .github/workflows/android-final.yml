@@ -1,0 +1,143 @@
+name: AMAN Android Final - private acceptance
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - '.github/android-final/**'
+      - '.github/workflows/android-final.yml'
+permissions:
+  contents: read
+concurrency:
+  group: aman-android-final-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  source-check:
+    if: github.event.repository.private == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify cumulative archive and prepare source
+        run: |
+          if [ ! -f AMAN_FAMILY_Closure4_Cumulative.zip ]; then
+            echo '::error::Missing AMAN_FAMILY_Closure4_Cumulative.zip in the private repository root. Upload the original archive; the earlier APK is not the cumulative build.'
+            exit 1
+          fi
+          python3 .github/android-final/prepare_android.py --archive AMAN_FAMILY_Closure4_Cumulative.zip --source source
+          test -f source/android/settings.gradle.kts
+          test -f source/tests/browser_rtp_http.py
+          cd source
+          node tests/voice_route_vectors.js
+          node --check aman/static/calls.js
+          python3 -m py_compile scripts/audit_android.py
+          python3 scripts/verify_native_labels.py
+  android:
+    needs: source-check
+    if: github.event.repository.private == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and unpack the source baseline
+        run: |
+          test -f AMAN_FAMILY_Closure4_Cumulative.zip
+          echo 'cab591c95b6b24ec3ebab2305ac18e4509b58632d2a622d8dd22a1c20f7772f7  AMAN_FAMILY_Closure4_Cumulative.zip' | sha256sum --check
+          python3 .github/android-final/prepare_android.py --archive AMAN_FAMILY_Closure4_Cumulative.zip --source source
+          test -f source/android/settings.gradle.kts
+          test -f source/tests/android_emulator_acceptance.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Install dependencies and Android platform
+        working-directory: source
+        run: |
+          python -m pip install -r requirements-dev.txt
+          command -v sdkmanager
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          test -f "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platforms/android-35/android.jar"
+      - name: Verify disposable API fixture
+        working-directory: source
+        run: python tests/android_emulator_acceptance.py --fixture-only
+      - name: Kotlin screen-budget and schedule vectors
+        working-directory: source
+        run: |
+          set -eu
+          p=android/app/src/main/java/com/amanfamily/lab
+          kotlinc "$p/ScreenTime.kt" "$p/ScreenBudget.kt" android/jvm-tests/ScreenBudgetTest.kt -include-runtime -d "$RUNNER_TEMP/budget.jar"
+          java -jar "$RUNNER_TEMP/budget.jar"
+          kotlinc "$p/Policy.kt" "$p/RoutineAdvice.kt" android/jvm-tests/RoutineAdviceTest.kt -include-runtime -d "$RUNNER_TEMP/routine.jar"
+          java -jar "$RUNNER_TEMP/routine.jar"
+      - name: Build debug and instrumentation APKs and lint
+        working-directory: source
+        run: gradle --no-daemon -p android :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :demo:assembleDebug :demo:lintDebug :app:bundleRelease
+      - name: Audit actual APK and unsigned private AAB
+        working-directory: source
+        run: |
+          mkdir -p android-acceptance
+          python scripts/audit_android.py --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" --apk android/app/build/outputs/apk/debug/app-debug.apk --aab android/app/build/outputs/bundle/release/app-release.aab --manifest android/app/src/main/AndroidManifest.xml | tee android-acceptance/artifact-audit.json
+      - name: Enable KVM for the disposable emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and exercise actual APKs
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          # API 35's userdata image needs more space than the runner may have left after SDK setup.
+          # The job has already built the APKs and does not use the preinstalled native NDKs.
+          pre-emulator-launch-script: >-
+            set -eu;
+            [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ];
+            [ "${ANDROID_HOME:-}" = /usr/local/lib/android/sdk ];
+            available_kib() { df -Pk -- "${ANDROID_AVD_HOME:?}" | awk 'NR == 2 {print $4}'; };
+            for package in "$ANDROID_HOME"/ndk/*; do
+            [ "$(available_kib)" -lt 9437184 ] || break;
+            [ -f "$package/source.properties" ] || continue;
+            version="${package##*/}";
+            printf 'Removing unused NDK %s from this disposable runner\n' "$version";
+            sdkmanager --uninstall "ndk;$version";
+            done;
+            df -h -- "$ANDROID_AVD_HOME";
+            [ "$(available_kib)" -ge 9437184 ] || { echo 'Need 9 GiB free on the AVD filesystem after system-image installation' >&2; exit 1; }
+          script: cd source && python tests/android_emulator_acceptance.py
+      - name: Publish APKs only after acceptance passes
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AMAN-Android-Final-private-test-builds
+          path: |
+            source/android/app/build/outputs/apk/debug/*.apk
+            source/android/demo/build/outputs/apk/debug/*.apk
+            source/android/app/build/outputs/bundle/release/*.aab
+            source/android-acceptance/artifact-audit.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Publish diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AMAN-Android-Final-diagnostics
+          path: |
+            source/android-acceptance/
+            source/android/app/build/reports/lint-results-debug.*
+            source/android/demo/build/reports/lint-results-debug.*
+          if-no-files-found: warn
+          retention-days: 7

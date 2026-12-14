@@ -1,0 +1,47 @@
+{
+  "en": {
+    "wb_goal": "Daily screen-on goal (1–1440 minutes)",
+    "wb_goal_invalid": "Enter a goal from 1 to 1440 minutes.",
+    "wb_calculating": "Calculating locally…",
+    "wb_goal_reached": "Goal reached in observed time",
+    "wb_goal_below": "Below goal even including unknown time",
+    "wb_goal_uncertain": "Unknown periods prevent a reliable decision",
+    "wb_goal_bounds": "Goal: %1$d min; possible total: %2$d–%3$d min. %4$s",
+    "wb_routine_title": "Current-time routine preview",
+    "wb_routine_notice": "Daily schedule preview for fictional activities only. No third-party application or website restrictions, automatic alarms, or remote control.",
+    "wb_routine_start": "Start — minutes after midnight (0–1439)",
+    "wb_routine_end": "End — minutes after midnight (0–1439)",
+    "wb_routine_review": "Preview routine now",
+    "wb_routine_result": "Current preview: %1$s\nGame demo: %2$s\nBrowser demo: %3$s\nEducation demo: %4$s\nFamily help: %5$s"
+  },
+  "ar": {
+    "wb_goal": "هدف إضاءة الشاشة اليومي (1–1440 دقيقة)",
+    "wb_goal_invalid": "أدخل هدفًا بين 1 و1440 دقيقة.",
+    "wb_calculating": "جارٍ الحساب محليًا…",
+    "wb_goal_reached": "بلغ الوقت المرصود الهدف",
+    "wb_goal_below": "أقل من الهدف حتى باحتساب الفترات المجهولة",
+    "wb_goal_uncertain": "الفترات المجهولة تمنع الحكم بدقة",
+    "wb_goal_bounds": "الهدف: %1$d دقيقة؛ الإجمالي المحتمل: %2$d–%3$d دقيقة. %4$s",
+    "wb_routine_title": "معاينة الجدول حسب الوقت الحالي",
+    "wb_routine_notice": "معاينة يومية لأنشطة وهمية فقط. لا حجب لتطبيقات أو مواقع الغير ولا تنبيهات تلقائية أو تحكم عن بعد.",
+    "wb_routine_start": "البداية — الدقائق بعد منتصف الليل (0–1439)",
+    "wb_routine_end": "النهاية — الدقائق بعد منتصف الليل (0–1439)",
+    "wb_routine_review": "معاينة الجدول الآن",
+    "wb_routine_result": "المعاينة الحالية: %1$s\nلعبة تجريبية: %2$s\nمتصفح تجريبي: %3$s\nتعليم تجريبي: %4$s\nمساعدة العائلة: %5$s"
+  },
+  "tr": {
+    "wb_goal": "Günlük ekran açık kalma hedefi (1–1440 dakika)",
+    "wb_goal_invalid": "1 ile 1440 arasında bir dakika hedefi girin.",
+    "wb_calculating": "Yerel hesaplama yapılıyor…",
+    "wb_goal_reached": "Gözlemlenen süre hedefe ulaştı",
+    "wb_goal_below": "Bilinmeyen süre dahil olsa bile hedefin altında",
+    "wb_goal_uncertain": "Bilinmeyen süreler güvenilir kararı engelliyor",
+    "wb_goal_bounds": "Hedef: %1$d dk; olası toplam: %2$d–%3$d dk. %4$s",
+    "wb_routine_title": "Mevcut saate göre rutin önizleme",
+    "wb_routine_notice": "Yalnızca kurgusal etkinlikler için günlük önizleme. Üçüncü taraf uygulama veya site engelleme, otomatik alarm ya da uzaktan kontrol yoktur.",
+    "wb_routine_start": "Başlangıç — gece yarısından sonraki dakika (0–1439)",
+    "wb_routine_end": "Bitiş — gece yarısından sonraki dakika (0–1439)",
+    "wb_routine_review": "Rutini şimdi önizle",
+    "wb_routine_result": "Mevcut önizleme: %1$s\nOyun demosu: %2$s\nTarayıcı demosu: %3$s\nEğitim demosu: %4$s\nAile yardımı: %5$s"
+  }
+}
