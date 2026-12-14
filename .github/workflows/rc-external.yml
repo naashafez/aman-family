@@ -1,0 +1,84 @@
+name: AMAN V1 RC - external integration rehearsal
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - '.github/rc-external/**'
+      - '.github/workflows/rc-external.yml'
+permissions:
+  contents: read
+jobs:
+  provider-and-host:
+    if: github.event.repository.private == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Prepare accepted source
+        run: |
+          mkdir evidence
+          python .github/closure4/prepare.py --archive AMAN_FAMILY_Closure4_Cumulative.zip --source source
+          cp .github/rc-external/provider_lifecycle.py source/aman/
+          cp .github/rc-external/test_provider_lifecycle.py source/tests/
+          cp .github/rc-external/subscription_trial.py source/scripts/
+          python -m py_compile source/aman/provider_lifecycle.py source/scripts/subscription_trial.py
+      - name: Provider contract acceptance (offline)
+        working-directory: source
+        run: |
+          set -o pipefail
+          python -m pip install -r requirements-dev.txt
+          python -m pytest -q tests/test_provider_contracts.py tests/test_provider_lifecycle.py | tee ../evidence/provider.txt
+          python scripts/subscription_trial.py | tee ../evidence/no-network.txt
+      - name: Check private PostgreSQL deployment config only
+        working-directory: source
+        run: |
+          set -o pipefail
+          docker compose -f deployment/compose.postgres.yaml config --format json | python ../.github/rc-external/private_compose_check.py | tee ../evidence/private-compose.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: AMAN-V1-external-contract-evidence
+          path: evidence/
+          retention-days: 7
+  relay:
+    if: github.event.repository.private == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Prepare accepted source and relay-only test
+        run: |
+          mkdir evidence
+          python .github/closure4/prepare.py --archive AMAN_FAMILY_Closure4_Cumulative.zip --source source
+          cp .github/rc-external/browser_relay_local.py source/tests/
+      - name: Install disposable loopback relay
+        working-directory: source
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python -m playwright install --with-deps chromium
+          sudo apt-get update -qq
+          sudo apt-get install -y coturn
+          sudo systemctl stop coturn || true
+      - name: Synthetic audio through local relay only
+        working-directory: source
+        run: |
+          set -o pipefail
+          turnserver -n --listening-ip=127.0.0.1 --relay-ip=127.0.0.1 --listening-port=3478 --min-port=49160 --max-port=49200 --realm=rc.invalid --lt-cred-mech --user=fictional-rc:fictional-rc-only --allow-loopback-peers --no-cli --no-tls --no-dtls --no-tcp-relay --log-file=stdout > /tmp/aman-rc-turn.log 2>&1 &
+          relay_pid=$!
+          trap 'kill "$relay_pid" 2>/dev/null || true' EXIT
+          sleep 2
+          kill -0 "$relay_pid"
+          python -u tests/browser_relay_local.py | tee ../evidence/relay.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: AMAN-V1-loopback-relay-evidence
+          path: evidence/
+          retention-days: 7
