@@ -1,0 +1,33 @@
+--- a/android/app/src/main/java/com/amanfamily/lab/TrialInsets.kt
++++ b/android/app/src/main/java/com/amanfamily/lab/TrialInsets.kt
+@@ -8,6 +8,8 @@
+ 
+ /** Keep the private trial controls inside visible bars and cutouts on Android 15+. */
+ internal fun Activity.installTrialContent(view: View) {
++    // Follow this Activity’s selected language, not the process default.
++    view.layoutDirection = resources.configuration.layoutDirection
+     // Install the decor before accessing PhoneWindow.insetsController (Android 15).
+     setContentView(view)
+     if (Build.VERSION.SDK_INT >= 35) {
+--- a/android/app/src/main/java/com/amanfamily/lab/MainActivity.kt
++++ b/android/app/src/main/java/com/amanfamily/lab/MainActivity.kt
+@@ -32,7 +32,7 @@
+     override fun onCreate(state:Bundle?) {
+         super.onCreate(state)
+         snapshot=state?.getString("snapshot"); snapshot?.let { try {policy=parse(it)}catch(_:Exception){snapshot=null} }
+-        val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(24,40,24,40);setBackgroundColor(Color.rgb(238,245,243));layoutDirection=View.LAYOUT_DIRECTION_LOCALE }
++        val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(24,40,24,40);setBackgroundColor(Color.rgb(238,245,243)) }
+         val scroll=ScrollView(this).apply{addView(root)};installTrialContent(scroll)
+         root.addView(text(R.string.app_name,25f));root.addView(text(R.string.notice));root.addView(button(R.string.wb_title){startActivity(Intent(this,WellbeingActivity::class.java))});
+         root.addView(button(R.string.managed_title){startActivity(Intent(this,ManagedDemoActivity::class.java))});root.addView(button(R.string.net_title){startActivity(Intent(this,FamilyTrialActivity::class.java))})
+--- a/android/app/src/main/java/com/amanfamily/lab/FamilyTrialActivity.kt
++++ b/android/app/src/main/java/com/amanfamily/lab/FamilyTrialActivity.kt
+@@ -41,7 +41,7 @@
+     private fun section(title:Int){root.addView(label(title).apply{textSize=22f})}
+     private fun reset(){root.removeAllViews();scroll.scrollTo(0,0);scroll.post { scroll.scrollTo(0,0) };root.addView(label(R.string.net_notice));status=label(R.string.net_idle);root.addView(status);root.addView(button(R.string.net_home){home()})}
+     private fun home(){reset();section(R.string.net_title);root.addView(check(R.string.net_tls).apply{isChecked=tls;setOnCheckedChangeListener{_,checked->if(!busy&&checked!=tls){this@FamilyTrialActivity.parent.clear();child.clear();tls=checked;this@FamilyTrialActivity.parent=LocalApi(tls=tls);child=LocalApi(tls=tls);family="";kid="";policy=null;childVersion=null;ownerRole=false;status.setText(R.string.net_idle)}}});root.addView(label(R.string.net_tls_note));root.addView(button(R.string.net_parent){guardian()});root.addView(button(R.string.net_child){childView()})}
+-    override fun onCreate(state:Bundle?){super.onCreate(state);window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutDirection=View.LAYOUT_DIRECTION_LOCALE;setPadding(24,28,24,28)};scroll=ScrollView(this).apply{addView(root)};installTrialContent(scroll);home()}
++    override fun onCreate(state:Bundle?){super.onCreate(state);window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(24,28,24,28)};scroll=ScrollView(this).apply{addView(root)};installTrialContent(scroll);home()}
+     private fun guardian(){reset();section(R.string.net_parent);val email=field(R.string.net_email,InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);val pass=field(R.string.net_password,InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD);val otp=field(R.string.net_otp,InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD);for(v in listOf(email,pass,otp))root.addView(v)
+         root.addView(button(R.string.net_login){val p=JSONObject().put("email",email.text.toString()).put("password",pass.text.toString());if(otp.text.isNotEmpty())p.put("otp",otp.text.toString());pass.text.clear();otp.text.clear();parent.clear();call(parent,"POST","/api/login",p){families()}})
+         root.addView(button(R.string.net_refresh){families()});root.addView(button(R.string.net_logout){logout()})
