@@ -29,11 +29,18 @@ PY
   exit 1
 }
 
+hide_keyboard() { # BACK closes the keyboard; only send it when one is showing, or it would leave the screen
+  if adb shell dumpsys input_method | grep -qE "mInputShown=true|isInputViewShown=true"; then
+    adb shell input keyevent 4; sleep 1
+  fi
+}
+
 scroll_down() {
   local wh w h
   wh=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
   w=${wh%x*}; h=${wh#*x}
-  adb shell input swipe $((w / 2)) $((h * 3 / 4)) $((w / 2)) $((h / 4)) 300
+  # stay above the area a keyboard may cover so the gesture reaches the app
+  adb shell input swipe $((w / 2)) $((h * 11 / 20)) $((w / 2)) $((h / 5)) 300
   sleep 1
 }
 
@@ -105,7 +112,7 @@ tap_text "Child's phone"
 shot 02-pair
 tap_text "Code"
 adb shell input text "$CODE"
-adb shell input keyevent 111 # escape closes the keyboard
+hide_keyboard
 tap_text "Link" exact
 for i in $(seq 1 15); do
   N=$(api GET /v1/children/$CHILD '' "$TOKEN" | jq_ "len(d['devices'])")
