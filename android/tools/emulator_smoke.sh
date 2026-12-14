@@ -13,6 +13,14 @@ APK=android/app/build/outputs/apk/debug/app-debug.apk
 shot() { adb exec-out screencap -p > "$OUT/$1.png" || true; }
 fail() { echo "FAIL: $*"; shot failure; adb logcat -d > "$OUT/logcat.txt" || true; exit 1; }
 
+scroll_down() {
+  local wh w h
+  wh=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
+  w=${wh%x*}; h=${wh#*x}
+  adb shell input swipe $((w / 2)) $((h * 3 / 4)) $((w / 2)) $((h / 4)) 300
+  sleep 1
+}
+
 # Tap the centre of the first on-screen element whose text or description equals $1.
 tap_text() {
   local label="$1" tries=0
@@ -31,15 +39,18 @@ nodes = list(root.iter("node"))
 def texts(n):
     return [t for t in (n.get("text"), n.get("content-desc")) if t]
 # exact match first, then a merged node (Compose cards merge their children's text)
-hit = next((n for n in nodes if label in texts(n)), None) or \
-      next((n for n in nodes if any(label in t for t in texts(n))), None)
+hit = next((n for n in nodes if label in texts(n)), None)
+if hit is None:
+    hit = next((n for n in nodes if any(label in t for t in texts(n))), None)
 if hit is not None:
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", hit.get("bounds")))
     print((x1 + x2) // 2, (y1 + y2) // 2)
 PY
 )
     if [ -n "$xy" ]; then adb shell input tap $xy; sleep 1.5; return 0; fi
-    tries=$((tries + 1)); sleep 1
+    tries=$((tries + 1))
+    # the target may be below the fold of a scrolling screen: scroll down after a few misses
+    if [ $tries -ge 3 ] && [ $((tries % 2)) -eq 1 ]; then scroll_down; else sleep 1; fi
   done
   fail "could not find '$label' on screen"
 }

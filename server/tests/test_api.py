@@ -226,3 +226,16 @@ def test_login_rate_limit(client):
     codes = [client.post("/v1/auth/login", json={"email": "mom@example.com", "password": "bad"}).status_code
              for _ in range(12)]
     assert 429 in codes
+
+
+def test_web_dashboard_served_with_csp(client):
+    r = client.get("/", follow_redirects=False)
+    assert r.status_code in (302, 307) and r.headers["location"] == "/app/"
+    r = client.get("/app/")
+    assert r.status_code == 200 and "app.js" in r.text
+    csp = r.headers["content-security-policy"]
+    assert "script-src 'self'" in csp and "frame-ancestors 'none'" in csp
+    for f in ("app.js", "i18n.js", "app.css", "icon.svg"):
+        assert client.get("/app/" + f).status_code == 200
+    # the API keeps its own caching rule
+    assert client.get("/v1/health").headers["cache-control"] == "no-store"

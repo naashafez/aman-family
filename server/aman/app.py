@@ -10,7 +10,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession
@@ -81,8 +82,16 @@ def create_app(database_url: str | None = None) -> FastAPI:
     async def _headers(request: Request, call_next):
         resp = await call_next(request)
         resp.headers["X-Content-Type-Options"] = "nosniff"
-        resp.headers["Cache-Control"] = "no-store"
         resp.headers["Referrer-Policy"] = "no-referrer"
+        if request.url.path.startswith("/app"):
+            # the parent web dashboard: same-origin only, no inline script, not frameable
+            resp.headers["Cache-Control"] = "no-cache"
+            resp.headers["Content-Security-Policy"] = (
+                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+                "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+            resp.headers["X-Frame-Options"] = "DENY"
+        else:
+            resp.headers["Cache-Control"] = "no-store"
         return resp
 
     # ------------------------------------------------------------ deps ----
@@ -711,6 +720,15 @@ def create_app(database_url: str | None = None) -> FastAPI:
         emit(db, c.family_id, "device_unlinked", c.id, {"name": d.name, "by": "device_pin"},
              "device:" + d.id, alert=True, title="AMAN", body=f"{c.name}: {d.name}")
         db.commit()
+
+    # ------------------------------------------------------ web dashboard ----
+    web_dir = os.path.join(os.path.dirname(__file__), "web")
+    if os.path.isdir(web_dir):
+        app.mount("/app", StaticFiles(directory=web_dir, html=True), name="web")
+
+        @app.get("/", include_in_schema=False)
+        def index():
+            return RedirectResponse("/app/")
 
     app.state.helpers = {"emit": emit}
     return app

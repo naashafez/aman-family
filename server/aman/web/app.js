@@ -1,0 +1,751 @@
+/* AMAN FAMILY - parent web dashboard. No build step, no third-party code.
+   All user-controlled text is inserted with textContent (never innerHTML). */
+"use strict";
+
+const API = "/v1";
+const store = {
+  get token() { return localStorage.getItem("aman.token"); },
+  set token(v) { v ? localStorage.setItem("aman.token", v) : localStorage.removeItem("aman.token"); },
+  get lang() { return localStorage.getItem("aman.lang") || (navigator.language || "ar").slice(0, 2); },
+  set lang(v) { localStorage.setItem("aman.lang", v); },
+};
+let LANG = ["ar", "en", "tr"].includes(store.lang) ? store.lang : "ar";
+
+function t(key, vars) {
+  let s = (I18N[LANG] && I18N[LANG][key]) || I18N.en[key] || key;
+  if (vars) for (const k in vars) s = s.split("{" + k + "}").join(String(vars[k]));
+  return s;
+}
+
+function applyLang() {
+  document.documentElement.lang = LANG;
+  document.documentElement.dir = LANG === "ar" ? "rtl" : "ltr";
+  document.title = t("app_name");
+}
+
+/* ------------------------------------------------------------ DOM helper -- */
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  if (attrs) {
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+      else if (k === "class") el.className = v;
+      else if (k === "style") el.setAttribute("style", v);
+      else if (k in el && k !== "list") el[k] = v;
+      else el.setAttribute(k, v === true ? "" : v);
+    }
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid === null || kid === undefined || kid === false) continue;
+    el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove("show"), 2600);
+}
+
+/* ------------------------------------------------------------------- API -- */
+class ApiError extends Error {
+  constructor(status, code) { super(code); this.status = status; this.code = code; }
+}
+
+async function api(method, path, body) {
+  const headers = { "Accept": "application/json" };
+  if (store.token) headers.Authorization = "Bearer " + store.token;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  let res;
+  try {
+    res = await fetch(API + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch (e) {
+    throw new ApiError(0, "network");
+  }
+  if (res.status === 401 && path !== "/auth/login") {
+    store.token = null;
+    location.hash = "#/login";
+    throw new ApiError(401, "unauthorized");
+  }
+  if (res.status === 204) return null;
+  let data = null;
+  try { data = await res.json(); } catch (e) { /* empty */ }
+  if (!res.ok) throw new ApiError(res.status, (data && data.detail) || "error");
+  return data;
+}
+
+function errText(e) {
+  const code = e && e.code ? e.code : "error";
+  const key = "err_" + code;
+  return I18N.en[key] ? t(key) : t("err_error");
+}
+
+/* Run an action, show errors as a toast. */
+async function act(fn, okMsg) {
+  try {
+    const r = await fn();
+    if (okMsg) toast(okMsg);
+    return r;
+  } catch (e) {
+    if (e.status !== 401) toast(errText(e));
+    throw e;
+  }
+}
+
+/* -------------------------------------------------------------- formats -- */
+function fmtMin(m) {
+  if (m === null || m === undefined) return t("unlimited");
+  m = Math.round(m);
+  const hh = Math.floor(m / 60), mm = m % 60;
+  if (!hh) return t("min_n", { n: mm });
+  return mm ? t("h_m", { h: hh, m: mm }) : t("h_n", { n: hh });
+}
+const locale = () => ({ ar: "ar", tr: "tr-TR", en: "en-GB" })[LANG];
+function fmtTime(ts) {
+  if (!ts) return "—";
+  return new Date(ts * 1000).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" });
+}
+function fmtDay(day) {
+  const d = new Date(day + "T12:00:00");
+  return d.toLocaleDateString(locale(), { weekday: "short", day: "numeric" });
+}
+function ago(ts) {
+  if (!ts) return t("never");
+  const s = Math.max(0, Date.now() / 1000 - ts);
+  if (s < 90) return t("just_now");
+  if (s < 3600) return t("min_ago", { n: Math.round(s / 60) });
+  if (s < 86400) return t("h_ago", { n: Math.round(s / 3600) });
+  return fmtTime(ts);
+}
+const WEEKDAYS = () => t("weekdays").split(","); // ISO order Mon..Sun
+
+/* --------------------------------------------------------------- layout -- */
+const root = () => document.getElementById("app");
+let ME = null;
+
+function shell(active, ...content) {
+  const nav = [["home", "#/"], ["requests", "#/requests"], ["notifications", "#/notifications"], ["settings", "#/settings"]];
+  return h("div", null,
+    h("header", null,
+      h("div", { class: "brand", onclick: () => go("#/") }, h("img", { src: "icon.svg", alt: "" }), t("app_name")),
+      h("nav", null, nav.map(([k, href]) =>
+        h("button", { class: "ghost" + (active === k ? " on" : ""), onclick: () => go(href), "data-nav": k }, t("nav_" + k)))),
+      h("div", { class: "sp" }),
+      langPicker()),
+    h("main", null, content));
+}
+
+function langPicker() {
+  return h("select", { "aria-label": t("language"), onchange: e => setLang(e.target.value) },
+    [["ar", "العربية"], ["en", "English"], ["tr", "Türkçe"]].map(([v, n]) => h("option", { value: v, selected: v === LANG }, n)));
+}
+
+function setLang(v) {
+  LANG = v;
+  store.lang = v;
+  applyLang();
+  if (store.token) api("PATCH", "/me", { locale: v }).catch(() => {});
+  route();
+}
+
+function go(hash) {
+  if (location.hash === hash) route(); else location.hash = hash;
+}
+
+function loading() { return h("p", { class: "muted" }, t("loading")); }
+
+function render(node) {
+  const r = root();
+  r.replaceChildren(node);
+  window.scrollTo(0, 0);
+}
+
+function modal(title, body, actions) {
+  const d = h("dialog", null, h("h2", null, title), body, h("div", { class: "row", style: "justify-content:flex-end;margin-top:16px" }, actions(() => { d.close(); d.remove(); })));
+  document.body.append(d);
+  d.addEventListener("close", () => d.remove());
+  d.showModal();
+  return d;
+}
+
+function confirmBox(msg, danger) {
+  return new Promise(resolve => {
+    modal(t("confirm"), h("p", null, msg), close => [
+      h("button", { onclick: () => { close(); resolve(false); } }, t("cancel")),
+      h("button", { class: danger ? "bad" : "pri", onclick: () => { close(); resolve(true); } }, t("ok")),
+    ]);
+  });
+}
+
+function prompt2(title, fields, submitLabel) {
+  // fields: [{name, label, type, value, min, max, options}]
+  return new Promise(resolve => {
+    const inputs = {};
+    const form = h("form", null, fields.map(f => {
+      let input;
+      if (f.options) {
+        input = h("select", { name: f.name }, f.options.map(([v, n]) => h("option", { value: v, selected: v === f.value }, n)));
+      } else {
+        input = h("input", { name: f.name, type: f.type || "text", value: f.value ?? "", min: f.min, max: f.max, required: f.required !== false, maxLength: f.maxLength });
+      }
+      inputs[f.name] = input;
+      return h("label", { class: "f" }, f.label, input);
+    }));
+    const d = modal(title, form, close => [
+      h("button", { type: "button", onclick: () => { close(); resolve(null); } }, t("cancel")),
+      h("button", { class: "pri", type: "button", onclick: () => form.requestSubmit() }, submitLabel || t("save")),
+    ]);
+    form.addEventListener("submit", e => {
+      e.preventDefault();
+      if (!form.reportValidity()) return;
+      const out = {};
+      for (const [k, el] of Object.entries(inputs)) out[k] = el.type === "number" ? (el.value === "" ? null : Number(el.value)) : el.value.trim();
+      d.close();
+      resolve(out);
+    });
+    const first = Object.values(inputs)[0];
+    if (first) first.focus();
+  });
+}
+
+/* ---------------------------------------------------------------- auth -- */
+function viewAuth(mode) {
+  const isReg = mode === "register";
+  const err = h("div", { class: "err" });
+  const f = {
+    name: h("input", { name: "name", required: true, maxLength: 80, autocomplete: "name" }),
+    family: h("input", { name: "family", maxLength: 80 }),
+    email: h("input", { name: "email", type: "email", required: true, autocomplete: "email" }),
+    password: h("input", { name: "password", type: "password", required: true, minLength: isReg ? 8 : 1, autocomplete: isReg ? "new-password" : "current-password" }),
+  };
+  const btn = h("button", { class: "pri", type: "submit" }, isReg ? t("register") : t("login"));
+  const form = h("form", { class: "card" },
+    h("h1", null, isReg ? t("create_account") : t("welcome_back")),
+    isReg && h("label", { class: "f" }, t("your_name"), f.name),
+    isReg && h("label", { class: "f" }, t("family_name"), f.family),
+    h("label", { class: "f" }, t("email"), f.email),
+    h("label", { class: "f" }, t("password"), f.password),
+    isReg && h("p", { class: "muted" }, t("password_hint")),
+    err,
+    h("div", { class: "row between" }, btn,
+      h("a", { href: isReg ? "#/login" : "#/register" }, isReg ? t("have_account") : t("no_account"))),
+    h("p", { class: "muted" }, t("privacy_note")));
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    err.textContent = "";
+    btn.disabled = true;
+    try {
+      const body = isReg
+        ? { email: f.email.value.trim(), password: f.password.value, name: f.name.value.trim(), family_name: f.family.value.trim(), locale: LANG }
+        : { email: f.email.value.trim(), password: f.password.value };
+      const r = await api("POST", isReg ? "/auth/register" : "/auth/login", body);
+      store.token = r.token;
+      if (r.account.locale && r.account.locale !== LANG && !isReg) { LANG = r.account.locale; store.lang = LANG; applyLang(); }
+      go("#/");
+    } catch (ex) {
+      err.textContent = errText(ex);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  render(h("div", { class: "auth" },
+    h("div", { class: "row between", style: "margin-bottom:12px" },
+      h("div", { class: "row", style: "font-weight:700;color:var(--pri)" }, h("img", { src: "icon.svg", alt: "", width: 32, height: 32 }), t("app_name")),
+      langPicker()),
+    form));
+}
+
+/* ---------------------------------------------------------------- home -- */
+async function viewHome() {
+  render(shell("home", loading()));
+  const fam = await api("GET", "/family");
+  const cards = fam.children.map(childCard);
+  render(shell("home",
+    h("div", { class: "row between" },
+      h("h1", null, fam.name || t("my_family")),
+      h("button", { class: "pri", onclick: addChild, "data-test": "add-child" }, "+ " + t("add_child"))),
+    !fam.has_pin && h("div", { class: "card", style: "border-color:var(--warn)" },
+      h("div", { class: "row between" }, h("span", null, t("pin_missing")), h("button", { onclick: () => go("#/settings") }, t("set_pin")))),
+    fam.unread_alerts > 0 && h("div", { class: "card" },
+      h("div", { class: "row between" }, h("span", null, t("unread_alerts", { n: fam.unread_alerts })), h("button", { onclick: () => go("#/notifications") }, t("view")))),
+    cards.length ? h("div", { class: "grid" }, cards)
+      : h("div", { class: "card" }, h("h2", null, t("no_children")), h("p", { class: "muted" }, t("no_children_hint")))));
+}
+
+function childCard(c) {
+  const used = c.today.used_minutes, limit = c.today.limit_minutes, bonus = c.today.bonus_minutes;
+  const total = limit === null || limit === undefined ? null : limit + bonus;
+  const pct = total ? Math.min(100, Math.round(used / Math.max(1, total) * 100)) : 0;
+  const online = c.devices.some(d => d.last_seen && Date.now() / 1000 - d.last_seen < 3600);
+  return h("div", { class: "card", "data-child": c.id },
+    h("div", { class: "row between" },
+      h("h2", null, c.name),
+      c.locked ? h("span", { class: "pill bad" }, t("locked")) : h("span", { class: "pill" }, t("points_n", { n: c.points }))),
+    h("div", { class: "big" }, fmtMin(used)),
+    h("div", { class: "muted" }, total === null ? t("no_daily_limit") : t("of_limit", { limit: fmtMin(total) })),
+    total !== null && h("div", { class: "bar" + (used >= total ? " over" : "") }, h("i", { style: "width:" + pct + "%" })),
+    h("p", { class: "muted" },
+      h("span", { class: "dot" + (online ? "" : " off") }),
+      c.devices.length ? t("devices_n", { n: c.devices.length }) + " · " + ago(Math.max(...c.devices.map(d => d.last_seen || 0))) : t("no_devices")),
+    c.pending_requests > 0 && h("p", null, h("span", { class: "pill warn" }, t("pending_n", { n: c.pending_requests }))),
+    h("div", { class: "row" },
+      h("button", { class: "pri", onclick: () => go("#/child/" + c.id) }, t("manage")),
+      c.locked ? h("button", { onclick: () => lockChild(c.id, 0) }, t("unlock"))
+        : h("button", { onclick: () => lockDialog(c.id) }, t("lock_now")),
+      h("button", { onclick: () => bonusDialog(c.id) }, t("give_time"))));
+}
+
+async function addChild() {
+  const r = await prompt2(t("add_child"), [
+    { name: "name", label: t("child_name"), maxLength: 60 },
+    { name: "birth_year", label: t("birth_year"), type: "number", min: 1990, max: 2100, required: false },
+  ], t("add"));
+  if (!r) return;
+  const c = await act(() => api("POST", "/children", { name: r.name, birth_year: r.birth_year || null }), t("saved"));
+  go("#/child/" + c.id + "/devices");
+}
+
+async function lockDialog(cid) {
+  const r = await prompt2(t("lock_now"), [{
+    name: "minutes", label: t("lock_for"), value: "60",
+    options: [["15", fmtMin(15)], ["30", fmtMin(30)], ["60", fmtMin(60)], ["120", fmtMin(120)], ["240", fmtMin(240)], ["1440", t("until_tomorrow")]],
+  }], t("lock"));
+  if (r) await lockChild(cid, Number(r.minutes));
+}
+
+async function lockChild(cid, minutes) {
+  await act(() => api("POST", `/children/${cid}/lock`, { minutes }), minutes ? t("locked_ok") : t("unlocked_ok"));
+  route();
+}
+
+async function bonusDialog(cid) {
+  const r = await prompt2(t("give_time"), [{ name: "minutes", label: t("minutes"), type: "number", value: 15, min: 1, max: 600 }], t("give"));
+  if (!r) return;
+  await act(() => api("POST", `/children/${cid}/bonus`, { minutes: r.minutes }), t("saved"));
+  route();
+}
+
+/* --------------------------------------------------------- child detail -- */
+const TABS = ["overview", "usage", "time", "apps", "web", "tasks", "devices"];
+
+async function viewChild(cid, tab) {
+  tab = TABS.includes(tab) ? tab : "overview";
+  render(shell("home", loading()));
+  const c = await api("GET", "/children/" + cid);
+  const body = h("div");
+  render(shell("home",
+    h("div", { class: "row between" },
+      h("h1", null, c.name),
+      h("div", { class: "row" },
+        c.locked ? h("button", { onclick: () => lockChild(cid, 0) }, t("unlock")) : h("button", { onclick: () => lockDialog(cid) }, t("lock_now")),
+        h("button", { onclick: () => bonusDialog(cid) }, t("give_time")))),
+    h("div", { class: "tabs", role: "tablist" }, TABS.map(k =>
+      h("button", { class: k === tab ? "on" : "", role: "tab", "aria-selected": String(k === tab), onclick: () => go(`#/child/${cid}/${k}`) }, t("tab_" + k)))),
+    body));
+  const views = { overview: tabOverview, usage: tabUsage, time: tabTime, apps: tabApps, web: tabWeb, tasks: tabTasks, devices: tabDevices };
+  await views[tab](c, body);
+}
+
+/* Shared policy editing: mutate a copy, save with PUT. */
+async function savePolicy(c, policy) {
+  const r = await act(() => api("PUT", `/children/${c.id}/policy`, policy), t("saved"));
+  c.policy = r.policy;
+  return r;
+}
+
+async function tabOverview(c, body) {
+  const p = c.policy;
+  const u = await api("GET", `/children/${c.id}/usage?days=1`);
+  const today = u.days[u.days.length - 1];
+  body.append(
+    h("div", { class: "grid" },
+      h("div", { class: "card" }, h("h2", null, t("today")), h("div", { class: "big" }, fmtMin(c.today.used_minutes)),
+        h("p", { class: "muted" }, c.today.limit_minutes === null ? t("no_daily_limit") : t("of_limit", { limit: fmtMin(c.today.limit_minutes + c.today.bonus_minutes) })),
+        h("p", { class: "muted" }, t("blocked_attempts_n", { n: today ? today.blocked_attempts : 0 }))),
+      h("div", { class: "card" }, h("h2", null, t("protection")),
+        h("p", null, p.paused ? h("span", { class: "pill warn" }, t("paused")) : h("span", { class: "pill" }, t("active"))),
+        h("div", { class: "row" },
+          h("button", { onclick: async () => { await savePolicy(c, { ...p, paused: !p.paused }); route(); } }, p.paused ? t("resume") : t("pause_all")))),
+      h("div", { class: "card" }, h("h2", null, t("top_apps_today")),
+        today && today.apps.length ? h("table", null, today.apps.slice(0, 6).map(a => h("tr", null, h("td", null, a.label || a.package), h("td", null, fmtMin(a.minutes)))))
+          : h("p", { class: "muted" }, t("no_data")))));
+  body.append(h("div", { class: "card" }, h("h2", null, t("child_profile")),
+    h("div", { class: "row" },
+      h("button", { onclick: async () => {
+        const r = await prompt2(t("edit"), [
+          { name: "name", label: t("child_name"), value: c.name, maxLength: 60 },
+          { name: "birth_year", label: t("birth_year"), type: "number", value: c.birth_year ?? "", min: 1990, max: 2100, required: false }]);
+        if (r) { await act(() => api("PATCH", "/children/" + c.id, { name: r.name, birth_year: r.birth_year || null }), t("saved")); route(); }
+      } }, t("edit")),
+      h("button", { class: "bad", onclick: async () => {
+        if (await confirmBox(t("delete_child_confirm", { name: c.name }), true)) {
+          await act(() => api("DELETE", "/children/" + c.id), t("deleted"));
+          go("#/");
+        }
+      } }, t("delete_child")))));
+}
+
+async function tabUsage(c, body) {
+  let days = 7;
+  const box = h("div");
+  const sel = h("select", { onchange: e => { days = Number(e.target.value); draw(); } },
+    [7, 14, 30].map(n => h("option", { value: n }, t("last_n_days", { n }))));
+  body.append(h("div", { class: "row between", style: "margin-bottom:12px" }, h("h2", null, t("tab_usage")), sel), box);
+  async function draw() {
+    box.replaceChildren(loading());
+    const u = await api("GET", `/children/${c.id}/usage?days=${days}`);
+    const max = Math.max(60, ...u.days.map(d => d.total_minutes));
+    box.replaceChildren(
+      h("div", { class: "card" },
+        h("p", { class: "muted" }, t("daily_average", { v: fmtMin(u.average_minutes) })),
+        h("div", { class: "chart", role: "img", "aria-label": t("tab_usage") }, u.days.map(d =>
+          h("div", { class: "c", title: d.day + ": " + fmtMin(d.total_minutes) },
+            h("span", null, d.total_minutes ? fmtMin(d.total_minutes) : ""),
+            h("i", { style: "height:" + Math.round(d.total_minutes / max * 100) + "%" }),
+            h("span", null, days > 14 ? d.day.slice(8) : fmtDay(d.day)))))),
+      h("div", { class: "card" }, h("h2", null, t("top_apps")),
+        u.top_apps.length ? h("table", { class: "hide2" },
+          h("tr", null, h("th", null, t("app")), h("th", null, t("category")), h("th", null, t("time_spent"))),
+          u.top_apps.map(a => h("tr", null, h("td", null, a.label || a.package), h("td", null, t("cat_" + (a.category || "other"))), h("td", null, fmtMin(a.minutes)))))
+          : h("p", { class: "muted" }, t("no_data"))));
+  }
+  await draw();
+}
+
+function minutesInput(value, allowEmpty) {
+  return h("input", { type: "number", min: 0, max: 1440, value: value ?? "", placeholder: allowEmpty ? t("unlimited") : "", style: "width:120px" });
+}
+
+async function tabTime(c, body) {
+  const p = structuredClone(c.policy);
+  const daily = minutesInput(p.daily_limit_minutes, true);
+  const weekend = minutesInput(p.weekend_limit_minutes, true);
+  const wd = WEEKDAYS();
+  const weekendBoxes = wd.map((n, i) => h("label", { class: "chk" }, h("input", { type: "checkbox", checked: p.weekend_days.includes(i + 1), value: i + 1 }), n));
+  const num = el => el.value === "" ? null : Math.max(0, Math.min(1440, Number(el.value)));
+
+  const schedList = h("div", { class: "list" });
+  function drawSchedules() {
+    schedList.replaceChildren(...p.schedules.map((s, idx) => {
+      const days = wd.map((n, i) => h("label", { class: "chk" }, h("input", { type: "checkbox", checked: s.days.includes(i + 1),
+        onchange: e => { const d = i + 1; s.days = e.target.checked ? [...new Set([...s.days, d])].sort() : s.days.filter(x => x !== d); } }), n));
+      return h("div", { "data-schedule": s.id },
+        h("div", { class: "row between" },
+          h("label", { class: "chk" }, h("input", { type: "checkbox", checked: s.enabled, onchange: e => { s.enabled = e.target.checked; } }),
+            h("strong", null, s.name || t("sched_" + s.kind))),
+          h("span", { class: "pill" }, t("sched_" + s.kind))),
+        h("div", { class: "row" },
+          h("label", { class: "row muted" }, t("from"), h("input", { type: "time", value: s.start, required: true, onchange: e => { s.start = e.target.value; } })),
+          h("label", { class: "row muted" }, t("to"), h("input", { type: "time", value: s.end, required: true, onchange: e => { s.end = e.target.value; } })),
+          s.kind === "custom" && h("button", { class: "ghost", onclick: () => { p.schedules.splice(idx, 1); drawSchedules(); } }, t("remove"))),
+        h("div", null, days),
+        h("p", { class: "muted" }, t("sched_hint_" + s.kind)));
+    }));
+  }
+  drawSchedules();
+  const addKind = h("select", null, ["exam", "study", "custom"].map(k => h("option", { value: k }, t("sched_" + k))));
+
+  body.append(
+    h("div", { class: "card" }, h("h2", null, t("daily_limits")),
+      h("label", { class: "f" }, t("daily_limit_minutes"), daily),
+      h("label", { class: "f" }, t("weekend_limit_minutes"), weekend),
+      h("div", { class: "muted" }, t("weekend_days")), h("div", null, weekendBoxes),
+      h("p", { class: "muted" }, t("limit_hint"))),
+    h("div", { class: "card" }, h("h2", null, t("schedules")), schedList,
+      h("div", { class: "row", style: "margin-top:12px" }, addKind,
+        h("button", { onclick: () => {
+          const kind = addKind.value;
+          const presets = { exam: ["08:00", "14:00"], study: ["16:00", "18:00"], custom: ["12:00", "13:00"] };
+          p.schedules.push({ id: kind + "-" + Date.now().toString(36), kind, name: "", days: [1, 2, 3, 4, 5], start: presets[kind][0], end: presets[kind][1], enabled: true, allowed_packages: [] });
+          drawSchedules();
+        } }, "+ " + t("add_schedule")))),
+    h("div", { class: "row" }, h("button", { class: "pri", "data-test": "save-time", onclick: async () => {
+      p.daily_limit_minutes = num(daily);
+      p.weekend_limit_minutes = num(weekend);
+      p.weekend_days = weekendBoxes.map(l => l.firstChild).filter(x => x.checked).map(x => Number(x.value));
+      if (p.schedules.some(s => !s.days.length || s.start === s.end)) { toast(t("err_schedule")); return; }
+      await savePolicy(c, p);
+    } }, t("save"))));
+}
+
+async function tabApps(c, body) {
+  const p = structuredClone(c.policy);
+  const rules = new Map(p.app_rules.map(r => [r.package, r]));
+  const cats = ["game", "social", "video", "audio", "image", "news", "maps", "productivity", "other"];
+  const catBoxes = cats.map(k => h("label", { class: "chk" }, h("input", { type: "checkbox", value: k, checked: p.blocked_categories.includes(k) }), t("cat_" + k)));
+  const filter = h("input", { type: "search", placeholder: t("search"), oninput: () => draw() });
+  const table = h("tbody");
+  const apps = c.apps.filter(a => !a.system);
+  // apps with a rule but no longer reported keep their rule visible
+  for (const r of p.app_rules) if (!apps.find(a => a.package === r.package)) apps.push({ package: r.package, label: r.package, category: "other" });
+
+  function draw() {
+    const q = filter.value.trim().toLowerCase();
+    table.replaceChildren(...apps.filter(a => !q || (a.label || "").toLowerCase().includes(q) || a.package.includes(q)).map(a => {
+      const r = rules.get(a.package);
+      const mode = h("select", { onchange: e => {
+        const v = e.target.value;
+        if (v === "default") rules.delete(a.package);
+        else rules.set(a.package, { package: a.package, mode: v, limit_minutes: v === "limit" ? (rules.get(a.package)?.limit_minutes || 30) : null });
+        draw();
+      } }, ["default", "allow", "block", "limit"].map(m => h("option", { value: m, selected: (r ? r.mode : "default") === m }, t("mode_" + m))));
+      const lim = r && r.mode === "limit" ? h("input", { type: "number", min: 1, max: 1440, value: r.limit_minutes, style: "width:80px",
+        onchange: e => { r.limit_minutes = Math.max(1, Math.min(1440, Number(e.target.value) || 30)); } }) : null;
+      return h("tr", { "data-pkg": a.package },
+        h("td", null, a.label || a.package, h("div", { class: "muted ltr" }, a.package)),
+        h("td", null, t("cat_" + (a.category || "other"))),
+        h("td", null, h("div", { class: "row" }, mode, lim)));
+    }));
+  }
+  draw();
+  body.append(
+    h("div", { class: "card" }, h("h2", null, t("blocked_categories")), h("div", null, catBoxes)),
+    h("div", { class: "card" },
+      h("div", { class: "row between" }, h("h2", null, t("app_rules")), filter),
+      apps.length ? h("table", { class: "hide2" }, h("thead", null, h("tr", null, h("th", null, t("app")), h("th", null, t("category")), h("th", null, t("rule")))), table)
+        : h("p", { class: "muted" }, t("no_apps_yet"))),
+    h("div", { class: "row" }, h("button", { class: "pri", onclick: async () => {
+      p.blocked_categories = catBoxes.map(l => l.firstChild).filter(x => x.checked).map(x => x.value);
+      p.app_rules = [...rules.values()];
+      await savePolicy(c, p);
+    } }, t("save"))));
+}
+
+function domainArea(list) {
+  return h("textarea", { rows: 5, class: "ltr", style: "width:100%", placeholder: "example.com", value: list.join("\n") });
+}
+
+async function tabWeb(c, body) {
+  const p = structuredClone(c.policy);
+  const w = p.web;
+  const enabled = h("input", { type: "checkbox", checked: w.enabled });
+  const safe = h("input", { type: "checkbox", checked: w.safe_dns });
+  const cats = ["adult", "gambling", "social", "games", "video"];
+  const catBoxes = cats.map(k => h("label", { class: "chk" }, h("input", { type: "checkbox", value: k, checked: w.blocked_categories.includes(k) }), t("webcat_" + k)));
+  const blocked = domainArea(w.blocked_domains), allowed = domainArea(w.allowed_domains);
+  const lines = el => el.value.split(/[\s,]+/).map(s => s.trim()).filter(Boolean);
+  body.append(
+    h("div", { class: "card" }, h("h2", null, t("web_filter")),
+      h("label", { class: "chk" }, enabled, t("web_enabled")),
+      h("br"),
+      h("label", { class: "chk" }, safe, t("safe_dns")),
+      h("p", { class: "muted" }, t("web_hint")),
+      h("h3", null, t("blocked_categories")), h("div", null, catBoxes)),
+    h("div", { class: "grid" },
+      h("div", { class: "card" }, h("h2", null, t("blocked_domains")), blocked),
+      h("div", { class: "card" }, h("h2", null, t("allowed_domains")), allowed, h("p", { class: "muted" }, t("allowed_hint")))),
+    h("div", { class: "row" }, h("button", { class: "pri", onclick: async () => {
+      p.web = { enabled: enabled.checked, safe_dns: safe.checked,
+        blocked_categories: catBoxes.map(l => l.firstChild).filter(x => x.checked).map(x => x.value),
+        blocked_domains: lines(blocked), allowed_domains: lines(allowed) };
+      try {
+        await savePolicy(c, p);
+        blocked.value = c.policy.web.blocked_domains.join("\n");
+        allowed.value = c.policy.web.allowed_domains.join("\n");
+      } catch (e) { /* toast shown */ }
+    } }, t("save"))));
+}
+
+async function tabTasks(c, body) {
+  const box = h("div");
+  body.append(h("div", { class: "row between", style: "margin-bottom:12px" }, h("h2", null, t("tab_tasks")),
+    h("button", { class: "pri", onclick: async () => {
+      const r = await prompt2(t("new_task"), [
+        { name: "title", label: t("task_title"), maxLength: 120 },
+        { name: "reward_minutes", label: t("reward_minutes"), type: "number", value: 15, min: 0, max: 240 },
+        { name: "reward_points", label: t("reward_points"), type: "number", value: 10, min: 0, max: 1000 }], t("add"));
+      if (r) { await act(() => api("POST", `/children/${c.id}/tasks`, { title: r.title, reward_minutes: r.reward_minutes || 0, reward_points: r.reward_points || 0 }), t("saved")); draw(); }
+    } }, "+ " + t("new_task"))), box);
+  async function draw() {
+    const r = await api("GET", `/children/${c.id}/tasks`);
+    box.replaceChildren(h("div", { class: "card" },
+      h("p", { class: "muted" }, t("points_n", { n: r.points })),
+      r.tasks.length ? h("div", { class: "list" }, r.tasks.map(tk => h("div", null,
+        h("div", { class: "row between" }, h("strong", null, tk.title), h("span", { class: "pill" + (tk.status === "submitted" ? " warn" : "") }, t("task_" + tk.status))),
+        h("div", { class: "muted" }, t("reward", { m: fmtMin(tk.reward_minutes), p: tk.reward_points }), tk.note ? " · " + tk.note : ""),
+        h("div", { class: "row", style: "margin-top:6px" },
+          (tk.status === "submitted" || tk.status === "open") && h("button", { class: "pri", onclick: async () => { await act(() => api("POST", `/tasks/${tk.id}/decide`, { approve: true }), t("approved")); draw(); } }, t("approve")),
+          tk.status === "submitted" && h("button", { onclick: async () => { await act(() => api("POST", `/tasks/${tk.id}/decide`, { approve: false }), t("sent_back")); draw(); } }, t("send_back")),
+          h("button", { class: "ghost", onclick: async () => { if (await confirmBox(t("delete_task_confirm"), true)) { await act(() => api("DELETE", `/tasks/${tk.id}`)); draw(); } } }, t("delete"))))))
+        : h("p", { class: "muted" }, t("no_tasks"))));
+  }
+  await draw();
+}
+
+async function tabDevices(c, body) {
+  const codeBox = h("div");
+  body.append(
+    h("div", { class: "card" }, h("h2", null, t("pair_device")),
+      h("ol", { class: "muted" }, h("li", null, t("pair_step1")), h("li", null, t("pair_step2")), h("li", null, t("pair_step3"))),
+      codeBox,
+      h("button", { class: "pri", "data-test": "pair-code", onclick: async () => {
+        const r = await act(() => api("POST", `/children/${c.id}/pairing-code`));
+        const left = h("p", { class: "muted" });
+        codeBox.replaceChildren(h("div", { class: "code", "data-code": r.code }, r.code.slice(0, 4) + " " + r.code.slice(4)), left);
+        const tick = () => {
+          const s = r.expires - Math.floor(Date.now() / 1000);
+          if (!left.isConnected) return;
+          if (s <= 0) { codeBox.replaceChildren(h("p", { class: "muted" }, t("code_expired"))); return; }
+          left.textContent = t("code_expires_in", { m: Math.floor(s / 60), s: String(s % 60).padStart(2, "0") });
+          setTimeout(tick, 1000);
+        };
+        tick();
+      } }, t("generate_code"))),
+    h("div", { class: "card" }, h("h2", null, t("devices")),
+      c.devices.length ? h("div", { class: "list" }, c.devices.map(d => {
+        const hl = d.health || {};
+        const checks = [["accessibility", hl.accessibility], ["usage_access", hl.usage_access], ["vpn", hl.vpn], ["device_admin", hl.device_admin]];
+        return h("div", null,
+          h("div", { class: "row between" }, h("strong", null, d.name), h("span", { class: "muted" }, t("last_seen", { v: ago(d.last_seen) }))),
+          h("div", { class: "muted" }, [d.model, d.os_version && "Android " + d.os_version, d.app_version && "v" + d.app_version, hl.battery != null && t("battery_n", { n: hl.battery })].filter(Boolean).join(" · ")),
+          h("div", { class: "row", style: "margin:6px 0" }, checks.map(([k, ok]) => h("span", { class: "pill" + (ok ? "" : " bad") }, (ok ? "✓ " : "✗ ") + t("prot_" + k)))),
+          h("button", { class: "bad", onclick: async () => {
+            if (await confirmBox(t("unlink_confirm", { name: d.name }), true)) { await act(() => api("DELETE", "/devices/" + d.id), t("deleted")); route(); }
+          } }, t("unlink")));
+      })) : h("p", { class: "muted" }, t("no_devices"))));
+}
+
+/* ------------------------------------------------------------ requests -- */
+async function viewRequests() {
+  render(shell("requests", loading()));
+  const [pending, all] = await Promise.all([api("GET", "/requests"), api("GET", "/requests?status=all")]);
+  const history = all.requests.filter(r => r.status !== "pending").slice(0, 30);
+  const describe = r => r.kind === "unblock_app" ? t("req_unblock", { app: r.package || "?", m: fmtMin(r.minutes) }) : t("req_extra", { m: fmtMin(r.minutes) });
+  render(shell("requests",
+    h("h1", null, t("nav_requests")),
+    h("div", { class: "card" }, h("h2", null, t("pending")),
+      pending.requests.length ? h("div", { class: "list" }, pending.requests.map(r => {
+        const mins = h("input", { type: "number", min: 1, max: 600, value: r.minutes, style: "width:90px" });
+        return h("div", { "data-request": r.id },
+          h("div", { class: "row between" }, h("strong", null, r.child_name), h("span", { class: "muted" }, ago(r.created))),
+          h("div", null, describe(r)), r.reason && h("div", { class: "muted" }, "“" + r.reason + "”"),
+          h("div", { class: "row", style: "margin-top:6px" }, mins,
+            h("button", { class: "pri", onclick: async () => { await act(() => api("POST", `/requests/${r.id}/decide`, { approve: true, minutes: Number(mins.value) || r.minutes }), t("approved")); route(); } }, t("approve")),
+            h("button", { onclick: async () => { await act(() => api("POST", `/requests/${r.id}/decide`, { approve: false }), t("denied")); route(); } }, t("deny"))));
+      })) : h("p", { class: "muted" }, t("no_pending"))),
+    h("div", { class: "card" }, h("h2", null, t("history")),
+      history.length ? h("table", null, history.map(r => h("tr", null,
+        h("td", null, r.child_name), h("td", null, describe(r)),
+        h("td", null, h("span", { class: "pill" + (r.status === "denied" ? " bad" : "") }, t("status_" + r.status))),
+        h("td", { class: "muted" }, fmtTime(r.decided || r.created)))))
+        : h("p", { class: "muted" }, t("no_data")))));
+}
+
+/* -------------------------------------------------------- notifications -- */
+function describeEvent(e) {
+  const d = e.data || {};
+  const key = "ev_" + e.kind;
+  const vars = { child: e.child_name || "", m: d.minutes != null ? fmtMin(d.minutes) : "", app: d.package || d.label || "", title: d.title || "", name: d.name || "", detail: d.detail || "" };
+  return I18N.en[key] ? t(key, vars) : e.kind;
+}
+
+async function viewNotifications() {
+  render(shell("notifications", loading()));
+  let alertsOnly = location.hash.endsWith("/alerts");
+  const r = await api("GET", "/notifications?limit=100" + (alertsOnly ? "&alerts_only=true" : ""));
+  render(shell("notifications",
+    h("div", { class: "row between" }, h("h1", null, t("nav_notifications")),
+      h("div", { class: "row" },
+        h("button", { class: "ghost" + (alertsOnly ? "" : " on"), onclick: () => go("#/notifications") }, t("all")),
+        h("button", { class: "ghost" + (alertsOnly ? " on" : ""), onclick: () => go("#/notifications/alerts") }, t("alerts")),
+        h("button", { onclick: async () => { await act(() => api("POST", "/notifications/read"), t("done")); route(); } }, t("mark_read")))),
+    h("div", { class: "card" }, r.events.length ? h("div", { class: "list" }, r.events.map(e => h("div", null,
+      h("div", { class: "row between" },
+        h("span", null, e.alert && !e.read ? h("span", { class: "pill bad" }, t("new")) : null, " ", describeEvent(e)),
+        h("span", { class: "muted" }, fmtTime(e.created))))))
+      : h("p", { class: "muted" }, t("no_notifications")))));
+}
+
+/* ------------------------------------------------------------- settings -- */
+async function viewSettings() {
+  render(shell("settings", loading()));
+  const [me, fam] = await Promise.all([api("GET", "/me"), api("GET", "/family")]);
+  ME = me.account;
+  const owner = ME.role === "owner";
+  const name = h("input", { value: ME.name, maxLength: 80 });
+  const pin = h("input", { type: "password", inputMode: "numeric", pattern: "\\d{4,8}", maxLength: 8, placeholder: "••••", autocomplete: "new-password" });
+  const inviteBox = h("div");
+  const joinCode = h("input", { inputMode: "numeric", pattern: "\\d{8}", maxLength: 8, placeholder: "12345678", class: "ltr" });
+  render(shell("settings",
+    h("h1", null, t("nav_settings")),
+    h("div", { class: "grid" },
+      h("div", { class: "card" }, h("h2", null, t("profile")),
+        h("p", { class: "muted ltr" }, ME.email),
+        h("label", { class: "f" }, t("your_name"), name),
+        h("button", { class: "pri", onclick: () => act(() => api("PATCH", "/me", { name: name.value.trim() }), t("saved")) }, t("save"))),
+      h("div", { class: "card" }, h("h2", null, t("parent_pin")),
+        h("p", { class: "muted" }, fam.has_pin ? t("pin_set") : t("pin_missing")),
+        h("p", { class: "muted" }, t("pin_hint")),
+        h("div", { class: "row" }, pin, h("button", { class: "pri", onclick: async () => {
+          if (!/^\d{4,8}$/.test(pin.value)) { toast(t("err_pin")); return; }
+          await act(() => api("PUT", "/family/pin", { pin: pin.value }), t("saved"));
+          pin.value = "";
+        } }, t("save")))),
+      h("div", { class: "card" }, h("h2", null, t("guardians")),
+        h("div", { class: "list" }, fam.guardians.map(g => h("div", { class: "row between" },
+          h("span", null, g.name, " ", h("span", { class: "muted" }, "(" + t("role_" + g.role) + ")")),
+          owner && g.id !== ME.id && h("button", { class: "ghost", onclick: async () => {
+            if (await confirmBox(t("remove_guardian_confirm", { name: g.name }), true)) { await act(() => api("DELETE", "/family/guardians/" + g.id), t("deleted")); route(); }
+          } }, t("remove"))))),
+        owner && h("div", null, inviteBox, h("button", { onclick: async () => {
+          const r = await act(() => api("POST", "/family/invites"));
+          inviteBox.replaceChildren(h("div", { class: "code" }, r.code), h("p", { class: "muted" }, t("invite_hint")));
+        } }, t("invite_guardian")))),
+      h("div", { class: "card" }, h("h2", null, t("join_family")),
+        h("p", { class: "muted" }, t("join_hint")),
+        h("div", { class: "row" }, joinCode, h("button", { onclick: async () => {
+          if (!/^\d{8}$/.test(joinCode.value)) { toast(t("err_invalid_code")); return; }
+          await act(() => api("POST", "/family/join", { code: joinCode.value }), t("saved"));
+          go("#/");
+        } }, t("join")))),
+      h("div", { class: "card" }, h("h2", null, t("privacy")),
+        h("p", { class: "muted" }, t("export_hint")),
+        h("div", { class: "row" },
+          h("button", { onclick: async () => {
+            const data = await act(() => api("GET", "/me/export"));
+            const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+            const a = h("a", { href: url, download: "aman-family-export.json" });
+            document.body.append(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 5000);
+          } }, t("export_data")),
+          h("button", { class: "bad", onclick: async () => {
+            if (await confirmBox(owner ? t("delete_account_owner") : t("delete_account_guardian"), true)) {
+              await act(() => api("DELETE", "/me"));
+              store.token = null;
+              go("#/login");
+            }
+          } }, t("delete_account")))),
+      h("div", { class: "card" }, h("h2", null, t("session")),
+        h("button", { onclick: async () => { try { await api("POST", "/auth/logout"); } catch (e) { /* ignore */ } store.token = null; go("#/login"); } }, t("logout"))))));
+}
+
+/* --------------------------------------------------------------- router -- */
+async function route() {
+  applyLang();
+  const parts = (location.hash.replace(/^#\/?/, "") || "").split("/");
+  const [page, a, b] = parts;
+  if (!store.token && page !== "register") { if (page !== "login") history.replaceState(null, "", "#/login"); return viewAuth("login"); }
+  if (!store.token) return viewAuth("register");
+  try {
+    switch (page) {
+      case "login": case "register": return go("#/");
+      case "child": return await viewChild(a, b);
+      case "requests": return await viewRequests();
+      case "notifications": return await viewNotifications();
+      case "settings": return await viewSettings();
+      default: return await viewHome();
+    }
+  } catch (e) {
+    if (e.status === 401) return;
+    render(shell("", h("div", { class: "card" }, h("h2", null, errText(e)), h("button", { onclick: route }, t("retry")))));
+  }
+}
+
+window.addEventListener("hashchange", route);
+route();
+// Refresh the home view periodically so usage stays current.
+setInterval(() => { if (store.token && /^#?\/?$/.test(location.hash) && !document.querySelector("dialog")) route(); }, 60000);
