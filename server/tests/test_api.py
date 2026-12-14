@@ -1,15 +1,28 @@
+import os
+
 import pytest
 from fastapi.testclient import TestClient
 
 from aman.app import create_app
+from aman.db import Base, make_engine
 from aman.security import verify_pin
+
+# CI also runs the suite against PostgreSQL by setting AMAN_TEST_DATABASE_URL.
+DB_URL = os.environ.get("AMAN_TEST_DATABASE_URL", "sqlite://")
 
 
 @pytest.fixture()
 def client():
-    app = create_app("sqlite://")
+    if DB_URL != "sqlite://":
+        engine = make_engine(DB_URL)
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+    app = create_app(DB_URL)
+    for limiter in app.state.limiters:
+        limiter.reset()
     with TestClient(app) as c:
         yield c
+    app.state.engine.dispose()
 
 
 def H(token):

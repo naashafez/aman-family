@@ -1,23 +1,66 @@
-# AMAN FAMILY — Private Android acceptance
+# أمان العائلة | AMAN FAMILY — v2
 
-This private repository is the build target for the existing AMAN FAMILY MASTER2 source package. It is not a commercial release.
+نظام لإدارة استخدام الأجهزة في العائلة: تطبيق Android واحد لولي الأمر ولهاتف الطفل، وخادم API مع قاعدة بيانات PostgreSQL.
 
-## Source import
+> الإصدار 2 إعادة بناء كاملة. ملفات الإصدار السابق (`AMAN_FAMILY_*.zip` ومسارات `.github/` القديمة) باقية للرجوع إليها فقط.
 
-Upload the original, unmodified `AMAN_FAMILY_Android_Build_Source.zip` at the root of this repository.
+## ما الذي يعمل فعليًا
 
-Expected SHA-256:
+| الميزة | الحالة | كيف تُطبَّق على هاتف الطفل |
+|---|---|---|
+| وقت الشاشة اليومي وحد مختلف للعطلة | ✅ | قراءة الاستخدام من النظام (Usage Access) وحجب التطبيقات عند انتهاء الوقت |
+| قواعد لكل تطبيق: حجب / حد زمني / مسموح دائمًا | ✅ | خدمة إمكانية الوصول تكتشف التطبيق المفتوح وتعرض شاشة الحجب |
+| حجب حسب النوع (ألعاب، تواصل، فيديو…) | ✅ | فئة التطبيق من Android مع قائمة للتطبيقات المشهورة |
+| جداول النوم والدراسة والامتحانات، وتشمل ما بعد منتصف الليل | ✅ | محرك القواعد، مع تطبيقات مسموحة أثناء كل جدول |
+| فلتر المواقع: فئات، قوائم حجب وسماح، بحث آمن | ✅ | VPN محلي يمر عبره DNS فقط، مع Cloudflare Family وفرض SafeSearch في Google وYouTube |
+| قفل فوري، وإيقاف مؤقت لكل القواعد، ووقت إضافي | ✅ | من تطبيق ولي الأمر، ويصل خلال دقيقة تقريبًا |
+| طلب وقت إضافي أو فتح تطبيق، والموافقة عليه | ✅ | من شاشة الحجب أو من الصفحة الرئيسية للطفل |
+| المهام والمكافآت (دقائق ونقاط) | ✅ | |
+| مؤقت التركيز (15 و25 و45 دقيقة) | ✅ | يحجب الألعاب والتواصل والفيديو حتى ينتهي |
+| زر «أحتاج مساعدة» | ✅ | تنبيه عاجل لأولياء الأمور، دون تتبع الموقع |
+| الحماية من الإيقاف والحذف | ✅ | إغلاق شاشات الإعدادات الخاصة بالتطبيق، ومدير الجهاز، وتنبيه ولي الأمر عند أي محاولة |
+| رمز PIN لولي الأمر على هاتف الطفل | ✅ | يُتحقق منه على الهاتف دون إنترنت (PBKDF2) |
+| تقارير 7 أيام وأكثر التطبيقات استخدامًا | ✅ | |
+| أكثر من ولي أمر للعائلة | ✅ | دعوة برمز |
+| إشعارات | ✅ | داخل التطبيق كل 15 دقيقة، وFirebase اختياري للإشعار الفوري |
+| الخصوصية: تصدير البيانات وحذف الحساب | ✅ | |
+| ثلاث لغات: العربية والتركية والإنجليزية، مع دعم الاتجاه من اليمين لليسار | ✅ | تُغيَّر من داخل التطبيق |
 
-`11d7aaf2e75607d8e573d8064b0f8486e6c5f03d32979f9fdc6bd3fa083e0f8f`
+## البنية
 
-The planned workflow checks the archive integrity, extracts the code in a disposable runner, builds the private debug APKs, runs Android lint and an emulator acceptance scenario with fictional records, and publishes test APKs only if the acceptance checks succeed.
+```
+server/    خادم FastAPI مع SQLAlchemy (PostgreSQL أو SQLite) واختباراته
+android/   تطبيق Kotlin مع Jetpack Compose
+  app/src/main/java/com/amanfamily/app/
+    engine/   منطق القواعد بلغة Kotlin خالصة، مع اختبارات
+    guard/    مكونات الحماية: إمكانية الوصول، VPN، مدير الجهاز، المزامنة
+    ui/       الشاشات: parent/ و child/
+  tools/strings.py        مصدر النصوص للغات الثلاث
+  tools/emulator_smoke.sh اختبار شامل على المحاكي
+deploy/    Docker Compose مع PostgreSQL وCaddy (HTTPS)، ونسخ احتياطي مشفر
+docs/      النشر، دليل الإعداد، متطلبات Google Play
+```
 
-No production credentials, real children’s data or personal device information should be uploaded. The current source has not yet been compiled or accepted on Android devices.
+## التشغيل محليًا
 
-## العربية
+```bash
+# الخادم
+cd server && pip install -r requirements-dev.txt
+python -m pytest -q                       # الاختبارات
+uvicorn aman.main:app --reload --port 8000
 
-المستودع خاص لتجربة بناء تطبيق أمان العائلة. ارفع ملف المصدر المذكور أعلاه كما هو دون فك الضغط. لا تُستخدم بيانات أطفال حقيقية. لا يُعتمد التطبيق قبل نجاح البناء والفحص، ولا يمثل APK الاختباري إصدارًا تجاريًا.
+# التطبيق (عنوان الخادم في المحاكي هو 10.0.2.2)
+cd android && ./gradlew :app:assembleDebug -PAMAN_API_URL=http://10.0.2.2:8000/
+```
 
-## Türkçe
+## الاختبارات
 
-Bu özel depo, AMAN Family uygulamasının derleme ve emülatör kabul testleri içindir. Kaynak ZIP dosyasını değiştirmeden yükleyin. Gerçek çocuk verileri kullanmayın. Test APK'sı ticari sürüm değildir.
+- `server/tests`: 12 اختبارًا تغطي الحسابات، وعزل العائلات عن بعضها، والقواعد، والربط، والاستخدام، والطلبات، والمهام، والتنبيهات، والحذف. تعمل على SQLite وعلى PostgreSQL.
+- `android/app/src/test`: اختبارات محرك القواعد، وحساب الاستخدام، وفلتر المواقع، وحزم DNS، وتوافق رمز PIN مع الخادم، واختبار تكامل حي مع الخادم.
+- مسار GitHub Actions `v2-ci.yml` يبني التطبيق ويختبره، ثم يشغّل المحاكي ويجري سيناريو كاملًا: ربط هاتف الطفل، ثم قفله، ثم التحقق من ظهور شاشة الحجب، ثم فتحه.
+
+## الوثائق
+
+- [docs/DEPLOY.md](docs/DEPLOY.md): نشر الخادم على استضافة حقيقية
+- [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md): دليل ولي الأمر لإعداد هاتف الطفل
+- [docs/PLAY_STORE.md](docs/PLAY_STORE.md): متطلبات النشر على Google Play

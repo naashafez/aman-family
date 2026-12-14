@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+# End-to-end check on an emulator: install the debug APK, pair as a child device using a code
+# created through the real API, enable protection, lock the phone from the "parent" side and
+# verify that opening another app shows AMAN's block screen.
+# Needs: adb with one emulator, the API on host port 8765 (10.0.2.2 from the emulator).
+set -euo pipefail
+OUT=emulator-out
+mkdir -p "$OUT"
+API=http://127.0.0.1:8765
+PKG=com.amanfamily.app.dev
+APK=android/app/build/outputs/apk/debug/app-debug.apk
+
+shot() { adb exec-out screencap -p > "$OUT/$1.png" || true; }
+fail() { echo "FAIL: $*"; shot failure; adb logcat -d > "$OUT/logcat.txt" || true; exit 1; }
+
+# Tap the centre of the first on-screen element whose text or description equals $1.
+tap_text() {
+  local label="$1" tries=0
+  while [ $tries -lt 20 ]; do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || true
+    local xy
+    xy=$(python3 - "$OUT/ui.xml" "$label" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except Exception:
+    sys.exit(0)
+label = sys.argv[2]
+nodes = list(root.iter("node"))
+def texts(n):
+    return [t for t in (n.get("text"), n.get("content-desc")) if t]
+# exact match first, then a merged node (Compose cards merge their children's text)
+hit = next((n for n in nodes if label in texts(n)), None) or \
+      next((n for n in nodes if any(label in t for t in texts(n))), None)
+if hit is not None:
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", hit.get("bounds")))
+    print((x1 + x2) // 2, (y1 + y2) // 2)
+PY
+)
+    if [ -n "$xy" ]; then adb shell input tap $xy; sleep 1.5; return 0; fi
+    tries=$((tries + 1)); sleep 1
+  done
+  fail "could not find '$label' on screen"
+}
+
+api() { # method path [json] [token]
+  python3 - "$@" <<'PY'
+import json, sys, urllib.request
+m, p = sys.argv[1], sys.argv[2]
+body = sys.argv[3].encode() if len(sys.argv) > 3 and sys.argv[3] else None
+req = urllib.request.Request("http://127.0.0.1:8765" + p, data=body, method=m,
+                             headers={"Content-Type": "application/json"})
+if len(sys.argv) > 4:
+    req.add_header("Authorization", "Bearer " + sys.argv[4])
+with urllib.request.urlopen(req) as r:
+    print(r.read().decode())
+PY
+}
+jq_() { python3 -c "import json,sys; d=json.load(sys.stdin); print(eval(sys.argv[1]))" "$1"; }
+
+echo "== install & launch"
+adb install -r "$APK" >/dev/null
+adb logcat -c
+adb shell am start -W -n $PKG/com.amanfamily.app.MainActivity >/dev/null
+sleep 3
+shot 01-welcome
+
+echo "== parent account and child through the API"
+TOKEN=$(api POST /v1/auth/register '{"email":"emu@example.com","password":"emulator-pass","name":"Parent"}' | jq_ "d['token']")
+CHILD=$(api POST /v1/children '{"name":"Sara"}' "$TOKEN" | jq_ "d['id']")
+api PUT /v1/family/pin '{"pin":"2468"}' "$TOKEN" >/dev/null || true
+CODE=$(api POST /v1/children/$CHILD/pairing-code '' "$TOKEN" | jq_ "d['code']")
+echo "pairing code issued"
+
+echo "== pair from the child UI"
+tap_text "Child's phone"
+shot 02-pair
+tap_text "Code"
+adb shell input text "$CODE"
+adb shell input keyevent 111 # escape closes the keyboard
+tap_text "Link"
+sleep 3
+shot 03-setup
+
+echo "== grant permissions (what the parent does in Settings during setup)"
+adb shell appops set $PKG GET_USAGE_STATS allow
+adb shell settings put secure enabled_accessibility_services $PKG/com.amanfamily.app.guard.GuardAccessibilityService
+adb shell settings put secure accessibility_enabled 1
+sleep 4
+tap_text "Finish setup"
+sleep 3
+shot 04-child-home
+
+echo "== wait for the phone to report to the server"
+for i in $(seq 1 45); do
+  N=$(api GET /v1/children/$CHILD '' "$TOKEN" | jq_ "d['devices'][0]['health']['accessibility'] if d['devices'] and d['devices'][0].get('health') else False")
+  [ "$N" = "True" ] && break
+  sleep 2
+done
+[ "$N" = "True" ] || fail "device never reported accessibility=on"
+APPS=$(api GET /v1/children/$CHILD '' "$TOKEN" | jq_ "len(d['apps'])")
+echo "inventory: $APPS apps"
+[ "$APPS" -gt 0 ] || fail "no app inventory uploaded"
+
+echo "== parent locks the phone"
+api POST /v1/children/$CHILD/lock '{"minutes":30}' "$TOKEN" >/dev/null
+# bring the child app to the front so it syncs immediately
+adb shell am start -n $PKG/com.amanfamily.app.MainActivity >/dev/null
+sleep 6
+adb shell input keyevent 3
+sleep 2
+
+echo "== open another app and expect the block screen"
+TARGET=$(api GET /v1/children/$CHILD '' "$TOKEN" | python3 -c "
+import json,sys
+apps=[a['package'] for a in json.load(sys.stdin)['apps']]
+pref=['com.android.chrome','com.google.android.youtube','com.google.android.apps.maps','com.android.settings']
+print(next((p for p in pref if p in apps and p!='com.android.settings'), apps[0]))")
+echo "launching $TARGET"
+adb shell monkey -p "$TARGET" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+sleep 5
+shot 05-blocked
+TOP=$(adb shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -2)
+echo "$TOP"
+echo "$TOP" | grep -q "BlockActivity" || fail "block screen not shown for $TARGET"
+
+echo "== unlock, app opens normally"
+api POST /v1/children/$CHILD/lock '{"minutes":0}' "$TOKEN" >/dev/null
+adb shell am start -n $PKG/com.amanfamily.app.MainActivity >/dev/null
+sleep 6
+adb shell monkey -p "$TARGET" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+sleep 5
+shot 06-unlocked
+adb shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -2 | grep -q "BlockActivity" \
+  && fail "still blocked after unlock"
+
+echo "== no crashes"
+adb logcat -d > "$OUT/logcat.txt"
+if grep -E "FATAL EXCEPTION" -A3 "$OUT/logcat.txt" | grep -q "$PKG"; then fail "app crashed"; fi
+EVENTS=$(api GET "/v1/notifications?limit=50" '' "$TOKEN" | jq_ "[e['kind'] for e in d['events']]")
+echo "family events: $EVENTS"
+echo "EMULATOR E2E PASSED"
