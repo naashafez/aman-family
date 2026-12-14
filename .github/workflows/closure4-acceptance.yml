@@ -13,7 +13,26 @@ concurrency:
   group: aman-closure4-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  source-check:
+    if: github.event.repository.private == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify cumulative archive and prepare source
+        run: |
+          if [ ! -f AMAN_FAMILY_Closure4_Cumulative.zip ]; then
+            echo '::error::Missing AMAN_FAMILY_Closure4_Cumulative.zip in the private repository root. Upload the original archive; the earlier APK is not the cumulative build.'
+            exit 1
+          fi
+          python3 .github/closure4/prepare.py --archive AMAN_FAMILY_Closure4_Cumulative.zip --source source
+          test -f source/android/settings.gradle.kts
+          test -f source/tests/browser_rtp_http.py
+          cd source
+          node tests/voice_route_vectors.js
+          node --check aman/static/calls.js
   android:
+    needs: source-check
     if: github.event.repository.private == true
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -106,6 +125,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
   server:
+    needs: source-check
     if: github.event.repository.private == true
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -149,7 +169,7 @@ jobs:
         run: |
           set -o pipefail
           status=0
-          for test in test_browser browser_rc_http browser_practice_http browser_guardian_safety browser_guardian_bridge browser_safety_bridge browser_call_controls browser_area_consent; do
+          for test in test_browser browser_rc_http browser_practice_http browser_guardian_safety browser_guardian_bridge browser_safety_bridge browser_call_controls browser_no_route browser_area_consent; do
             export AMAN_SCREENSHOT="$GITHUB_WORKSPACE/evidence/family.png"
             export AMAN_GUARDIAN_SCREENSHOT="$GITHUB_WORKSPACE/evidence/${test}.png"
             python "tests/$test.py" 2>&1 | tee "../evidence/$test.txt" || status=1
@@ -164,6 +184,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
   ios:
+    needs: source-check
     if: github.event.repository.private == true
     runs-on: macos-15
     timeout-minutes: 30
@@ -193,6 +214,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
   media:
+    needs: source-check
     if: github.event.repository.private == true
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -215,7 +237,7 @@ jobs:
         working-directory: source
         run: |
           set -o pipefail
-          python -u tests/browser_voice_media.py 2>&1 | tee ../evidence/rtp.txt
+          python -u tests/browser_rtp_http.py 2>&1 | tee ../evidence/rtp.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -224,6 +246,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
   compose:
+    needs: source-check
     if: github.event.repository.private == true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -258,6 +281,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
   postgres:
+    needs: source-check
     if: github.event.repository.private == true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
