@@ -1,6 +1,7 @@
 package com.amanfamily.app.guard
 
 import android.content.Context
+import android.util.Log
 import com.amanfamily.app.AmanApp
 import com.amanfamily.app.R
 import com.amanfamily.app.data.ApiException
@@ -31,6 +32,7 @@ class DeviceSync(context: Context) {
             val old = prefs.state.value
             val fresh = api.deviceState()
             prefs.saveState(fresh)
+            if (old?.policyVersion != fresh.policyVersion) Log.i("AmanSync", "policy v${fresh.policyVersion}")
             notifyDecisions(old, fresh)
             val now = System.currentTimeMillis()
             if (force || now - lastUsageUpload > 4 * 60_000) { uploadUsage(); lastUsageUpload = now }

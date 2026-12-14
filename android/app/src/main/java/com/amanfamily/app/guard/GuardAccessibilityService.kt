@@ -2,6 +2,7 @@ package com.amanfamily.app.guard
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.amanfamily.app.AmanApp
@@ -114,6 +115,7 @@ class GuardAccessibilityService : AccessibilityService() {
         if (pkg == lastBlockedPkg && now - lastBlockAt < 1_500) return
         lastBlockAt = now
         lastBlockedPkg = pkg
+        Log.i(TAG, "block $pkg reason=$reason")
         performGlobalAction(GLOBAL_ACTION_HOME)
         app.prefs.incrementBlocked(LocalDate.now().toString())
         startActivity(Intent(this, BlockActivity::class.java)
@@ -134,6 +136,7 @@ class GuardAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        private const val TAG = "AmanGuard"
         @Volatile var running = false
             private set
         @Volatile private var current: GuardAccessibilityService? = null

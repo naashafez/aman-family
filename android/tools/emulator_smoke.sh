@@ -25,7 +25,9 @@ try:
 except Exception as e:
     print("no ui dump:", e)
 PY
-  echo "--- app log"; grep -E "AndroidRuntime|amanfamily|AMAN" "$OUT/logcat.txt" | tail -40 || true
+  echo "--- app and activity log"
+  grep -E "AmanGuard|AmanSync|AmanPush|FATAL|Background activity|BAL_|Abort background|START u0|amanfamily" "$OUT/logcat.txt" \
+    | grep -v "uiautomator" | tail -50 || true
   exit 1
 }
 
@@ -146,9 +148,15 @@ echo "inventory: $APPS apps"
 
 echo "== parent locks the phone"
 api POST /v1/children/$CHILD/lock '{"minutes":30}' "$TOKEN" >/dev/null
-# bring the child app to the front so it syncs immediately
+# bring the child app to the front so it syncs immediately, then wait until the phone holds the lock
 adb shell am start -n $PKG/com.amanfamily.app.MainActivity >/dev/null
-sleep 6
+LOCKED=no
+for i in $(seq 1 45); do
+  if adb shell run-as $PKG cat shared_prefs/aman.xml 2>/dev/null | grep -qE 'lock_until&quot;:[0-9]'; then LOCKED=yes; break; fi
+  sleep 2
+done
+echo "lock reached the phone: $LOCKED"
+[ "$LOCKED" = yes ] || fail "the lock never reached the phone"
 adb shell input keyevent 3
 sleep 2
 
