@@ -1,0 +1,298 @@
+name: AMAN Closure 4 - independent cumulative acceptance
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - 'AMAN_FAMILY_Closure4_Cumulative.zip'
+permissions:
+  contents: read
+concurrency:
+  group: aman-closure4-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    if: github.event.repository.private == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and unpack the source baseline
+        run: |
+          test -f AMAN_FAMILY_Closure4_Cumulative.zip
+          echo 'cab591c95b6b24ec3ebab2305ac18e4509b58632d2a622d8dd22a1c20f7772f7  AMAN_FAMILY_Closure4_Cumulative.zip' | sha256sum --check
+          mkdir source
+          unzip -q AMAN_FAMILY_Closure4_Cumulative.zip -d source
+          test -f source/android/settings.gradle.kts
+          test -f source/tests/android_emulator_acceptance.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Install dependencies and Android platform
+        working-directory: source
+        run: |
+          python -m pip install -r requirements-dev.txt
+          command -v sdkmanager
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          test -f "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platforms/android-35/android.jar"
+      - name: Verify disposable API fixture
+        working-directory: source
+        run: python tests/android_emulator_acceptance.py --fixture-only
+      - name: Build debug and instrumentation APKs and lint
+        working-directory: source
+        run: gradle --no-daemon -p android :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :demo:assembleDebug :demo:lintDebug
+      - name: Enable KVM for the disposable emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and exercise actual APKs
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          # API 35's userdata image needs more space than the runner may have left after SDK setup.
+          # The job has already built the APKs and does not use the preinstalled native NDKs.
+          pre-emulator-launch-script: >-
+            set -eu;
+            [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ];
+            [ "${ANDROID_HOME:-}" = /usr/local/lib/android/sdk ];
+            available_kib() { df -Pk -- "${ANDROID_AVD_HOME:?}" | awk 'NR == 2 {print $4}'; };
+            for package in "$ANDROID_HOME"/ndk/*; do
+            [ "$(available_kib)" -lt 9437184 ] || break;
+            [ -f "$package/source.properties" ] || continue;
+            version="${package##*/}";
+            printf 'Removing unused NDK %s from this disposable runner\n' "$version";
+            sdkmanager --uninstall "ndk;$version";
+            done;
+            df -h -- "$ANDROID_AVD_HOME";
+            [ "$(available_kib)" -ge 9437184 ] || { echo 'Need 9 GiB free on the AVD filesystem after system-image installation' >&2; exit 1; }
+          script: cd source && python tests/android_emulator_acceptance.py
+      - name: Publish APKs only after acceptance passes
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AMAN-Closure4-private-test-APKs
+          path: |
+            source/android/app/build/outputs/apk/debug/*.apk
+            source/android/demo/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Publish diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AMAN-Closure4-Android-diagnostics
+          path: |
+            source/android-acceptance/
+            source/android/app/build/reports/lint-results-debug.*
+            source/android/demo/build/reports/lint-results-debug.*
+          if-no-files-found: warn
+          retention-days: 7
+  server:
+    if: github.event.repository.private == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      AMAN_MODE: development
+      AMAN_ENABLE_GPS_CHECKIN: '0'
+      AMAN_SECURE_COOKIES: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and unpack cumulative source
+        run: |
+          echo 'cab591c95b6b24ec3ebab2305ac18e4509b58632d2a622d8dd22a1c20f7772f7  AMAN_FAMILY_Closure4_Cumulative.zip' | sha256sum --check
+          mkdir source evidence
+          unzip -q 'AMAN_FAMILY_Closure4_Cumulative.zip' -d source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install test dependencies
+        working-directory: source
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python -m playwright install --with-deps chromium
+      - name: Full regression and real HTTP/HTTPS
+        working-directory: source
+        run: |
+          set -o pipefail
+          python scripts/verify_local.py | tee ../evidence/regression.txt
+          python tests/http_smoke.py | tee ../evidence/http.txt
+          python tests/https_smoke.py | tee ../evidence/https.txt
+          python scripts/verify_native_labels.py | tee ../evidence/labels.txt
+          for f in aman/static/*.js; do node --check "$f"; done
+          node tests/area_vectors.js
+          set +e
+          python scripts/release_preflight.py --commercial > ../evidence/release.json
+          status=$?
+          set -e
+          test "$status" -eq 2
+      - name: Browser acceptance with unchanged CSP
+        working-directory: source
+        run: |
+          set -o pipefail
+          status=0
+          for test in test_browser browser_rc_http browser_practice_http browser_guardian_safety browser_guardian_bridge browser_safety_bridge browser_call_controls browser_area_consent; do
+            export AMAN_SCREENSHOT="$GITHUB_WORKSPACE/evidence/family.png"
+            export AMAN_GUARDIAN_SCREENSHOT="$GITHUB_WORKSPACE/evidence/${test}.png"
+            python "tests/$test.py" 2>&1 | tee "../evidence/$test.txt" || status=1
+          done
+          exit "$status"
+      - name: Publish web evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AMAN-Closure4-web-evidence
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 7
+  ios:
+    if: github.event.repository.private == true
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and unpack cumulative source
+        run: |
+          echo 'cab591c95b6b24ec3ebab2305ac18e4509b58632d2a622d8dd22a1c20f7772f7  AMAN_FAMILY_Closure4_Cumulative.zip' | shasum -a 256 -c
+          mkdir source evidence
+          unzip -q 'AMAN_FAMILY_Closure4_Cumulative.zip' -d source
+      - name: Generate iOS project
+        working-directory: source/ios/LocalWellbeing
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Compile unsigned simulator application
+        working-directory: source
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/LocalWellbeing/AMANLocalWellbeing.xcodeproj -scheme AMANLocalWellbeing -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO build 2>&1 | tee ../evidence/ios-build.txt
+      - name: Publish iOS diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AMAN-Closure4-iOS-diagnostics
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 7
+  media:
+    if: github.event.repository.private == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and unpack cumulative source
+        run: |
+          echo 'cab591c95b6b24ec3ebab2305ac18e4509b58632d2a622d8dd22a1c20f7772f7  AMAN_FAMILY_Closure4_Cumulative.zip' | sha256sum --check
+          mkdir source evidence
+          unzip -q 'AMAN_FAMILY_Closure4_Cumulative.zip' -d source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install dependencies
+        working-directory: source
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python -m playwright install --with-deps chromium
+      - name: Real synthetic browser RTP acceptance
+        working-directory: source
+        run: |
+          set -o pipefail
+          python -u tests/browser_voice_media.py 2>&1 | tee ../evidence/rtp.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: AMAN-Closure4-rtp-evidence
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 7
+  compose:
+    if: github.event.repository.private == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and unpack cumulative source
+        run: |
+          echo 'cab591c95b6b24ec3ebab2305ac18e4509b58632d2a622d8dd22a1c20f7772f7  AMAN_FAMILY_Closure4_Cumulative.zip' | sha256sum --check
+          mkdir source evidence
+          unzip -q 'AMAN_FAMILY_Closure4_Cumulative.zip' -d source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Disposable container and restart acceptance
+        working-directory: source
+        run: |
+          set -o pipefail
+          python -m pip install -r requirements-dev.txt
+          docker compose -p aman-ci -f deployment/compose.yaml config --quiet
+          docker compose -p aman-ci -f deployment/compose.yaml up -d --build
+          python tests/compose_acceptance.py create --state "$RUNNER_TEMP/aman-fictional.json" --fictional-data-only | tee ../evidence/compose-create.txt
+          docker compose -p aman-ci -f deployment/compose.yaml restart aman-staging
+          python tests/compose_acceptance.py verify --state "$RUNNER_TEMP/aman-fictional.json" --fictional-data-only | tee ../evidence/compose-verify.txt
+      - if: always()
+        working-directory: source
+        run: docker compose -p aman-ci -f deployment/compose.yaml down -v
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: AMAN-Closure4-compose-evidence
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 7
+  postgres:
+    if: github.event.repository.private == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: aman_ci
+          POSTGRES_USER: aman_ci
+          POSTGRES_PASSWORD: ephemeral-ci-only
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aman_ci -d aman_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and unpack cumulative source
+        run: |
+          echo 'cab591c95b6b24ec3ebab2305ac18e4509b58632d2a622d8dd22a1c20f7772f7  AMAN_FAMILY_Closure4_Cumulative.zip' | sha256sum --check
+          mkdir source evidence
+          unzip -q 'AMAN_FAMILY_Closure4_Cumulative.zip' -d source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Verify disposable PostgreSQL transfer
+        working-directory: source
+        env:
+          AMAN_TEST_POSTGRES_URL: postgresql+psycopg://aman_ci:ephemeral-ci-only@127.0.0.1:5432/aman_ci
+        run: |
+          set -o pipefail
+          python -m pip install -r requirements-dev.txt -r deployment/requirements-postgres.txt
+          python tests/postgres_acceptance.py 2>&1 | tee ../evidence/postgres.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: AMAN-Closure4-postgres-evidence
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 7
