@@ -38,6 +38,9 @@ jobs:
           gradle-version: '8.10.2'
       - name: Set up Android SDK command-line tools
         uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: 'false'
       - name: Install dependencies and Android platform
         working-directory: source
         run: |
