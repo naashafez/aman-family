@@ -38,13 +38,13 @@ scroll_down() {
 }
 
 # Tap the centre of the first on-screen element whose text or description equals $1.
-tap_text() {
-  local label="$1" tries=0
+tap_text() { # label [exact]  - "exact" never falls back to a substring match
+  local label="$1" mode="${2:-}" tries=0
   while [ $tries -lt 20 ]; do
     adb shell uiautomator dump /sdcard/ui.xml > "$OUT/dump.log" 2>&1 || true
     adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || true
     local xy
-    xy=$(python3 - "$OUT/ui.xml" "$label" <<'PY'
+    xy=$(python3 - "$OUT/ui.xml" "$label" "$mode" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 try:
     root = ET.parse(sys.argv[1]).getroot()
@@ -56,7 +56,7 @@ def texts(n):
     return [t for t in (n.get("text"), n.get("content-desc")) if t]
 # exact match first, then a merged node (Compose cards merge their children's text)
 hit = next((n for n in nodes if label in texts(n)), None)
-if hit is None:
+if hit is None and sys.argv[3] != "exact":
     hit = next((n for n in nodes if any(label in t for t in texts(n))), None)
 if hit is not None:
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", hit.get("bounds")))
@@ -106,8 +106,15 @@ shot 02-pair
 tap_text "Code"
 adb shell input text "$CODE"
 adb shell input keyevent 111 # escape closes the keyboard
-tap_text "Link"
-sleep 3
+tap_text "Link" exact
+for i in $(seq 1 15); do
+  N=$(api GET /v1/children/$CHILD '' "$TOKEN" | jq_ "len(d['devices'])")
+  [ "$N" != "0" ] && break
+  sleep 2
+done
+[ "$N" != "0" ] || fail "pairing did not reach the server"
+echo "device paired"
+sleep 2
 shot 03-setup
 
 echo "== grant permissions (what the parent does in Settings during setup)"
