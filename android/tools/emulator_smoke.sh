@@ -11,7 +11,23 @@ PKG=com.amanfamily.app.dev
 APK=android/app/build/outputs/apk/debug/app-debug.apk
 
 shot() { adb exec-out screencap -p > "$OUT/$1.png" || true; }
-fail() { echo "FAIL: $*"; shot failure; adb logcat -d > "$OUT/logcat.txt" || true; exit 1; }
+fail() {
+  echo "FAIL: $*"; shot failure; adb logcat -d > "$OUT/logcat.txt" || true
+  echo "--- focused window"; adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" || true
+  echo "--- texts on screen"
+  python3 - "$OUT/ui.xml" <<'PY' || true
+import sys, xml.etree.ElementTree as ET
+try:
+    for n in ET.parse(sys.argv[1]).getroot().iter("node"):
+        t = n.get("text") or n.get("content-desc")
+        if t:
+            print(" ", repr(t), n.get("bounds"), "enabled=" + n.get("enabled", "?"))
+except Exception as e:
+    print("no ui dump:", e)
+PY
+  echo "--- app log"; grep -E "AndroidRuntime|amanfamily|AMAN" "$OUT/logcat.txt" | tail -40 || true
+  exit 1
+}
 
 scroll_down() {
   local wh w h
@@ -25,7 +41,7 @@ scroll_down() {
 tap_text() {
   local label="$1" tries=0
   while [ $tries -lt 20 ]; do
-    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell uiautomator dump /sdcard/ui.xml > "$OUT/dump.log" 2>&1 || true
     adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || true
     local xy
     xy=$(python3 - "$OUT/ui.xml" "$label" <<'PY'
