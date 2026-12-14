@@ -48,6 +48,7 @@ import com.amanfamily.app.AmanApp
 import com.amanfamily.app.R
 import com.amanfamily.app.Routes
 import com.amanfamily.app.data.Role
+import com.amanfamily.app.guard.Push
 import com.amanfamily.app.guard.SyncWorker
 import com.amanfamily.app.resetTo
 import com.amanfamily.app.ui.LanguagePicker
@@ -80,6 +81,7 @@ fun AuthScreen(nav: NavHostController) {
                 app.prefs.parentName = r.account.name
                 app.prefs.role = Role.PARENT
                 SyncWorker.schedule(app)
+                Push.register(app)
                 nav.resetTo(Routes.HOME)
             } catch (e: Exception) {
                 error = e

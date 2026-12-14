@@ -39,6 +39,7 @@ class GuardAccessibilityService : AccessibilityService() {
         guard = Guard.get(this)
         guard.catalog.refresh()
         running = true
+        current = this
         loop = scope.launch {
             var tick = 0
             while (isActive) {
@@ -127,6 +128,7 @@ class GuardAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         running = false
+        if (current === this) current = null
         scope.cancel()
         super.onDestroy()
     }
@@ -134,5 +136,13 @@ class GuardAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile var running = false
             private set
+        @Volatile private var current: GuardAccessibilityService? = null
+
+        /** Re-evaluate the app on screen now, e.g. right after a push brought new rules or a lock. */
+        fun recheckNow() {
+            val s = current ?: return
+            s.guard.usage.invalidate()
+            s.foreground?.let { pkg -> s.scope.launch { s.recheck(pkg) } }
+        }
     }
 }

@@ -63,6 +63,7 @@ class AmanApi(val client: ApiClient) {
             "app_version" to appVersion, "timezone" to tz), auth = false)
 
     suspend fun deviceState(): DeviceState = client.get("/v1/device/state")
+    suspend fun setDevicePushToken(token: String) = client.send("PUT", "/v1/device/push-token", mapOf("token" to token))
     suspend fun uploadApps(apps: List<InstalledApp>) = client.send("PUT", "/v1/device/apps", AppsUpload(apps))
     suspend fun uploadUsage(u: UsageUpload) = client.send("PUT", "/v1/device/usage", u)
     suspend fun uploadHealth(h: DeviceHealth) = client.send("PUT", "/v1/device/health", h)

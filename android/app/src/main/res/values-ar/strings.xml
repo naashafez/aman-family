@@ -192,6 +192,7 @@
     <string name="join">انضمام</string>
     <string name="invite_code_msg">الرمز: %1$s\nصالح لمدة 48 ساعة. ينشئ ولي الأمر الآخر حسابًا ثم يستخدم \"الانضمام إلى عائلة\" من الإعدادات.</string>
     <string name="invite_share_text">انضم إلى عائلتنا في أمان العائلة بالرمز %1$s</string>
+    <string name="ev_ticket_reply">رد فريق الدعم على: %1$s</string>
     <string name="web_dashboard">لوحة التحكم على الويب</string>
     <string name="web_dashboard_desc">أدر كل شيء من الحاسوب أيضًا، وتواصل مع الدعم، وأدر اشتراكك. ادخل بالحساب نفسه.</string>
     <string name="open_dashboard">فتح لوحة الويب</string>

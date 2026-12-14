@@ -8,6 +8,7 @@ import com.amanfamily.app.data.AmanApi
 import com.amanfamily.app.data.ApiClient
 import com.amanfamily.app.data.Prefs
 import com.amanfamily.app.data.Role
+import com.amanfamily.app.guard.Push
 import com.amanfamily.app.guard.SyncWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -39,6 +40,7 @@ class AmanApp : Application() {
         deviceApi = AmanApi(ApiClient(url, { prefs.deviceToken }))
         createChannels()
         if (prefs.role != Role.NONE) SyncWorker.schedule(this)
+        Push.init(this)
     }
 
     private fun createChannels() {

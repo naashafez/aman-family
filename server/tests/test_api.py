@@ -309,3 +309,45 @@ def test_billing_test_mode_and_plan_limit(client, monkeypatch):
     # deleting the owner account removes billing and support data too
     client.post("/v1/tickets", json={"subject": "Bye now", "body": "x"}, headers=H(tok))
     assert client.delete("/v1/me", headers=H(tok)).status_code == 204
+
+
+def test_push_pokes_child_devices_and_alerts_parents(client, monkeypatch):
+    from aman import push
+    sent = []
+    monkeypatch.setattr(push, "push_async", lambda tokens, data: sent.append((sorted(tokens), data)))
+    tok = register(client)
+    assert client.put("/v1/me/push-token", json={"token": "parent-token-123"}, headers=H(tok)).status_code == 204
+    cid = add_child(client, tok)
+    dev = pair(client, tok, cid)
+    sent.clear()
+    assert client.put("/v1/device/push-token", json={"token": "device-token-123"},
+                      headers=H(dev["token"])).status_code == 204
+    client.post(f"/v1/children/{cid}/lock", json={"minutes": 30}, headers=H(tok))
+    assert (["device-token-123"], {"type": "sync"}) in sent
+    sent.clear()
+    client.post("/v1/device/requests", json={"minutes": 15}, headers=H(dev["token"]))
+    alerts = [d for t, d in sent if d.get("type") == "alert"]
+    assert alerts and alerts[0]["kind"] == "time_request" and sent[0][0] == ["parent-token-123"]
+    # an unlinked phone is still told once, so it stops enforcing immediately
+    sent.clear()
+    did = client.get(f"/v1/children/{cid}", headers=H(tok)).json()["devices"][0]["id"]
+    client.delete(f"/v1/devices/{did}", headers=H(tok))
+    assert (["device-token-123"], {"type": "sync"}) in sent
+
+
+def test_upgrade_adds_missing_columns(tmp_path):
+    from sqlalchemy import create_engine, inspect, text
+    from aman.db import make_sessionmaker
+    url = f"sqlite:///{tmp_path}/old.db"
+    old = create_engine(url)
+    with old.begin() as c:  # a devices table from the first release, without push_token
+        c.execute(text("CREATE TABLE devices (id VARCHAR(36) PRIMARY KEY, child_id VARCHAR(36), name VARCHAR(80), "
+                       "model VARCHAR(80), os_version VARCHAR(40), app_version VARCHAR(40), timezone VARCHAR(64), "
+                       "token_hash VARCHAR(64), health TEXT, apps TEXT, revoked INTEGER, last_seen INTEGER, "
+                       "created INTEGER)"))
+    old.dispose()
+    engine = make_engine(url)
+    make_sessionmaker(engine)
+    assert "push_token" in {c["name"] for c in inspect(engine).get_columns("devices")}
+    make_sessionmaker(engine)  # idempotent
+    engine.dispose()

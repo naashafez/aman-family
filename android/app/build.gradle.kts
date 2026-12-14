@@ -9,6 +9,10 @@ plugins {
 val apiUrl: String = (project.findProperty("AMAN_API_URL") as String?)
     ?: System.getenv("AMAN_API_URL") ?: "https://api.amanfamily.app/"
 
+// Optional Firebase Cloud Messaging (instant alerts and instant rule changes). Values come from the
+// Firebase console (Project settings > Your apps); no google-services.json is committed. Empty = off.
+fun fcm(name: String): String = (project.findProperty(name) as String?) ?: System.getenv(name) ?: ""
+
 android {
     namespace = "com.amanfamily.app"
     compileSdk = 36
@@ -20,6 +24,10 @@ android {
         versionCode = 2000
         versionName = "2.0.0"
         buildConfigField("String", "API_URL", "\"$apiUrl\"")
+        buildConfigField("String", "FCM_PROJECT_ID", "\"${fcm("AMAN_FCM_PROJECT_ID")}\"")
+        buildConfigField("String", "FCM_APP_ID", "\"${fcm("AMAN_FCM_APP_ID")}\"")
+        buildConfigField("String", "FCM_API_KEY", "\"${fcm("AMAN_FCM_API_KEY")}\"")
+        buildConfigField("String", "FCM_SENDER_ID", "\"${fcm("AMAN_FCM_SENDER_ID")}\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -71,6 +79,7 @@ android {
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
 dependencies {
+    implementation(libs.firebase.messaging)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)

@@ -44,6 +44,7 @@ import com.amanfamily.app.BuildConfig
 import com.amanfamily.app.R
 import com.amanfamily.app.Routes
 import com.amanfamily.app.data.Role
+import com.amanfamily.app.guard.Push
 import com.amanfamily.app.guard.SyncWorker
 import com.amanfamily.app.resetTo
 import com.amanfamily.app.ui.LanguagePicker
@@ -88,6 +89,7 @@ fun PairScreen(nav: NavHostController) {
                         app.prefs.role = Role.CHILD
                         app.prefs.setupUntil = System.currentTimeMillis() + 30 * 60_000
                         SyncWorker.schedule(app)
+                        Push.register(app)
                         nav.resetTo(Routes.SETUP)
                     } catch (e: Exception) {
                         error = e

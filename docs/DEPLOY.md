@@ -45,13 +45,29 @@ export AMAN_KEYSTORE_FILE=$PWD/aman-release.jks AMAN_KEYSTORE_PASSWORD=... AMAN_
 - **الاشتراكات**: تعمل حاليًا في وضع تجريبي (`AMAN_BILLING_PROVIDER=test`)، فلا يُخصم أي مبلغ. للنجاح استخدم البطاقة `4242424242424242`، وأي رقم ينتهي بـ `0002` يُرفض. ربط مزود دفع حقيقي (مثل Stripe أو iyzico أو Google Play Billing) يحتاج حسابك لدى المزود، وهو مرحلة لاحقة.
 - **حد الخطة المجانية**: `AMAN_FREE_CHILD_LIMIT=1` يسمح بطفل واحد دون اشتراك. إذا تُرك فارغًا يبقى كل شيء مجانيًا.
 
-## الإشعارات الفورية (اختياري)
+## الإشعارات الفورية (اختياري، ويُنصح به)
 
-1. أنشئ مشروعًا في Firebase، ومنه حساب خدمة (Service Account) بصلاحية Firebase Cloud Messaging.
-2. ضع ملف JSON في `deploy/secrets/fcm.json`، ثم أضف إلى `.env` السطر `AMAN_FCM_SERVICE_ACCOUNT=/run/secrets/fcm.json`.
-3. ربط التطبيق بـ Firebase يحتاج ملف `google-services.json` من مشروعك، وهو المرحلة التالية من التطوير.
+مع Firebase يصل تنبيه ولي الأمر فورًا، ويطبّق هاتف الطفل القفل والقواعد الجديدة خلال ثوانٍ. الرسائل لا تحمل أي محتوى، فقط إشارة «حدّث الآن»، والنص يبنيه التطبيق بلغة المستخدم.
 
-دون Firebase تعمل الإشعارات داخل التطبيق، ويتحقق هاتف ولي الأمر من التنبيهات الجديدة كل 15 دقيقة.
+1. أنشئ مشروعًا في [Firebase](https://console.firebase.google.com)، ثم أضف تطبيق Android باسم الحزمة `com.amanfamily.app`، وأضف `com.amanfamily.app.dev` أيضًا لنسخة التطوير.
+2. **للخادم**: من Project settings ثم Service accounts، أنشئ مفتاحًا خاصًا (ملف JSON). ضعه في `deploy/secrets/fcm.json`، وأضف إلى `.env` السطر `AMAN_FCM_SERVICE_ACCOUNT=/run/secrets/fcm.json`.
+3. **للتطبيق**: من Project settings ثم General، انسخ القيم الأربع ومرّرها عند البناء (لا حاجة لملف `google-services.json` داخل المستودع):
+
+```bash
+./gradlew :app:bundleRelease \
+  -PAMAN_FCM_PROJECT_ID=my-project \
+  -PAMAN_FCM_APP_ID=1:1234567890:android:abc123 \
+  -PAMAN_FCM_API_KEY=AIza... \
+  -PAMAN_FCM_SENDER_ID=1234567890
+```
+
+في GitHub Actions ضعها في Secrets بالأسماء نفسها.
+
+دون Firebase يعمل كل شيء أيضًا: يزامن هاتف الطفل كل 30 إلى 60 ثانية، ويتحقق هاتف ولي الأمر من التنبيهات كل 15 دقيقة.
+
+## ترقية قاعدة البيانات
+
+عند تشغيل نسخة جديدة من الخادم تُنشأ الجداول الجديدة وتُضاف الأعمدة الجديدة تلقائيًا (إضافة فقط، دون حذف أو تعديل بيانات). خذ نسخة احتياطية قبل كل تحديث كما في القسم التالي.
 
 ## النسخ الاحتياطي المشفر
 

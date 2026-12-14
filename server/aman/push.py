@@ -55,10 +55,11 @@ class FcmSender:
             self._token_exp = time.time() + int(data.get("expires_in", 3600))
             return self._token
 
-    def send(self, token: str, title: str, body: str, data: dict[str, str]) -> None:
+    def send(self, token: str, data: dict[str, str]) -> None:
+        """Data-only, high priority: the app wakes up and builds a localized notification itself
+        (parent) or syncs its rules at once (child)."""
         url = f"https://fcm.googleapis.com/v1/projects/{self.sa['project_id']}/messages:send"
-        msg = {"message": {"token": token, "notification": {"title": title, "body": body},
-                           "data": data, "android": {"priority": "high"}}}
+        msg = {"message": {"token": token, "data": data, "android": {"priority": "high", "ttl": "3600s"}}}
         req = urllib.request.Request(url, data=json.dumps(msg).encode(), method="POST", headers={
             "Authorization": f"Bearer {self._access_token()}", "Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=10):
@@ -82,7 +83,7 @@ def sender() -> FcmSender | None:
     return _sender
 
 
-def push_async(tokens: list[str], title: str, body: str, data: dict[str, str]) -> None:
+def push_async(tokens: list[str], data: dict[str, str]) -> None:
     s = sender()
     if not s or not tokens:
         return
@@ -90,7 +91,7 @@ def push_async(tokens: list[str], title: str, body: str, data: dict[str, str]) -
     def run():
         for t in tokens:
             try:
-                s.send(t, title, body, data)
+                s.send(t, data)
             except Exception as e:  # pragma: no cover - network
                 log.warning("push failed: %s", e)
 

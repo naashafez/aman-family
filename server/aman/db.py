@@ -113,6 +113,7 @@ class Device(Base):
     revoked: Mapped[int] = mapped_column(Integer, default=0)
     last_seen: Mapped[int] = mapped_column(Integer, default=now)
     created: Mapped[int] = mapped_column(Integer, default=now)
+    push_token: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class UsageDay(Base):
@@ -262,6 +263,26 @@ def make_engine(url: str | None = None) -> Engine:
     return create_engine(url, pool_pre_ping=True, pool_size=10, max_overflow=20)
 
 
+# Columns added after the first release. create_all() makes new tables but never alters existing
+# ones, so these are added in place on start-up. Additive only: nothing is dropped or rewritten.
+ADDED_COLUMNS: list[tuple[str, str, str]] = [
+    ("devices", "push_token", "TEXT"),
+]
+
+
+def upgrade(engine: Engine) -> list[str]:
+    from sqlalchemy import inspect, text
+    insp = inspect(engine)
+    done = []
+    with engine.begin() as conn:
+        for table, column, ddl in ADDED_COLUMNS:
+            if table in insp.get_table_names() and column not in {c["name"] for c in insp.get_columns(table)}:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"))
+                done.append(f"{table}.{column}")
+    return done
+
+
 def make_sessionmaker(engine: Engine) -> sessionmaker:
     Base.metadata.create_all(engine)
+    upgrade(engine)
     return sessionmaker(engine, expire_on_commit=False)

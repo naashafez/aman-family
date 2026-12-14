@@ -14,6 +14,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import kotlinx.coroutines.sync.withLock
 import androidx.work.WorkerParameters
 import com.amanfamily.app.AmanApp
 import com.amanfamily.app.MainActivity
@@ -40,24 +41,29 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         return Result.success()
     }
 
-    private suspend fun pollParentAlerts(app: AmanApp) {
-        if (app.prefs.parentToken == null) return
-        val events = runCatching { app.parentApi.notifications(alertsOnly = true).events }.getOrNull() ?: return
-        val last = app.prefs.lastSeenEvent
-        val fresh = events.filter { !it.read && it.created > last }.sortedBy { it.created }
-        fresh.takeLast(5).forEach { e ->
-            Notifier.show(app, e.id.hashCode(), e.childName.ifBlank { app.getString(R.string.app_name) },
-                Notifier.describe(app, e.kind, e.data))
-        }
-        events.maxOfOrNull { it.created }?.let { if (it > last) app.prefs.lastSeenEvent = it }
-    }
-
     companion object {
         fun schedule(c: Context) {
             val req = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
             WorkManager.getInstance(c).enqueueUniquePeriodicWork("aman-sync", ExistingPeriodicWorkPolicy.UPDATE, req)
+        }
+
+        private val alertLock = kotlinx.coroutines.sync.Mutex()
+
+        /** Turns new family alerts into notifications; used by the worker and by incoming pushes. */
+        suspend fun pollParentAlerts(app: AmanApp) = alertLock.withLock { pollAlerts(app) }
+
+        private suspend fun pollAlerts(app: AmanApp) {
+            if (app.prefs.parentToken == null) return
+            val events = runCatching { app.parentApi.notifications(alertsOnly = true).events }.getOrNull() ?: return
+            val last = app.prefs.lastSeenEvent
+            val fresh = events.filter { !it.read && it.created > last }.sortedBy { it.created }
+            fresh.takeLast(5).forEach { e ->
+                Notifier.show(app, e.id.hashCode(), e.childName.ifBlank { app.getString(R.string.app_name) },
+                    Notifier.describe(app, e.kind, e.data))
+            }
+            events.maxOfOrNull { it.created }?.let { if (it > last) app.prefs.lastSeenEvent = it }
         }
     }
 }
@@ -102,6 +108,7 @@ object Notifier {
             "task_approved" -> c.getString(R.string.ev_task_approved, s("title"))
             "child_added" -> c.getString(R.string.ev_child_added, s("name"))
             "pin_changed" -> c.getString(R.string.ev_pin_changed)
+            "ticket_reply" -> c.getString(R.string.ev_ticket_reply, s("title"))
             "blocked_app" -> c.getString(R.string.ev_blocked_app, s("package"))
             "pin_unlock" -> c.getString(R.string.ev_pin_unlock)
             else -> kind

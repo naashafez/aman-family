@@ -158,8 +158,13 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 select(Session.push_token).join(Membership, Membership.account_id == Session.account_id)
                 .where(Membership.family_id == family_id, Session.push_token.is_not(None),
                        Session.expires > now())).all()
-            push.push_async(list(set(tokens)), title or kind, body,
-                            {"kind": kind, "child_id": child_id or ""})
+            push.push_async(list(set(tokens)), {"type": "alert", "kind": kind, "child_id": child_id or ""})
+
+    def poke(db: DbSession, child_id: str, extra: list[Device] = ()) -> None:
+        """Wake the child's phones so a parent action (lock, new rules, extra time) applies in seconds."""
+        devs = list(db.scalars(select(Device).where(Device.child_id == child_id, Device.revoked == 0,
+                                                    Device.push_token.is_not(None)))) + list(extra)
+        push.push_async(list({d.push_token for d in devs if d.push_token}), {"type": "sync"})
 
     def account_json(a: Account, m: Membership) -> dict:
         return {"id": a.id, "email": a.email, "name": a.name, "locale": a.locale, "role": m.role}
@@ -346,6 +351,8 @@ def create_app(database_url: str | None = None) -> FastAPI:
             c.policy_version += 1  # make devices refetch the new PIN hash
         emit(db, fam.id, "pin_changed", actor=ctx.account.id)
         db.commit()
+        for c in db.scalars(select(Child).where(Child.family_id == fam.id)):
+            poke(db, c.id)
 
     @app.post("/v1/family/invites")
     def invite(ctx: Parent, db: Db):
@@ -450,6 +457,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         save_policy(db, c, body)
         emit(db, ctx.family.id, "policy_updated", c.id, {"version": c.policy_version}, ctx.account.id)
         db.commit()
+        poke(db, c.id)
         return {"version": c.policy_version, "policy": loads(c.policy, {})}
 
     @app.post("/v1/children/{cid}/lock")
@@ -461,6 +469,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         emit(db, ctx.family.id, "locked" if body.minutes else "unlocked", c.id,
              {"minutes": body.minutes}, ctx.account.id)
         db.commit()
+        poke(db, c.id)
         return {"lock_until": p.lock_until, "version": c.policy_version}
 
     @app.post("/v1/children/{cid}/bonus", status_code=201)
@@ -469,6 +478,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         grant(db, c, body.minutes, "manual")
         emit(db, ctx.family.id, "bonus_granted", c.id, {"minutes": body.minutes}, ctx.account.id)
         db.commit()
+        poke(db, c.id)
         return child_summary(db, c)
 
     @app.post("/v1/children/{cid}/pairing-code")
@@ -518,6 +528,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         d.revoked = 1
         emit(db, ctx.family.id, "device_unlinked", d.child_id, {"name": d.name}, ctx.account.id)
         db.commit()
+        poke(db, d.child_id, [d])  # the phone learns at once that it was unlinked
 
     # ------------------------------------------------- requests & tasks ----
     def request_json(r: TimeRequest, child_name: str = "") -> dict:
@@ -555,6 +566,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         emit(db, ctx.family.id, "request_" + r.status, c.id,
              {"minutes": r.granted_minutes, "package": r.package}, ctx.account.id)
         db.commit()
+        poke(db, c.id)
         return request_json(r, c.name)
 
     @app.get("/v1/children/{cid}/tasks")
@@ -570,6 +582,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         db.add(t)
         emit(db, ctx.family.id, "task_created", c.id, {"title": t.title}, ctx.account.id)
         db.commit()
+        poke(db, c.id)
         return task_json(t)
 
     @app.post("/v1/tasks/{tid}/decide")
@@ -588,6 +601,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 grant(db, c, t.reward_minutes, "task")
         emit(db, ctx.family.id, "task_" + t.status, c.id, {"title": t.title}, ctx.account.id)
         db.commit()
+        poke(db, c.id)
         return task_json(t)
 
     @app.delete("/v1/tasks/{tid}", status_code=204)
@@ -732,6 +746,11 @@ def create_app(database_url: str | None = None) -> FastAPI:
              title="AMAN", body=f"{c.name}: {t.title}")
         db.commit()
         return task_json(t)
+
+    @app.put("/v1/device/push-token", status_code=204)
+    def device_push(body: PushToken, d: Dev, db: Db):
+        d.push_token = body.token
+        db.commit()
 
     @app.post("/v1/device/unlink", status_code=204)
     def device_unlink(d: Dev, db: Db):

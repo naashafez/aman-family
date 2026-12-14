@@ -182,6 +182,7 @@ S = {
                         "الرمز: %1$s\nصالح لمدة 48 ساعة. ينشئ ولي الأمر الآخر حسابًا ثم يستخدم \"الانضمام إلى عائلة\" من الإعدادات.",
                         "Kod: %1$s\n48 saat geçerli. Diğer veli bir hesap oluşturur, ardından Ayarlar'da \"Aileye katıl\"ı kullanır."),
     "invite_share_text": ("Join our family on AMAN Family with code %1$s", "انضم إلى عائلتنا في أمان العائلة بالرمز %1$s", "AMAN Aile'de ailemize %1$s koduyla katıl"),
+    "ev_ticket_reply": ("Support replied: %1$s", "رد فريق الدعم على: %1$s", "Destek yanıtladı: %1$s"),
     "web_dashboard": ("Web dashboard", "لوحة التحكم على الويب", "Web paneli"),
     "web_dashboard_desc": ("Manage everything from a computer too, contact support and manage your subscription. Sign in with the same account.", "أدر كل شيء من الحاسوب أيضًا، وتواصل مع الدعم، وأدر اشتراكك. ادخل بالحساب نفسه.", "Her şeyi bilgisayardan da yönetin, destekle iletişime geçin ve aboneliğinizi yönetin. Aynı hesapla giriş yapın."),
     "open_dashboard": ("Open the web dashboard", "فتح لوحة الويب", "Web panelini aç"),
