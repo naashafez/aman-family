@@ -6,6 +6,7 @@ on:
     paths:
       - 'AMAN_FAMILY_Android_Build_Source.zip'
       - '.github/workflows/android-apk.yml'
+      - '.github/patches/**'
 permissions:
   contents: read
 concurrency:
@@ -26,6 +27,9 @@ jobs:
           unzip -q AMAN_FAMILY_Android_Build_Source.zip -d source
           test -f source/android/settings.gradle.kts
           test -f source/tests/android_emulator_acceptance.py
+          for patch in "$PWD"/.github/patches/*.patch; do
+            (cd source && git apply --check "$patch" && git apply "$patch")
+          done
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
