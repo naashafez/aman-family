@@ -78,6 +78,11 @@ class Prefs(context: Context) {
         _focusUntil.value = epochMs
     }
 
+    /** While the setup wizard is open, Settings screens are not protected so permissions can be granted. */
+    var setupUntil: Long
+        get() = sp.getLong("setup_until", 0)
+        set(v) = sp.edit { putLong("setup_until", v) }
+
     /** Blocked-attempt counter for the current day, reported with usage. */
     fun incrementBlocked(day: String) {
         val key = "blocked_$day"

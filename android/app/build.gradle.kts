@@ -60,9 +60,12 @@ android {
     lint {
         abortOnError = true
         warningsAsErrors = false
-        disable += setOf("OldTargetApi", "GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion")
+        disable += setOf("OldTargetApi", "GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion",
+            "Typos", "PluralsCandidate", "AppBundleLocaleChanges")
     }
     testOptions { unitTests.isReturnDefaultValues = true }
+    // Users switch language inside the app, so every language must ship in the bundle.
+    bundle { language { enableSplit = false } }
 }
 
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }

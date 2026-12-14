@@ -1,0 +1,66 @@
+package com.amanfamily.app.guard
+
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.net.VpnService
+import android.os.BatteryManager
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
+import com.amanfamily.app.BuildConfig
+import com.amanfamily.app.data.DeviceHealth
+import java.util.TimeZone
+
+/** Checks and opens the system settings that the protection depends on. */
+object Protection {
+    fun accessibilityOn(c: Context): Boolean {
+        val enabled = Settings.Secure.getString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+        val me = ComponentName(c, GuardAccessibilityService::class.java)
+        return enabled.split(':').any { ComponentName.unflattenFromString(it) == me }
+    }
+
+    fun usageAccessOn(c: Context) = Guard.get(c).usage.hasAccess()
+    fun vpnPrepared(c: Context) = VpnService.prepare(c) == null
+    fun vpnOn() = DnsVpnService.running
+    fun adminOn(c: Context) = c.getSystemService(DevicePolicyManager::class.java).isAdminActive(adminComponent(c))
+    fun notificationsOn(c: Context) = NotificationManagerCompat.from(c).areNotificationsEnabled()
+    fun batteryExempt(c: Context) = c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)
+
+    /** "Private DNS" set to a specific provider bypasses the local filter; reported to the parent. */
+    fun privateDnsStrict(c: Context) = Settings.Global.getString(c.contentResolver, "private_dns_mode") == "hostname"
+
+    fun adminComponent(c: Context) = ComponentName(c, AdminReceiver::class.java)
+
+    fun health(c: Context) = DeviceHealth(
+        accessibility = accessibilityOn(c),
+        usageAccess = usageAccessOn(c),
+        vpn = vpnOn(),
+        deviceAdmin = adminOn(c),
+        notifications = notificationsOn(c),
+        batteryOptimizationIgnored = batteryExempt(c),
+        battery = c.getSystemService(BatteryManager::class.java)?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            ?.takeIf { it in 0..100 },
+        appVersion = BuildConfig.VERSION_NAME,
+        timezone = TimeZone.getDefault().id,
+    )
+
+    // ---- intents for the setup wizard
+    fun usageAccessIntent(c: Context) = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+        .setData(Uri.fromParts("package", c.packageName, null))
+
+    fun accessibilityIntent() = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+
+    fun adminIntent(c: Context, explanation: String) = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+        .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent(c))
+        .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, explanation)
+
+    @android.annotation.SuppressLint("BatteryLife")
+    fun batteryIntent(c: Context) = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+        .setData(Uri.fromParts("package", c.packageName, null))
+
+    fun appDetailsIntent(c: Context) = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+        .setData(Uri.fromParts("package", c.packageName, null))
+}

@@ -1,0 +1,110 @@
+package com.amanfamily.app.guard
+
+import android.Manifest
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.amanfamily.app.AmanApp
+import com.amanfamily.app.MainActivity
+import com.amanfamily.app.R
+import com.amanfamily.app.data.Role
+import java.util.concurrent.TimeUnit
+
+/**
+ * Background safety net every 15 minutes:
+ *  - child device: sync policy/usage and restart the DNS filter if it was stopped;
+ *  - parent phone: turn new family alerts into notifications (works without Firebase).
+ */
+class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val app = AmanApp.get(applicationContext)
+        when (app.prefs.role) {
+            Role.CHILD -> {
+                DeviceSync.get(app).sync()
+                if (app.prefs.vpnWanted && !DnsVpnService.running && Protection.vpnPrepared(app)) DnsVpnService.start(app)
+            }
+            Role.PARENT -> pollParentAlerts(app)
+            Role.NONE -> Unit
+        }
+        return Result.success()
+    }
+
+    private suspend fun pollParentAlerts(app: AmanApp) {
+        if (app.prefs.parentToken == null) return
+        val events = runCatching { app.parentApi.notifications(alertsOnly = true).events }.getOrNull() ?: return
+        val last = app.prefs.lastSeenEvent
+        val fresh = events.filter { !it.read && it.created > last }.sortedBy { it.created }
+        fresh.takeLast(5).forEach { e ->
+            Notifier.show(app, e.id.hashCode(), e.childName.ifBlank { app.getString(R.string.app_name) },
+                Notifier.describe(app, e.kind, e.data))
+        }
+        events.maxOfOrNull { it.created }?.let { if (it > last) app.prefs.lastSeenEvent = it }
+    }
+
+    companion object {
+        fun schedule(c: Context) {
+            val req = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            WorkManager.getInstance(c).enqueueUniquePeriodicWork("aman-sync", ExistingPeriodicWorkPolicy.UPDATE, req)
+        }
+    }
+}
+
+object Notifier {
+    fun show(c: Context, id: Int, title: String, text: String) {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val open = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val n = NotificationCompat.Builder(c, AmanApp.CH_ALERTS)
+            .setSmallIcon(R.drawable.ic_shield)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+        NotificationManagerCompat.from(c).notify(id, n)
+    }
+
+    fun describe(c: Context, kind: String, data: Map<String, kotlinx.serialization.json.JsonElement>): String {
+        fun s(k: String) = (data[k] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+        return when (kind) {
+            "time_request" -> c.getString(R.string.ev_time_request, s("minutes"), s("reason"))
+            "task_submitted" -> c.getString(R.string.ev_task_submitted, s("title"))
+            "protection_off" -> c.getString(R.string.ev_protection_off)
+            "tamper_attempt" -> c.getString(R.string.ev_tamper)
+            "limit_reached" -> c.getString(R.string.ev_limit_reached)
+            "device_paired" -> c.getString(R.string.ev_device_paired, s("name"))
+            "device_unlinked" -> c.getString(R.string.ev_device_unlinked, s("name"))
+            "guardian_joined" -> c.getString(R.string.ev_guardian_joined, s("name"))
+            "sos" -> c.getString(R.string.ev_sos)
+            "request_approved" -> c.getString(R.string.ev_request_approved, s("minutes"))
+            "request_denied" -> c.getString(R.string.ev_request_denied)
+            "policy_updated" -> c.getString(R.string.ev_policy_updated)
+            "locked" -> c.getString(R.string.ev_locked, s("minutes"))
+            "unlocked" -> c.getString(R.string.ev_unlocked)
+            "bonus_granted" -> c.getString(R.string.ev_bonus, s("minutes"))
+            "task_created" -> c.getString(R.string.ev_task_created, s("title"))
+            "task_approved" -> c.getString(R.string.ev_task_approved, s("title"))
+            "child_added" -> c.getString(R.string.ev_child_added, s("name"))
+            "pin_changed" -> c.getString(R.string.ev_pin_changed)
+            "blocked_app" -> c.getString(R.string.ev_blocked_app, s("package"))
+            "pin_unlock" -> c.getString(R.string.ev_pin_unlock)
+            else -> kind
+        }
+    }
+}

@@ -1,0 +1,110 @@
+package com.amanfamily.app.guard
+
+import android.content.Context
+import com.amanfamily.app.AmanApp
+import com.amanfamily.app.R
+import com.amanfamily.app.data.ApiException
+import com.amanfamily.app.data.AppUsage
+import com.amanfamily.app.data.AmanJson
+import com.amanfamily.app.data.DeviceState
+import com.amanfamily.app.data.UsageUpload
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.encodeToString
+import java.time.LocalDate
+
+/** Child-device synchronisation with the server. Safe to call from several components. */
+class DeviceSync(context: Context) {
+    private val app = AmanApp.get(context)
+    private val guard = Guard.get(app)
+    private val api = app.deviceApi
+    private val prefs = app.prefs
+    private val mutex = Mutex()
+    private var lastUsageUpload = 0L
+    private var lastHealthUpload = 0L
+    private val lastReported = HashMap<String, Long>()
+
+    /** Full sync: state, then usage/apps/health uploads when due. Returns false when offline. */
+    suspend fun sync(force: Boolean = false): Boolean = mutex.withLock {
+        if (prefs.deviceToken == null) return false
+        try {
+            val old = prefs.state.value
+            val fresh = api.deviceState()
+            prefs.saveState(fresh)
+            notifyDecisions(old, fresh)
+            val now = System.currentTimeMillis()
+            if (force || now - lastUsageUpload > 4 * 60_000) { uploadUsage(); lastUsageUpload = now }
+            uploadAppsIfChanged()
+            uploadHealthIfChanged(force || now - lastHealthUpload > 30 * 60_000)
+            true
+        } catch (e: ApiException) {
+            if (e.status == 401) unlinkedRemotely()
+            false
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private suspend fun uploadUsage() {
+        val u = guard.usage.today(0)
+        val apps = u.perAppMinutes.map { (pkg, min) ->
+            AppUsage(pkg, guard.catalog.label(pkg).take(120), min.coerceAtMost(1440), guard.catalog.category(pkg))
+        }
+        val day = LocalDate.now().toString()
+        api.uploadUsage(UsageUpload(day, u.totalMinutes.coerceAtMost(1440), apps, prefs.blockedCount(day)))
+    }
+
+    private suspend fun uploadAppsIfChanged() {
+        guard.catalog.refresh()
+        val apps = guard.catalog.launchableApps()
+        val hash = apps.map { it.`package` }.hashCode()
+        if (hash != prefs.appsHash) {
+            api.uploadApps(apps)
+            prefs.appsHash = hash
+        }
+    }
+
+    private suspend fun uploadHealthIfChanged(force: Boolean) {
+        val h = Protection.health(app)
+        val key = AmanJson.encodeToString(h.copy(battery = null))
+        if (force || key != prefs.lastHealth) {
+            api.uploadHealth(h)
+            prefs.lastHealth = key
+            lastHealthUpload = System.currentTimeMillis()
+        }
+    }
+
+    /** Fire-and-forget event, throttled per kind+package to avoid flooding the parent. */
+    suspend fun report(kind: String, pkg: String? = null, detail: String = "", throttleMs: Long = 10 * 60_000) {
+        val key = "$kind:$pkg"
+        val now = System.currentTimeMillis()
+        if (now - (lastReported[key] ?: 0) < throttleMs) return
+        lastReported[key] = now
+        runCatching { api.deviceEvent(kind, pkg, detail.take(300)) }
+    }
+
+    private fun notifyDecisions(old: DeviceState?, fresh: DeviceState) {
+        val before = old?.requests?.associate { it.id to it.status } ?: return
+        fresh.requests.filter { before[it.id] == "pending" && it.status != "pending" }.forEach { r ->
+            val text = if (r.status == "approved") app.getString(R.string.child_request_approved, r.grantedMinutes)
+            else app.getString(R.string.child_request_denied)
+            Notifier.show(app, r.id.hashCode(), app.getString(R.string.app_name), text)
+        }
+        val oldTasks = old.tasks.map { it.id }.toSet()
+        fresh.tasks.filter { it.id !in oldTasks && it.status == "open" }.forEach { t ->
+            Notifier.show(app, t.id.hashCode(), app.getString(R.string.child_new_task), t.title)
+        }
+    }
+
+    private fun unlinkedRemotely() {
+        prefs.clearChild()
+        DnsVpnService.stop(app)
+    }
+
+    companion object {
+        @Volatile private var instance: DeviceSync? = null
+        fun get(context: Context): DeviceSync = instance ?: synchronized(this) {
+            instance ?: DeviceSync(context.applicationContext).also { instance = it }
+        }
+    }
+}

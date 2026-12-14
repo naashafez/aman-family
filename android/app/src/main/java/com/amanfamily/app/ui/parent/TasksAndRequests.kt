@@ -1,0 +1,217 @@
+package com.amanfamily.app.ui.parent
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.TaskAlt
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavHostController
+import com.amanfamily.app.AmanApp
+import com.amanfamily.app.R
+import com.amanfamily.app.data.TaskItem
+import com.amanfamily.app.data.TimeRequest
+import com.amanfamily.app.guard.Notifier
+import com.amanfamily.app.ui.Actions
+import com.amanfamily.app.ui.AmanScaffold
+import com.amanfamily.app.ui.EmptyState
+import com.amanfamily.app.ui.ErrorState
+import com.amanfamily.app.ui.Loading
+import com.amanfamily.app.ui.Pill
+import com.amanfamily.app.ui.SectionCard
+import com.amanfamily.app.ui.Stepper
+import com.amanfamily.app.ui.errorText
+import com.amanfamily.app.ui.minutesText
+import com.amanfamily.app.ui.rememberActions
+import com.amanfamily.app.ui.rememberRemote
+import java.text.DateFormat
+import java.util.Date
+
+// -------------------------------------------------------------------- tasks --
+@Composable
+fun TasksTab(childId: String, act: Actions) {
+    val app = AmanApp.get(LocalContext.current)
+    val tasks = rememberRemote(childId, pollMs = 60_000) { app.parentApi.tasks(childId) }
+    var adding by remember { mutableStateOf(false) }
+    val data = tasks.data
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 96.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.points_total, data?.points ?: 0), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Button(onClick = { adding = true }) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.new_task)) }
+            }
+        }
+        when {
+            data == null && tasks.loading -> item { Loading() }
+            data == null -> item { Text(errorText(tasks.error!!)) }
+            data.tasks.isEmpty() -> item { EmptyState(Icons.Default.TaskAlt, stringResource(R.string.no_tasks)) }
+            else -> items(data.tasks, key = { it.id }) { t -> TaskCard(t, act, tasks::reload) }
+        }
+    }
+    if (adding) NewTaskDialog({ adding = false }) { title, minutes, points ->
+        adding = false
+        act.run(onSuccess = tasks::reload) { app.parentApi.addTask(childId, title, minutes, points) }
+    }
+}
+
+@Composable
+private fun TaskCard(t: TaskItem, act: Actions, reload: () -> Unit) {
+    val app = AmanApp.get(LocalContext.current)
+    SectionCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(t.title, style = MaterialTheme.typography.titleMedium)
+                Text(listOfNotNull(
+                    t.rewardMinutes.takeIf { it > 0 }?.let { "+${minutesText(it)}" },
+                    t.rewardPoints.takeIf { it > 0 }?.let { "★ $it" }).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+            }
+            val (label, color) = when (t.status) {
+                "submitted" -> R.string.task_submitted to MaterialTheme.colorScheme.tertiary
+                "approved" -> R.string.task_approved to MaterialTheme.colorScheme.primary
+                "rejected" -> R.string.task_rejected to MaterialTheme.colorScheme.error
+                else -> R.string.task_open to MaterialTheme.colorScheme.outline
+            }
+            Pill(stringResource(label), color)
+            IconButton(onClick = { act.run(onSuccess = reload) { app.parentApi.deleteTask(t.id) } }) {
+                Icon(Icons.Default.Delete, stringResource(R.string.delete))
+            }
+        }
+        if (t.note.isNotBlank()) Text("“${t.note}”", style = MaterialTheme.typography.bodyMedium)
+        if (t.status == "submitted" || t.status == "open") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { act.run(app.getString(R.string.task_reward_given), reload) { app.parentApi.decideTask(t.id, true) } },
+                modifier = Modifier.weight(1f)) { Text(stringResource(R.string.approve_done)) }
+            if (t.status == "submitted") OutlinedButton(onClick = { act.run(onSuccess = reload) { app.parentApi.decideTask(t.id, false) } },
+                modifier = Modifier.weight(1f)) { Text(stringResource(R.string.not_yet)) }
+        }
+    }
+}
+
+@Composable
+private fun NewTaskDialog(onDismiss: () -> Unit, onSave: (String, Int, Int) -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var minutes by remember { mutableIntStateOf(15) }
+    var points by remember { mutableIntStateOf(10) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.new_task)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(title, { title = it.take(120) }, label = { Text(stringResource(R.string.task_title)) })
+                Text(stringResource(R.string.reward_time), style = MaterialTheme.typography.labelLarge)
+                Stepper(minutes, { minutes = it }, step = 5, max = 240)
+                Text(stringResource(R.string.reward_points), style = MaterialTheme.typography.labelLarge)
+                Stepper(points, { points = it }, step = 5, max = 1000, format = { "★ $it" })
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(title.trim(), minutes, points) }, enabled = title.isNotBlank()) { Text(stringResource(R.string.save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+// ----------------------------------------------------------------- requests --
+@Composable
+fun RequestsScreen(nav: NavHostController) {
+    val app = AmanApp.get(LocalContext.current)
+    val reqs = rememberRemote(pollMs = 30_000) { app.parentApi.requests("pending").requests }
+    val snack = remember { SnackbarHostState() }
+    val act = rememberActions(snack)
+    AmanScaffold(stringResource(R.string.requests), onBack = { nav.popBackStack() }, snackbar = snack) { mod ->
+        val list = reqs.data
+        when {
+            list == null && reqs.loading -> Loading(mod)
+            list == null -> ErrorState(errorText(reqs.error!!), reqs::reload, mod)
+            list.isEmpty() -> EmptyState(Icons.Default.Inbox, stringResource(R.string.no_requests), mod)
+            else -> LazyColumn(mod, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(list, key = { it.id }) { r -> RequestCard(r, act, reqs::reload) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RequestCard(r: TimeRequest, act: Actions, reload: () -> Unit) {
+    val app = AmanApp.get(LocalContext.current)
+    var minutes by remember(r.id) { mutableIntStateOf(r.minutes) }
+    SectionCard {
+        Text(r.childName, style = MaterialTheme.typography.titleLarge)
+        Text(if (r.kind == "unblock_app") stringResource(R.string.req_unblock, r.`package` ?: "")
+        else stringResource(R.string.req_extra, minutesText(r.minutes)))
+        if (r.reason.isNotBlank()) Text("“${r.reason}”", style = MaterialTheme.typography.bodyMedium)
+        Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(r.created * 1000)), style = MaterialTheme.typography.bodySmall)
+        Stepper(minutes, { minutes = it }, step = 5, min = 5, max = 240)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { act.run(app.getString(R.string.approved_msg), reload) { app.parentApi.decide(r.id, true, minutes) } },
+                modifier = Modifier.weight(1f)) { Text(stringResource(R.string.approve)) }
+            OutlinedButton(onClick = { act.run(onSuccess = reload) { app.parentApi.decide(r.id, false, null) } },
+                modifier = Modifier.weight(1f)) { Text(stringResource(R.string.deny)) }
+        }
+    }
+}
+
+// ------------------------------------------------------------ notifications --
+@Composable
+fun NotificationsScreen(nav: NavHostController) {
+    val ctx = LocalContext.current
+    val app = AmanApp.get(ctx)
+    val events = rememberRemote { app.parentApi.notifications().events }
+    LaunchedEffect(events.data) { if (events.data?.any { !it.read } == true) runCatching { app.parentApi.markRead() } }
+    AmanScaffold(stringResource(R.string.notifications), onBack = { nav.popBackStack() }) { mod ->
+        val list = events.data
+        when {
+            list == null && events.loading -> Loading(mod)
+            list == null -> ErrorState(errorText(events.error!!), events::reload, mod)
+            list.isEmpty() -> EmptyState(Icons.Default.NotificationsNone, stringResource(R.string.no_notifications), mod)
+            else -> LazyColumn(mod, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(list, key = { it.id }) { e ->
+                    SectionCard(container = if (e.alert && !e.read) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surface) {
+                        Row {
+                            Text(e.childName.ifBlank { stringResource(R.string.family) }, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            Text(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(e.created * 1000)),
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text(Notifier.describe(ctx, e.kind, e.data))
+                        if (e.kind == "time_request" || e.kind == "task_submitted") FilledTonalButton(onClick = {
+                            if (e.kind == "time_request") nav.navigate(com.amanfamily.app.Routes.REQUESTS)
+                            else e.childId?.let { nav.navigate(com.amanfamily.app.Routes.child(it)) }
+                        }) { Text(stringResource(R.string.review)) }
+                    }
+                }
+            }
+        }
+    }
+}

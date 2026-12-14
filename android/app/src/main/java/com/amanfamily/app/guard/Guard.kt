@@ -1,0 +1,48 @@
+package com.amanfamily.app.guard
+
+import android.content.Context
+import com.amanfamily.app.AmanApp
+import com.amanfamily.app.data.Policy
+import com.amanfamily.app.engine.Decision
+import com.amanfamily.app.engine.EngineInput
+import com.amanfamily.app.engine.PolicyEngine
+import java.time.LocalDateTime
+
+/** Process-wide entry point that turns the cached device state into decisions. */
+class Guard private constructor(context: Context) {
+    private val app = AmanApp.get(context)
+    val catalog = AppCatalog(app)
+    val usage = UsageReader(app, catalog)
+
+    val policy: Policy? get() = app.prefs.state.value?.policy
+
+    fun input(nowMs: Long = System.currentTimeMillis()): EngineInput? {
+        val s = app.prefs.state.value ?: return null
+        val u = usage.today()
+        // Grants are for the server-side "day"; ignore stale ones after midnight.
+        val today = java.time.LocalDate.now().toString()
+        val grants = if (s.day == today) s.grants else emptyList()
+        return EngineInput(s.policy, LocalDateTime.now(), nowMs, u.totalMinutes, u.perAppMinutes, grants,
+            app.prefs.pinUnlockedUntil.value, app.prefs.focusUntil.value)
+    }
+
+    fun decide(pkg: String): Decision {
+        val input = input() ?: return Decision.ALLOW
+        catalog.refreshIfStale()
+        return PolicyEngine.decide(input, pkg, catalog.category(pkg), catalog.isEssential(pkg))
+    }
+
+    /** Remaining minutes today across all apps, or null when unlimited. */
+    fun remainingToday(): Int? {
+        val input = input() ?: return null
+        val limit = PolicyEngine.todayLimit(input.policy, input.now, input.grants) ?: return null
+        return (limit - input.totalMinutesToday).coerceAtLeast(0)
+    }
+
+    companion object {
+        @Volatile private var instance: Guard? = null
+        fun get(context: Context): Guard = instance ?: synchronized(this) {
+            instance ?: Guard(context.applicationContext).also { instance = it }
+        }
+    }
+}

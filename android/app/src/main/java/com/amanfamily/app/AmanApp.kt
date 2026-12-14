@@ -1,0 +1,55 @@
+package com.amanfamily.app
+
+import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import com.amanfamily.app.data.AmanApi
+import com.amanfamily.app.data.ApiClient
+import com.amanfamily.app.data.Prefs
+import com.amanfamily.app.data.Role
+import com.amanfamily.app.guard.SyncWorker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+class AmanApp : Application() {
+    lateinit var prefs: Prefs
+        private set
+    lateinit var parentApi: AmanApi
+        private set
+    lateinit var deviceApi: AmanApi
+        private set
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Raised when a stored session is rejected so the UI can return to sign-in / pairing. */
+    private val _sessionExpired = MutableStateFlow(false)
+    val sessionExpired: StateFlow<Boolean> = _sessionExpired
+    fun ackSessionExpired() { _sessionExpired.value = false }
+
+    override fun onCreate() {
+        super.onCreate()
+        prefs = Prefs(this)
+        val url = BuildConfig.API_URL
+        parentApi = AmanApi(ApiClient(url, { prefs.parentToken }, {
+            prefs.clearParent(); _sessionExpired.value = true
+        }))
+        deviceApi = AmanApi(ApiClient(url, { prefs.deviceToken }))
+        createChannels()
+        if (prefs.role != Role.NONE) SyncWorker.schedule(this)
+    }
+
+    private fun createChannels() {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CH_ALERTS, getString(R.string.channel_alerts), NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(CH_STATUS, getString(R.string.channel_status), NotificationManager.IMPORTANCE_LOW))
+    }
+
+    companion object {
+        const val CH_ALERTS = "alerts"
+        const val CH_STATUS = "status"
+        fun get(c: Context) = c.applicationContext as AmanApp
+    }
+}
