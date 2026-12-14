@@ -1,0 +1,8 @@
+# AMAN FAMILY V1.0 RC — recovery and private deployment
+Accepted baseline: commit 1a79068fee92964a41e7768c97c2fa8e7cceb58b, run 49384254744, all seven jobs successful. Android artifact 16804489031. These are private emulator/staging results, not production approval.
+
+This overlay adds an offline authenticated encrypted backup/restore operation for isolated fictional PostgreSQL staging. It copies and verifies all registered tables, never overwrites a backup or restores to a nonempty database, and checks login, policy and unread notification after restore. Maximum snapshot size follows existing 64 MiB limit. Stop all writers first; retain MFA key separately. If a restore fails after schema creation, inspect it privately and use a fresh target; do not drop existing data. No actual family records or production secrets.
+
+Prepare the accepted archive with .github/closure4/prepare.py, then copy staging_recovery.py into source/scripts and staging_recovery_acceptance.py into source/tests. From source, generate separate private keys with scripts/init_keys.py. Set AMAN_RECOVERY_DB_URL privately to a disposable source for backup or empty isolated target for restore. Run python scripts/staging_recovery.py backup|restore ARCHIVE --key-file KEY --confirm-offline-fictional-data. Use separate storage for key and encrypted archive; never commit either. Local tests: python tests/staging_recovery_acceptance.py --sqlite-local. CI verifies real PostgreSQL independently. No public deployment.
+
+Remaining external gates: real-device user-authorized OS functions, adult test-device push delivery, Stripe sandbox end-to-end, cross-network voice/relay test, real VPS secure setup and monitoring, release signatures and store/privacy review. Production guard stays closed.

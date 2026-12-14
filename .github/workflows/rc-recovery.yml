@@ -1,0 +1,71 @@
+name: AMAN V1 RC - encrypted recovery and provider guard
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - '.github/rc-recovery/**'
+      - '.github/workflows/rc-recovery.yml'
+permissions:
+  contents: read
+jobs:
+  recovery:
+    if: github.event.repository.private == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: aman_recovery_source
+          POSTGRES_USER: aman_ci
+          POSTGRES_PASSWORD: ephemeral-ci-only
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aman_ci -d aman_recovery_source"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Prepare accepted source and recovery overlay
+        run: |
+          mkdir evidence
+          python .github/closure4/prepare.py --archive AMAN_FAMILY_Closure4_Cumulative.zip --source source
+          cp .github/rc-recovery/staging_recovery.py source/scripts/
+          cp .github/rc-recovery/staging_recovery_acceptance.py source/tests/
+          python -m py_compile source/scripts/staging_recovery.py source/tests/staging_recovery_acceptance.py
+      - name: Install dependencies
+        working-directory: source
+        run: python -m pip install -r requirements-dev.txt -r deployment/requirements-postgres.txt
+      - name: Encrypted backup and restore, SQLite and PostgreSQL
+        working-directory: source
+        env:
+          AMAN_MODE: development
+          AMAN_ENABLE_GPS_CHECKIN: '0'
+          AMAN_RECOVERY_SOURCE_URL: postgresql+psycopg://aman_ci:ephemeral-ci-only@127.0.0.1:5432/aman_recovery_source
+          AMAN_RECOVERY_TARGET_URL: postgresql+psycopg://aman_ci:ephemeral-ci-only@127.0.0.1:5432/aman_recovery_target
+        run: |
+          set -o pipefail
+          python -c 'import psycopg; c=psycopg.connect("postgresql://aman_ci:ephemeral-ci-only@127.0.0.1:5432/aman_recovery_source",autocommit=True); c.execute("CREATE DATABASE aman_recovery_target"); c.close()'
+          python tests/staging_recovery_acceptance.py --sqlite-local | tee ../evidence/sqlite-recovery.txt
+          python tests/staging_recovery_acceptance.py | tee ../evidence/postgres-recovery.txt
+      - name: Offline provider and release guard regression
+        working-directory: source
+        run: |
+          set -o pipefail
+          python -m pytest -q tests/test_provider_contracts.py tests/test_encrypted_backup.py | tee ../evidence/provider-guard.txt
+          set +e
+          python scripts/release_preflight.py --commercial > ../evidence/release.json
+          result=$?
+          set -e
+          test "$result" -eq 2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: AMAN-V1-RC-recovery-evidence
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 7
