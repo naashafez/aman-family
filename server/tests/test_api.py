@@ -1,0 +1,215 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from aman.app import create_app
+from aman.security import verify_pin
+
+
+@pytest.fixture()
+def client():
+    app = create_app("sqlite://")
+    with TestClient(app) as c:
+        yield c
+
+
+def H(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+def register(client, email="mom@example.com", name="Mom"):
+    r = client.post("/v1/auth/register", json={"email": email, "password": "correct horse 1", "name": name})
+    assert r.status_code == 201, r.text
+    return r.json()["token"]
+
+
+def add_child(client, tok, name="Sara"):
+    r = client.post("/v1/children", json={"name": name, "birth_year": 2015}, headers=H(tok))
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+def pair(client, tok, cid, tz="Europe/Istanbul"):
+    code = client.post(f"/v1/children/{cid}/pairing-code", headers=H(tok)).json()["code"]
+    r = client.post("/v1/device/pair", json={"code": code, "name": "Sara phone", "model": "Pixel",
+                                             "timezone": tz})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def test_register_login_me_logout(client):
+    tok = register(client)
+    assert client.post("/v1/auth/register", json={"email": "MOM@example.com", "password": "x" * 8,
+                                                  "name": "x"}).status_code == 409
+    assert client.post("/v1/auth/login", json={"email": "mom@example.com", "password": "nope"}).status_code == 401
+    r = client.post("/v1/auth/login", json={"email": "Mom@Example.com", "password": "correct horse 1"})
+    assert r.status_code == 200
+    me = client.get("/v1/me", headers=H(tok)).json()
+    assert me["account"]["role"] == "owner"
+    assert client.post("/v1/auth/logout", headers=H(tok)).status_code == 204
+    assert client.get("/v1/me", headers=H(tok)).status_code == 401
+    assert client.get("/v1/me").status_code == 401
+
+
+def test_validation_errors_are_uniform(client):
+    r = client.post("/v1/auth/register", json={"email": "bad", "password": "short", "name": ""})
+    assert r.status_code == 422 and r.json()["detail"] == "invalid_input"
+
+
+def test_child_policy_roundtrip_and_validation(client):
+    tok = register(client)
+    cid = add_child(client, tok)
+    pol = client.get(f"/v1/children/{cid}/policy", headers=H(tok)).json()
+    assert pol["policy"]["daily_limit_minutes"] == 180
+    assert any(s["kind"] == "bedtime" for s in pol["policy"]["schedules"])
+    new = pol["policy"]
+    new["app_rules"] = [{"package": "com.zhiliaoapp.musically", "mode": "block"},
+                        {"package": "com.roblox.client", "mode": "limit", "limit_minutes": 45}]
+    new["web"]["blocked_domains"] = ["https://www.Example.com/path", "games.test.org"]
+    r = client.put(f"/v1/children/{cid}/policy", json=new, headers=H(tok))
+    assert r.status_code == 200, r.text
+    assert r.json()["version"] == pol["version"] + 1
+    assert r.json()["policy"]["web"]["blocked_domains"] == ["example.com", "games.test.org"]
+    bad = dict(new, app_rules=[{"package": "com.x.y", "mode": "limit"}])
+    assert client.put(f"/v1/children/{cid}/policy", json=bad, headers=H(tok)).status_code == 422
+    bad = dict(new, schedules=[{"id": "a", "kind": "study", "days": [8], "start": "10:00", "end": "11:00"}])
+    assert client.put(f"/v1/children/{cid}/policy", json=bad, headers=H(tok)).status_code == 422
+
+
+def test_family_isolation(client):
+    a = register(client, "a@example.com")
+    b = register(client, "b@example.com")
+    cid = add_child(client, a)
+    assert client.get(f"/v1/children/{cid}", headers=H(b)).status_code == 404
+    assert client.post(f"/v1/children/{cid}/pairing-code", headers=H(b)).status_code == 404
+    assert client.get("/v1/family", headers=H(b)).json()["children"] == []
+
+
+def test_pairing_sync_usage_and_report(client):
+    tok = register(client)
+    cid = add_child(client, tok)
+    paired = pair(client, tok, cid)
+    dtok = paired["token"]
+    assert paired["child"]["name"] == "Sara" and paired["policy"]["daily_limit_minutes"] == 180
+    # pairing code is single use
+    code = client.post(f"/v1/children/{cid}/pairing-code", headers=H(tok)).json()["code"]
+    assert client.post("/v1/device/pair", json={"code": code, "name": "x"}).status_code == 201
+    assert client.post("/v1/device/pair", json={"code": code, "name": "x"}).status_code == 404
+    # parent token cannot act as device and vice versa
+    assert client.get("/v1/device/state", headers=H(tok)).status_code == 401
+    assert client.get("/v1/family", headers=H(dtok)).status_code == 401
+
+    apps = [{"package": "com.roblox.client", "label": "Roblox", "category": "game"},
+            {"package": "com.android.systemui", "label": "System", "system": True}]
+    assert client.put("/v1/device/apps", json={"apps": apps}, headers=H(dtok)).status_code == 204
+    state = client.get("/v1/device/state", headers=H(dtok)).json()
+    day = state["day"]
+    r = client.put("/v1/device/usage", headers=H(dtok), json={
+        "day": day, "total_minutes": 95, "blocked_attempts": 3,
+        "apps": [{"package": "com.roblox.client", "label": "Roblox", "minutes": 60, "category": "game"}]})
+    assert r.status_code == 204
+    child = client.get(f"/v1/children/{cid}", headers=H(tok)).json()
+    assert [a["package"] for a in child["apps"]] == ["com.roblox.client"]
+    assert child["today"]["used_minutes"] == 95
+    rep = client.get(f"/v1/children/{cid}/usage?days=7", headers=H(tok)).json()
+    assert len(rep["days"]) == 7 and rep["days"][-1]["total_minutes"] == 95
+    assert rep["top_apps"][0]["package"] == "com.roblox.client"
+
+
+def test_extra_time_request_flow(client):
+    tok = register(client)
+    cid = add_child(client, tok)
+    dtok = pair(client, tok, cid)["token"]
+    r = client.post("/v1/device/requests", json={"minutes": 30, "reason": "homework video"}, headers=H(dtok))
+    assert r.status_code == 201
+    rid = r.json()["id"]
+    pending = client.get("/v1/requests", headers=H(tok)).json()["requests"]
+    assert len(pending) == 1 and pending[0]["child_name"] == "Sara"
+    assert client.get("/v1/family", headers=H(tok)).json()["unread_alerts"] >= 1
+    d = client.post(f"/v1/requests/{rid}/decide", json={"approve": True, "minutes": 20}, headers=H(tok))
+    assert d.json()["granted_minutes"] == 20
+    assert client.post(f"/v1/requests/{rid}/decide", json={"approve": False}, headers=H(tok)).status_code == 409
+    state = client.get("/v1/device/state", headers=H(dtok)).json()
+    assert state["grants"] == [{"minutes": 20, "package": None, "source": "request"}]
+    for _ in range(3):
+        client.post("/v1/device/requests", json={"minutes": 10}, headers=H(dtok))
+    assert client.post("/v1/device/requests", json={"minutes": 10}, headers=H(dtok)).status_code == 429
+
+
+def test_tasks_rewards(client):
+    tok = register(client)
+    cid = add_child(client, tok)
+    dtok = pair(client, tok, cid)["token"]
+    t = client.post(f"/v1/children/{cid}/tasks", json={"title": "Read 20 pages", "reward_minutes": 15,
+                                                       "reward_points": 10}, headers=H(tok)).json()
+    state = client.get("/v1/device/state", headers=H(dtok)).json()
+    assert state["tasks"][0]["title"] == "Read 20 pages"
+    assert client.post(f"/v1/device/tasks/{t['id']}/submit", json={"note": "done"}, headers=H(dtok)).status_code == 200
+    r = client.post(f"/v1/tasks/{t['id']}/decide", json={"approve": True}, headers=H(tok)).json()
+    assert r["status"] == "approved"
+    state = client.get("/v1/device/state", headers=H(dtok)).json()
+    assert state["child"]["points"] == 10 and state["grants"][0]["source"] == "task"
+
+
+def test_lock_bonus_pin_and_unlink(client):
+    tok = register(client)
+    cid = add_child(client, tok)
+    dtok = pair(client, tok, cid)["token"]
+    v0 = client.get("/v1/device/state", headers=H(dtok)).json()["policy_version"]
+    assert client.post(f"/v1/children/{cid}/lock", json={"minutes": 30}, headers=H(tok)).json()["lock_until"]
+    assert client.get(f"/v1/children/{cid}", headers=H(tok)).json()["locked"] is True
+    assert client.put("/v1/family/pin", json={"pin": "12ab"}, headers=H(tok)).status_code == 422
+    assert client.put("/v1/family/pin", json={"pin": "4826"}, headers=H(tok)).status_code == 204
+    st = client.get("/v1/device/state", headers=H(dtok)).json()
+    assert st["policy_version"] > v0 and verify_pin(st["pin_hash"], "4826") and not verify_pin(st["pin_hash"], "0000")
+    client.post(f"/v1/children/{cid}/bonus", json={"minutes": 10}, headers=H(tok))
+    assert client.get(f"/v1/children/{cid}", headers=H(tok)).json()["today"]["bonus_minutes"] == 10
+    did = client.get(f"/v1/children/{cid}", headers=H(tok)).json()["devices"][0]["id"]
+    assert client.delete(f"/v1/devices/{did}", headers=H(tok)).status_code == 204
+    assert client.get("/v1/device/state", headers=H(dtok)).status_code == 401
+
+
+def test_health_alert_when_protection_lost(client):
+    tok = register(client)
+    cid = add_child(client, tok)
+    dtok = pair(client, tok, cid)["token"]
+    on = {"accessibility": True, "usage_access": True, "vpn": True, "device_admin": True, "timezone": "Asia/Riyadh"}
+    assert client.put("/v1/device/health", json=on, headers=H(dtok)).status_code == 204
+    client.put("/v1/device/health", json=dict(on, accessibility=False), headers=H(dtok))
+    ev = client.get("/v1/notifications?alerts_only=true", headers=H(tok)).json()["events"]
+    assert ev[0]["kind"] == "protection_off" and ev[0]["data"]["lost"] == ["accessibility"]
+    assert client.post("/v1/notifications/read", headers=H(tok)).status_code == 204
+    assert client.get("/v1/family", headers=H(tok)).json()["unread_alerts"] == 0
+    dev = client.get(f"/v1/children/{cid}", headers=H(tok)).json()["devices"][0]
+    assert dev["timezone"] == "Asia/Riyadh"
+
+
+def test_co_guardian_invite(client):
+    owner = register(client, "dad@example.com", "Dad")
+    cid = add_child(client, owner)
+    code = client.post("/v1/family/invites", headers=H(owner)).json()["code"]
+    mom = register(client, "mom2@example.com", "Mom")
+    assert client.post("/v1/family/join", json={"code": code}, headers=H(mom)).status_code == 200
+    fam = client.get("/v1/family", headers=H(mom)).json()
+    assert [c["id"] for c in fam["children"]] == [cid] and len(fam["guardians"]) == 2
+    assert client.post("/v1/family/invites", headers=H(mom)).status_code == 403
+    mom_id = client.get("/v1/me", headers=H(mom)).json()["account"]["id"]
+    assert client.delete(f"/v1/family/guardians/{mom_id}", headers=H(owner)).status_code == 204
+    assert client.get("/v1/me", headers=H(mom)).status_code == 401
+
+
+def test_account_deletion_removes_family(client):
+    tok = register(client)
+    cid = add_child(client, tok)
+    dtok = pair(client, tok, cid)["token"]
+    assert client.get("/v1/me/export", headers=H(tok)).json()["children"][0]["child"]["id"] == cid
+    assert client.delete("/v1/me", headers=H(tok)).status_code == 204
+    assert client.get("/v1/device/state", headers=H(dtok)).status_code == 401
+    assert client.post("/v1/auth/login", json={"email": "mom@example.com",
+                                               "password": "correct horse 1"}).status_code == 401
+
+
+def test_login_rate_limit(client):
+    register(client)
+    codes = [client.post("/v1/auth/login", json={"email": "mom@example.com", "password": "bad"}).status_code
+             for _ in range(12)]
+    assert 429 in codes

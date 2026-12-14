@@ -1,0 +1,276 @@
+"""Request/response schemas and the child policy document."""
+from __future__ import annotations
+
+import re
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+
+Locale = Literal["ar", "tr", "en"]
+HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+PACKAGE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$")
+DOMAIN = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
+
+APP_CATEGORIES = ("game", "social", "video", "audio", "image", "news", "maps", "productivity", "other")
+WEB_CATEGORIES = ("adult", "gambling", "social", "games", "video")
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+# ---------------------------------------------------------------- policy ----
+class Schedule(Strict):
+    id: str = Field(min_length=1, max_length=40)
+    kind: Literal["bedtime", "study", "exam", "custom"]
+    name: str = Field(default="", max_length=60)
+    days: list[int] = Field(min_length=1, max_length=7)  # ISO weekday 1=Mon .. 7=Sun
+    start: str
+    end: str
+    enabled: bool = True
+    allowed_packages: list[str] = Field(default_factory=list, max_length=200)
+
+    @field_validator("days")
+    @classmethod
+    def _days(cls, v: list[int]) -> list[int]:
+        if any(d < 1 or d > 7 for d in v):
+            raise ValueError("days must be 1..7")
+        return sorted(set(v))
+
+    @field_validator("start", "end")
+    @classmethod
+    def _time(cls, v: str) -> str:
+        if not HHMM.match(v):
+            raise ValueError("time must be HH:MM")
+        return v
+
+    @model_validator(mode="after")
+    def _distinct(self):
+        if self.start == self.end:
+            raise ValueError("start and end must differ")
+        return self
+
+
+class AppRule(Strict):
+    package: str = Field(max_length=200)
+    mode: Literal["allow", "block", "limit"]
+    limit_minutes: int | None = Field(default=None, ge=1, le=1440)
+
+    @field_validator("package")
+    @classmethod
+    def _pkg(cls, v: str) -> str:
+        if not PACKAGE.match(v):
+            raise ValueError("invalid package name")
+        return v
+
+    @model_validator(mode="after")
+    def _limit(self):
+        if self.mode == "limit" and self.limit_minutes is None:
+            raise ValueError("limit_minutes required for limit mode")
+        if self.mode != "limit":
+            self.limit_minutes = None
+        return self
+
+
+class WebPolicy(Strict):
+    enabled: bool = True
+    safe_dns: bool = True
+    blocked_categories: list[Literal["adult", "gambling", "social", "games", "video"]] = Field(
+        default_factory=lambda: ["adult", "gambling"])
+    blocked_domains: list[str] = Field(default_factory=list, max_length=500)
+    allowed_domains: list[str] = Field(default_factory=list, max_length=500)
+
+    @field_validator("blocked_domains", "allowed_domains")
+    @classmethod
+    def _domains(cls, v: list[str]) -> list[str]:
+        out = []
+        for d in v:
+            d = d.strip().lower().removeprefix("http://").removeprefix("https://").split("/")[0]
+            d = d.removeprefix("www.")
+            if not DOMAIN.match(d):
+                raise ValueError(f"invalid domain: {d}")
+            out.append(d)
+        return sorted(set(out))
+
+
+class Policy(Strict):
+    daily_limit_minutes: int | None = Field(default=180, ge=0, le=1440)
+    weekend_limit_minutes: int | None = Field(default=None, ge=0, le=1440)
+    weekend_days: list[int] = Field(default_factory=lambda: [5, 6], max_length=7)  # ISO: Fri+Sat
+    blocked_categories: list[Literal[APP_CATEGORIES]] = Field(default_factory=list)  # type: ignore[valid-type]
+    app_rules: list[AppRule] = Field(default_factory=list, max_length=500)
+    always_allowed: list[str] = Field(default_factory=list, max_length=100)
+    schedules: list[Schedule] = Field(default_factory=list, max_length=30)
+    web: WebPolicy = Field(default_factory=WebPolicy)
+    lock_until: int | None = None  # epoch seconds; instant "lock now"
+    paused: bool = False  # parent temporarily disabled all restrictions
+    uninstall_protection: bool = True
+
+    @field_validator("weekend_days")
+    @classmethod
+    def _wd(cls, v: list[int]) -> list[int]:
+        if any(d < 1 or d > 7 for d in v):
+            raise ValueError("days must be 1..7")
+        return sorted(set(v))
+
+    @field_validator("always_allowed")
+    @classmethod
+    def _pkgs(cls, v: list[str]) -> list[str]:
+        for p in v:
+            if not PACKAGE.match(p):
+                raise ValueError(f"invalid package: {p}")
+        return sorted(set(v))
+
+    @model_validator(mode="after")
+    def _unique(self):
+        pk = [r.package for r in self.app_rules]
+        if len(pk) != len(set(pk)):
+            raise ValueError("duplicate app rule")
+        ids = [s.id for s in self.schedules]
+        if len(ids) != len(set(ids)):
+            raise ValueError("duplicate schedule id")
+        return self
+
+
+def default_policy() -> Policy:
+    return Policy(
+        daily_limit_minutes=180,
+        schedules=[
+            Schedule(id="bedtime", kind="bedtime", name="", days=[1, 2, 3, 4, 5, 6, 7],
+                     start="21:30", end="07:00", enabled=True),
+            Schedule(id="study", kind="study", name="", days=[1, 2, 3, 4, 7],
+                     start="16:00", end="18:00", enabled=False),
+        ],
+    )
+
+
+# ------------------------------------------------------------------ auth ----
+class Register(Strict):
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    name: str = Field(min_length=1, max_length=80)
+    family_name: str = Field(default="", max_length=80)
+    locale: Locale = "ar"
+
+
+class Login(Strict):
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=128)
+
+
+class PushToken(Strict):
+    token: str = Field(min_length=10, max_length=4096)
+
+
+class Profile(Strict):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    locale: Locale | None = None
+
+
+class PinBody(Strict):
+    pin: str = Field(pattern=r"^\d{4,8}$")
+
+
+class JoinFamily(Strict):
+    code: str = Field(pattern=r"^\d{8}$")
+
+
+# -------------------------------------------------------------- children ----
+class ChildIn(Strict):
+    name: str = Field(min_length=1, max_length=60)
+    birth_year: int | None = Field(default=None, ge=1990, le=2100)
+    avatar: str = Field(default="star", max_length=24)
+
+
+class ChildPatch(Strict):
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    birth_year: int | None = Field(default=None, ge=1990, le=2100)
+    avatar: str | None = Field(default=None, max_length=24)
+
+
+class LockBody(Strict):
+    minutes: int = Field(ge=0, le=24 * 60)  # 0 = unlock
+
+
+class BonusBody(Strict):
+    minutes: int = Field(ge=1, le=600)
+
+
+# ---------------------------------------------------------------- device ----
+class PairBody(Strict):
+    code: str = Field(pattern=r"^\d{8}$")
+    name: str = Field(min_length=1, max_length=80)
+    model: str = Field(default="", max_length=80)
+    os_version: str = Field(default="", max_length=40)
+    app_version: str = Field(default="", max_length=40)
+    timezone: str = Field(default="UTC", max_length=64)
+
+
+class AppInfo(Strict):
+    package: str = Field(max_length=200)
+    label: str = Field(max_length=120)
+    category: str = Field(default="other", max_length=20)
+    system: bool = False
+
+
+class AppsBody(Strict):
+    apps: list[AppInfo] = Field(max_length=1000)
+
+
+class AppUsage(Strict):
+    package: str = Field(max_length=200)
+    label: str = Field(default="", max_length=120)
+    minutes: int = Field(ge=0, le=1440)
+    category: str = Field(default="other", max_length=20)
+
+
+class UsageBody(Strict):
+    day: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    total_minutes: int = Field(ge=0, le=1440)
+    apps: list[AppUsage] = Field(default_factory=list, max_length=500)
+    blocked_attempts: int = Field(default=0, ge=0, le=100000)
+
+
+class HealthBody(Strict):
+    accessibility: bool
+    usage_access: bool
+    vpn: bool
+    device_admin: bool
+    notifications: bool = True
+    battery_optimization_ignored: bool = False
+    battery: int | None = Field(default=None, ge=0, le=100)
+    app_version: str = Field(default="", max_length=40)
+    timezone: str = Field(default="UTC", max_length=64)
+
+
+class DeviceEventBody(Strict):
+    kind: Literal["limit_reached", "blocked_app", "tamper_attempt", "protection_off", "pin_unlock", "sos"]
+    package: str | None = Field(default=None, max_length=200)
+    detail: str = Field(default="", max_length=300)
+
+
+class RequestIn(Strict):
+    kind: Literal["extra_time", "unblock_app"] = "extra_time"
+    minutes: int = Field(default=15, ge=5, le=240)
+    package: str | None = Field(default=None, max_length=200)
+    reason: str = Field(default="", max_length=300)
+
+
+class Decision(Strict):
+    approve: bool
+    minutes: int | None = Field(default=None, ge=1, le=600)
+
+
+class TaskIn(Strict):
+    title: str = Field(min_length=1, max_length=120)
+    reward_minutes: int = Field(default=0, ge=0, le=240)
+    reward_points: int = Field(default=0, ge=0, le=1000)
+    due: int | None = None
+
+
+class TaskSubmit(Strict):
+    note: str = Field(default="", max_length=300)
+
+
+class TaskDecision(Strict):
+    approve: bool

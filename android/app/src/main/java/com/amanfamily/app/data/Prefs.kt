@@ -1,0 +1,101 @@
+package com.amanfamily.app.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.core.content.edit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.encodeToString
+
+enum class Role { NONE, PARENT, CHILD }
+
+/**
+ * Small synchronous store. It is read from the accessibility service on every window change,
+ * so values that change often are also mirrored in memory (StateFlows).
+ */
+class Prefs(context: Context) {
+    private val sp: SharedPreferences = context.getSharedPreferences("aman", Context.MODE_PRIVATE)
+
+    var role: Role
+        get() = runCatching { Role.valueOf(sp.getString("role", "NONE")!!) }.getOrDefault(Role.NONE)
+        set(v) = sp.edit { putString("role", v.name) }
+
+    var language: String?
+        get() = sp.getString("language", null)
+        set(v) = sp.edit { putString("language", v) }
+
+    var parentToken: String?
+        get() = sp.getString("parent_token", null)
+        set(v) = sp.edit { putString("parent_token", v) }
+
+    var parentName: String
+        get() = sp.getString("parent_name", "") ?: ""
+        set(v) = sp.edit { putString("parent_name", v) }
+
+    var deviceToken: String?
+        get() = sp.getString("device_token", null)
+        set(v) = sp.edit { putString("device_token", v) }
+
+    var lastSeenEvent: Long
+        get() = sp.getLong("last_seen_event", 0)
+        set(v) = sp.edit { putLong("last_seen_event", v) }
+
+    var appsHash: Int
+        get() = sp.getInt("apps_hash", 0)
+        set(v) = sp.edit { putInt("apps_hash", v) }
+
+    var lastHealth: String
+        get() = sp.getString("last_health", "") ?: ""
+        set(v) = sp.edit { putString("last_health", v) }
+
+    var vpnWanted: Boolean
+        get() = sp.getBoolean("vpn_wanted", false)
+        set(v) = sp.edit { putBoolean("vpn_wanted", v) }
+
+    // ---- live state shared with the guard components
+    private val _state = MutableStateFlow(loadState())
+    val state: StateFlow<DeviceState?> = _state
+
+    fun saveState(s: DeviceState?) {
+        sp.edit { putString("device_state", s?.let { AmanJson.encodeToString(it) }) }
+        _state.value = s
+    }
+
+    private fun loadState(): DeviceState? =
+        sp.getString("device_state", null)?.let { runCatching { AmanJson.decodeFromString<DeviceState>(it) }.getOrNull() }
+
+    private val _pinUnlockedUntil = MutableStateFlow(sp.getLong("pin_until", 0))
+    val pinUnlockedUntil: StateFlow<Long> = _pinUnlockedUntil
+    fun setPinUnlockedUntil(epochMs: Long) {
+        sp.edit { putLong("pin_until", epochMs) }
+        _pinUnlockedUntil.value = epochMs
+    }
+
+    private val _focusUntil = MutableStateFlow(sp.getLong("focus_until", 0))
+    val focusUntil: StateFlow<Long> = _focusUntil
+    fun setFocusUntil(epochMs: Long) {
+        sp.edit { putLong("focus_until", epochMs) }
+        _focusUntil.value = epochMs
+    }
+
+    /** Blocked-attempt counter for the current day, reported with usage. */
+    fun incrementBlocked(day: String) {
+        val key = "blocked_$day"
+        sp.edit {
+            sp.all.keys.filter { it.startsWith("blocked_") && it != key }.forEach { remove(it) }
+            putInt(key, sp.getInt(key, 0) + 1)
+        }
+    }
+
+    fun blockedCount(day: String) = sp.getInt("blocked_$day", 0)
+
+    fun clearParent() = sp.edit { remove("parent_token"); remove("parent_name"); remove("last_seen_event") }
+
+    fun clearChild() {
+        sp.edit {
+            remove("device_token"); remove("device_state"); remove("pin_until"); remove("focus_until")
+            remove("apps_hash"); remove("last_health"); remove("vpn_wanted")
+        }
+        _state.value = null
+    }
+}
