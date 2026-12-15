@@ -141,6 +141,8 @@ fun ChildHomeScreen(nav: NavHostController) {
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
 
+                com.amanfamily.app.ui.UpdateBanner()
+
                 if (!a11y) SectionCard(container = MaterialTheme.colorScheme.errorContainer) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Warning, null); Spacer(Modifier.width(8.dp))

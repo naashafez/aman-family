@@ -173,6 +173,7 @@ object Calls {
                     m["seq"]?.jsonPrimitive?.longOrNull ?: 0, s("from").orEmpty(), s("sender").orEmpty(), s("deleted")))
             }
             // A parent asks where the child is (child phone), or a new position arrived (parent phone).
+            "update" -> scope.launch { com.amanfamily.app.update.Updater.auto(app, askedByParent = true) }
             "locate" -> scope.launch { com.amanfamily.app.location.Locator.share(app, "request") }
             "location" -> s("child")?.let { com.amanfamily.app.location.FamilyLocation.onNotice(it) }
             "calling" -> if (s.phase == Phase.OUTGOING) {

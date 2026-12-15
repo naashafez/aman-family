@@ -161,7 +161,9 @@ jobs:
         working-directory: server
         run: |
           pip install -r requirements.txt
-          AMAN_DATABASE_URL=sqlite:///$RUNNER_TEMP/emu.db nohup python -m uvicorn aman.main:app --host 0.0.0.0 --port 8765 > $RUNNER_TEMP/api.log 2>&1 &
+          AMAN_UPDATE_FEED=$RUNNER_TEMP/feed.json AMAN_DATABASE_URL=sqlite:///$RUNNER_TEMP/emu.db nohup python -m uvicorn aman.main:app --host 0.0.0.0 --port 8765 > $RUNNER_TEMP/api.log 2>&1 &
+          # the "newer app" the update test downloads
+          nohup python -m http.server 8766 --directory $GITHUB_WORKSPACE/android/app/build/outputs/apk/debug > $RUNNER_TEMP/apk-http.log 2>&1 &
           for i in $(seq 1 20); do curl -fs http://127.0.0.1:8765/v1/health && break; sleep 1; done
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
@@ -182,7 +184,7 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: AMAN_PW_NODE_PATH=/tmp/pw/node_modules bash android/tools/emulator_smoke.sh
+          script: AMAN_UPDATE_FEED=${{ runner.temp }}/feed.json AMAN_PW_NODE_PATH=/tmp/pw/node_modules bash android/tools/emulator_smoke.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -191,3 +193,59 @@ jobs:
             ${{ runner.temp }}/api.log
             emulator-out/
           retention-days: 14
+
+  # After every test passed: publish the Android app so phones can update themselves.
+  # Needs the repository secret AMAN_SIGNING_KEY (the signing key, base64); without it nothing is published,
+  # because phones only accept updates signed with the key of the app they already have.
+  publish-android:
+    needs: [server, android, windows, emulator]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/rebuild/v2'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      SIGNING_KEY: ${{ secrets.AMAN_SIGNING_KEY }}
+    steps:
+      - name: Signing key present?
+        id: key
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then echo "::notice::AMAN_SIGNING_KEY is not set: the app is not published"; echo "ok=no" >> $GITHUB_OUTPUT
+          else echo "ok=yes" >> $GITHUB_OUTPUT; fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.ok == 'yes'
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-java@v4
+        if: steps.key.outputs.ok == 'yes'
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v3
+        if: steps.key.outputs.ok == 'yes'
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.key.outputs.ok == 'yes'
+      - name: Build the app signed with the family's key
+        if: steps.key.outputs.ok == 'yes'
+        working-directory: android
+        env:
+          API_URL: ${{ vars.AMAN_API_URL || 'https://201-58-231-43.sslip.io/' }}
+        run: |
+          mkdir -p ~/.android
+          echo "$SIGNING_KEY" | base64 -d > ~/.android/debug.keystore
+          ./gradlew --no-daemon :app:assembleDebug -PAMAN_API_URL="$API_URL"
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          $ANDROID_HOME/build-tools/36.0.0/apksigner verify --print-certs $APK | grep -i "SHA-256"
+          cp $APK $RUNNER_TEMP/AmanFamily.apk
+          rm -f ~/.android/debug.keystore
+      - name: Publish as the release "android-latest"
+        if: steps.key.outputs.ok == 'yes'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          COUNT=$(git rev-list --count HEAD)
+          CODE=$((2000 + COUNT)); NAME="2.1.$COUNT"
+          SHA=$(sha256sum $RUNNER_TEMP/AmanFamily.apk | cut -d' ' -f1)
+          NOTES=$(printf 'AMAN Family %s for Android. Phones linked to the family update themselves.\n\naman-update: {"version_code": %d, "version_name": "%s", "sha256": "%s"}\n' "$NAME" "$CODE" "$NAME" "$SHA")
+          gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --title "AMAN Family for Android" --notes "$NOTES" --latest=false
+          gh release upload android-latest $RUNNER_TEMP/AmanFamily.apk --clobber
+          gh release edit android-latest --notes "$NOTES" --title "AMAN Family $NAME for Android"
+          echo "published $NAME ($CODE) $SHA"

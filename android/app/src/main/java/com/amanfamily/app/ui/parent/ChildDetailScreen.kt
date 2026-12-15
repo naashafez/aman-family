@@ -35,6 +35,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -235,6 +236,7 @@ private fun DevicesCard(c: ChildSummary, act: com.amanfamily.app.ui.Actions, rel
                     Text(stringResource(R.string.last_seen, DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
                         .format(Date(d.lastSeen * 1000))), style = MaterialTheme.typography.bodySmall)
                     HealthRow(d)
+                    UpdateRow(c.id, d, act)
                 }
                 IconButton(onClick = { unlink = d }) { Icon(Icons.Default.LinkOff, stringResource(R.string.unlink_device)) }
             }
@@ -250,6 +252,24 @@ private fun DevicesCard(c: ChildSummary, act: com.amanfamily.app.ui.Actions, rel
     unlink?.let { d ->
         ConfirmDialog(stringResource(R.string.unlink_device), stringResource(R.string.unlink_confirm, d.name), stringResource(R.string.unlink),
             { act.run(onSuccess = reload) { app.parentApi.unlinkDevice(d.id) } }, { unlink = null }, danger = true)
+    }
+}
+
+/** The app version on a child's phone, with a button to ask an old one to update. */
+@Composable
+private fun UpdateRow(childId: String, d: DeviceInfo, act: com.amanfamily.app.ui.Actions) {
+    if (d.osVersion.startsWith("Windows") || d.appVersion.isBlank()) return
+    val app = AmanApp.get(LocalContext.current)
+    val st by com.amanfamily.app.update.Updater.state.collectAsState()
+    val latest = st.release?.takeIf { it.available }
+    val old = latest != null && com.amanfamily.app.update.Updater.codeOf(d.appVersion) < latest.versionCode
+    val asked = stringResource(R.string.update_asked)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.app_version_fmt, d.appVersion.substringBefore("-")), style = MaterialTheme.typography.bodySmall,
+            color = if (old) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+        if (old) TextButton(onClick = { act.run(asked) { com.amanfamily.app.location.FamilyLocation.askUpdate(app, childId) } }) {
+            Text(stringResource(R.string.ask_update))
+        }
     }
 }
 

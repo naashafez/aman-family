@@ -105,6 +105,7 @@ class GuardAccessibilityService : AccessibilityService() {
         if (!p.uninstallProtection) return
         val input = guard.input() ?: return
         if (input.pinUnlockedUntilMs > input.nowEpochMs || app.prefs.setupUntil > input.nowEpochMs) return
+        if (com.amanfamily.app.update.Updater.installing(this)) return // our own update is being installed
         val root = rootInActiveWindow ?: return
         val names = listOf(getString(R.string.app_name), getString(R.string.app_name_latin), getString(R.string.a11y_service_label))
         val hit = try { names.any { containsText(root, it) } } finally { @Suppress("DEPRECATION") root.recycle() }

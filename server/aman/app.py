@@ -201,7 +201,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         bonus = sum(g["minutes"] for g in grants_today(db, c, day) if not g["package"])
         policy = loads(c.policy, {})
         return {"id": c.id, "name": c.name, "birth_year": c.birth_year, "avatar": c.avatar,
-                "points": c.points, "policy_version": c.policy_version,
+                "photo": c.photo or 0, "points": c.points, "policy_version": c.policy_version,
                 "today": {"day": day, "used_minutes": used, "bonus_minutes": bonus,
                           "limit_minutes": policy.get("daily_limit_minutes")},
                 "locked": bool(policy.get("lock_until") and policy["lock_until"] > now())
@@ -259,6 +259,55 @@ def create_app(database_url: str | None = None) -> FastAPI:
     def health(db: Db):
         db.execute(select(1))
         return {"ok": True, "version": VERSION, "time": now()}
+
+    # ------------------------------------------------------------ app updates ----
+    # The newest Android app is published by CI as the GitHub release "android-latest". Phones ask
+    # this server (not GitHub) so the source can change later without updating the app.
+    update_cache: dict = {"at": 0, "data": None}
+
+    def latest_release() -> dict | None:
+        feed = os.environ.get("AMAN_UPDATE_FEED")  # a local JSON file instead of GitHub (tests, own hosting)
+        if feed:
+            try:
+                d = json.loads(Path(feed).read_text())
+                return {k: d[k] for k in ("version_code", "version_name", "sha256", "size", "asset")} | {"published": ""}
+            except (OSError, ValueError, KeyError):
+                return None
+        if time.time() - update_cache["at"] < 600:
+            return update_cache["data"]
+        repo = os.environ.get("AMAN_UPDATE_REPO", "naashafez/aman-family")
+        data = update_cache["data"]
+        try:
+            import urllib.request
+            req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases/tags/android-latest",
+                                         headers={"Accept": "application/vnd.github+json", "User-Agent": "aman-server"})
+            with urllib.request.urlopen(req, timeout=8) as r:
+                rel = json.loads(r.read())
+            m = re.search(r"aman-update:\s*(\{.*?\})", rel.get("body") or "")
+            info = json.loads(m.group(1)) if m else {}
+            asset = next((a for a in rel.get("assets", []) if a.get("name", "").endswith(".apk")), None)
+            if asset and isinstance(info.get("version_code"), int) and re.fullmatch(r"[0-9a-f]{64}", info.get("sha256", "")):
+                data = {"version_code": info["version_code"], "version_name": str(info.get("version_name", ""))[:40],
+                        "sha256": info["sha256"], "size": int(asset.get("size") or 0),
+                        "published": rel.get("published_at", ""), "asset": asset["browser_download_url"]}
+        except Exception as e:  # GitHub unreachable: keep what we had
+            log.warning("update check failed: %s", e)
+        update_cache.update(at=time.time(), data=data)
+        return data
+
+    @app.get("/v1/app/latest")
+    async def app_latest():
+        d = await run_in_threadpool(latest_release)
+        if not d:
+            return {"available": False}
+        return {"available": True, **{k: v for k, v in d.items() if k != "asset"}, "url": "/v1/app/download"}
+
+    @app.get("/v1/app/download")
+    async def app_download():
+        d = await run_in_threadpool(latest_release)
+        if not d:
+            fail("not_found", 404)
+        return RedirectResponse(d["asset"], status_code=302)
 
     # ------------------------------------------------------------ auth ----
     @app.post("/v1/auth/register", status_code=201)
@@ -474,6 +523,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
     def delete_child(cid: str, ctx: Parent, db: Db):
         c = child_of(db, ctx, cid)
         chat_purge(db, ctx.family.id, c.id)
+        photo_path(c.id).unlink(missing_ok=True)
         for model in (UsageDay, Grant, TimeRequest, Task, PairingCode, UnlockCode, Device):
             db.execute(delete(model).where(model.child_id == c.id))
         db.delete(c)
@@ -729,7 +779,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 UsageDay.child_id == c.id, UsageDay.day == day, UsageDay.device_id != d.id)) or 0
         d.last_seen = now()
         db.commit()
-        return {"child": {"id": c.id, "name": c.name, "avatar": c.avatar, "points": c.points},
+        return {"child": {"id": c.id, "name": c.name, "avatar": c.avatar, "photo": c.photo or 0, "points": c.points},
                 "other_minutes": int(other),
                 "zones_version": db.scalar(select(LocationZones.version).where(LocationZones.child_id == c.id)) or 0,
                 "policy_version": c.policy_version, "policy": pol, "pin_hash": fam.pin_hash,
@@ -950,6 +1000,61 @@ def create_app(database_url: str | None = None) -> FastAPI:
 
     Member = Annotated[Me, Depends(chat_me)]
 
+    # ------------------------------------------------------------------ child profile photo
+    # A small picture the parents choose for the child. Only members of the family can fetch it.
+    def photo_path(cid: str) -> Path:
+        return files_dir() / "photos" / (cid + ".img")
+
+    @app.put("/v1/children/{cid}/photo")
+    async def put_photo(cid: str, request: Request, authorization: Annotated[str | None, Header()] = None):
+        def check():
+            with Sessions() as db:
+                ctx = parent(db, authorization)
+                child_of(db, ctx, cid)
+        await run_in_threadpool(check)
+        data = await request.body()
+        if len(data) > 2 * 1024 * 1024:
+            fail("too_large", 413)
+        if not (data.startswith(b"\xff\xd8\xff") or data.startswith(b"\x89PNG\r\n\x1a\n")
+                or (data[:4] == b"RIFF" and data[8:12] == b"WEBP")):
+            fail("invalid_input", 422)
+        path = photo_path(cid)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".part")
+        tmp.write_bytes(data)
+        tmp.replace(path)
+
+        def save():
+            with Sessions() as db:
+                ctx = parent(db, authorization)
+                c = child_of(db, ctx, cid)
+                c.photo = (c.photo or 0) + 1
+                c.policy_version += 1  # the child's phones pick the new picture up on their next sync
+                db.commit()
+                return child_summary(db, c)
+        return await run_in_threadpool(save)
+
+    @app.delete("/v1/children/{cid}/photo")
+    def delete_photo(cid: str, ctx: Parent, db: Db):
+        c = child_of(db, ctx, cid)
+        photo_path(cid).unlink(missing_ok=True)
+        c.photo = 0
+        c.policy_version += 1
+        db.commit()
+        return child_summary(db, c)
+
+    @app.get("/v1/children/{cid}/photo")
+    def get_photo(cid: str, me: Member, db: Db):
+        c = db.get(Child, cid)
+        if not c or c.family_id != me.family_id or not c.photo:
+            fail("not_found", 404)
+        path = photo_path(cid)
+        if not path.exists():
+            fail("not_found", 404)
+        head = path.open("rb").read(12)
+        kind = "image/png" if head.startswith(b"\x89PNG") else "image/webp" if head[:4] == b"RIFF" else "image/jpeg"
+        return FileResponse(path, media_type=kind, headers={"Cache-Control": "private, max-age=86400"})
+
     def conv_ok(db: DbSession, me: Me, conv: str) -> str:
         if conv == "family":
             return conv
@@ -1057,7 +1162,9 @@ def create_app(database_url: str | None = None) -> FastAPI:
             unread = db.scalar(select(func.count()).select_from(ChatMessage).where(
                 ChatMessage.family_id == me.family_id, ChatMessage.conv == conv, ChatMessage.seq > read,
                 ChatMessage.sender != me.member, ChatMessage.deleted == 0)) or 0
-            out.append({"id": conv, "title": conv_title(db, conv), "last_seq": last.seq if last else 0,
+            ch = db.get(Child, conv[6:]) if conv.startswith("child:") else None
+            out.append({"id": conv, "title": conv_title(db, conv), "photo": (ch.photo or 0) if ch else 0,
+                        "avatar": ch.avatar if ch else "", "last_seq": last.seq if last else 0,
                         "last_at": last.created if last else 0, "last_sender": last.sender_name if last else "",
                         "unread": unread})
         return {"conversations": out, "me": me.member}
@@ -1327,6 +1434,22 @@ def create_app(database_url: str | None = None) -> FastAPI:
         except Exception:  # noqa: BLE001
             log.warning("locate notice failed", exc_info=True)
         push.push_async(tokens, {"type": "locate"})
+        return {"devices": len(hub_keys)}
+
+    @app.post("/v1/children/{cid}/update-app", status_code=202)
+    def ask_update(cid: str, me: Member, db: Db):
+        """A parent asks the child's phones to download the newest app now."""
+        if me.kind != "parent":
+            fail("forbidden", 403)
+        child_members(db, me, cid)
+        if not locate_limiter.allow("upd:" + me.owner):
+            fail("rate_limited", 429)
+        hub_keys, tokens = peers_of(db, ["child:" + cid])
+        try:
+            anyio.from_thread.run(hub.notify, hub_keys, {"t": "update"})
+        except Exception:  # noqa: BLE001
+            log.warning("update notice failed", exc_info=True)
+        push.push_async(tokens, {"type": "update"})
         return {"devices": len(hub_keys)}
 
     @app.get("/v1/location/zones")

@@ -84,6 +84,7 @@ class Child(Base):
     name: Mapped[str] = mapped_column(String(60))
     birth_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
     avatar: Mapped[str] = mapped_column(String(24), default="star")
+    photo: Mapped[int] = mapped_column(Integer, default=0)  # version of the profile photo; 0 = none
     policy: Mapped[str] = mapped_column(Text)
     policy_version: Mapped[int] = mapped_column(Integer, default=1)
     points: Mapped[int] = mapped_column(Integer, default=0)
@@ -366,6 +367,7 @@ ADDED_COLUMNS: list[tuple[str, str, str]] = [
     ("devices", "push_token", "TEXT"),
     ("devices", "lock_until", "INTEGER"),
     ("devices", "lock_full", "INTEGER DEFAULT 0"),
+    ("children", "photo", "INTEGER DEFAULT 0"),
 ]
 
 

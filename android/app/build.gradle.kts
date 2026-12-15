@@ -11,6 +11,12 @@ val apiUrl: String = (project.findProperty("AMAN_API_URL") as String?)
 
 // Optional Firebase Cloud Messaging (instant alerts and instant rule changes). Values come from the
 // Firebase console (Project settings > Your apps); no google-services.json is committed. Empty = off.
+// Every commit gets a higher version number, so phones can tell an update from the app they have.
+val buildNumber: Int = (System.getenv("AMAN_VERSION_CODE")?.toIntOrNull()) ?: try {
+    providers.exec { commandLine("git", "rev-list", "--count", "HEAD"); isIgnoreExitValue = true }
+        .standardOutput.asText.get().trim().toInt()
+} catch (e: Exception) { 0 }
+
 fun fcm(name: String): String = (project.findProperty(name) as String?) ?: System.getenv(name) ?: ""
 
 android {
@@ -21,8 +27,8 @@ android {
         applicationId = "com.amanfamily.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2000
-        versionName = "2.0.0"
+        versionCode = 2000 + buildNumber
+        versionName = "2.1.$buildNumber"
         buildConfigField("String", "API_URL", "\"$apiUrl\"")
         // WebRTC ships native code per CPU type; 32-bit x86 phones do not exist in practice.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }

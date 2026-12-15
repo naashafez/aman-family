@@ -366,6 +366,47 @@ grep -q "location-indicator" "$OUT/loc-ui.xml" || fail "the child's phone does n
 grep -q "shared with your parents" "$OUT/loc-ui.xml" || fail "location indicator does not say it is shared"
 echo "live location works, and the child can see it is shared"
 
+echo "== app update: the parent asks the phone to update; it downloads, checks the fingerprint and opens Android's installer"
+[ -n "${AMAN_UPDATE_FEED:-}" ] || fail "AMAN_UPDATE_FEED is not set"
+python3 - "$APK" "$AMAN_UPDATE_FEED" <<'PY'
+import hashlib, json, os, sys
+apk, feed = sys.argv[1], sys.argv[2]
+json.dump({"version_code": 999999, "version_name": "9.9.9", "sha256": hashlib.sha256(open(apk, "rb").read()).hexdigest(),
+           "size": os.path.getsize(apk), "asset": "http://10.0.2.2:8766/app-debug.apk"}, open(feed, "w"))
+PY
+BEFORE=$(adb shell dumpsys package $PKG | grep -m1 lastUpdateTime || true)
+adb shell appops set $PKG REQUEST_INSTALL_PACKAGES allow
+api POST "/v1/children/$CHILD/update-app" '' "$TOKEN" > "$OUT/update.json" || fail "update request refused"
+adb shell am start -n $PKG/com.amanfamily.app.MainActivity >/dev/null 2>&1 || true
+READY=no
+for i in $(seq 1 60); do
+  scroll_up
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/upd-ui.xml" >/dev/null 2>&1
+  if grep -q "update-banner" "$OUT/upd-ui.xml" && grep -q "Update now" "$OUT/upd-ui.xml"; then READY=yes; break; fi
+  sleep 2
+done
+shot 13-update-banner
+[ "$READY" = yes ] || fail "the phone did not offer the downloaded update"
+tap_text "Update now" exact
+CONFIRM=no
+for i in $(seq 1 20); do
+  if adb shell dumpsys window | grep -E "mCurrentFocus" | grep -qi "packageinstaller"; then CONFIRM=yes; break; fi
+  sleep 1
+done
+shot 14-update-confirm
+[ "$CONFIRM" = yes ] || fail "Android's installer did not open"
+tap_text "Update" exact
+DONE=no
+for i in $(seq 1 60); do
+  AFTER=$(adb shell dumpsys package $PKG | grep -m1 lastUpdateTime || true)
+  if [ -n "$AFTER" ] && [ "$AFTER" != "$BEFORE" ]; then DONE=yes; break; fi
+  sleep 2
+done
+[ "$DONE" = yes ] || fail "the update was not installed"
+echo "the app updated itself ($AFTER)"
+adb shell am start -W -n $PKG/com.amanfamily.app.MainActivity >/dev/null 2>&1 || true
+sleep 3
+
 echo "== no crashes"
 adb logcat -d > "$OUT/logcat.txt"
 if grep -E "FATAL EXCEPTION" -A3 "$OUT/logcat.txt" | grep -q "$PKG"; then fail "app crashed"; fi

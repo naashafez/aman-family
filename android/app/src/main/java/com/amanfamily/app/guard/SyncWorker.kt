@@ -34,6 +34,7 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             Role.CHILD -> {
                 DeviceSync.get(app).sync()
                 if (app.prefs.vpnWanted && !DnsVpnService.running && Protection.vpnPrepared(app)) DnsVpnService.start(app)
+                runCatching { com.amanfamily.app.update.Updater.auto(app) }
             }
             Role.PARENT -> pollParentAlerts(app)
             Role.NONE -> Unit

@@ -269,6 +269,9 @@ object FamilyLocation {
         AmanJson.decodeFromString<Points>(api(app).raw("GET",
             "/v1/location/history?child_id=$childId&since=$since&until=$until&limit=2000")).points.map { open(it) }
 
+    suspend fun askUpdate(app: AmanApp, childId: String): Int =
+        AmanJson.decodeFromString<LocateOut>(api(app).raw("POST", "/v1/children/$childId/update-app")).devices
+
     suspend fun locate(app: AmanApp, childId: String): Int =
         AmanJson.decodeFromString<LocateOut>(api(app).raw("POST", "/v1/location/locate", AmanJson.encodeToString(LocateIn(childId)))).devices
 

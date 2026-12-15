@@ -132,6 +132,7 @@ fun ParentHomeScreen(nav: NavHostController) {
             else -> PullToRefreshBox(isRefreshing = family.loading, onRefresh = family::reload, modifier = mod.fillMaxSize()) {
                 LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item { com.amanfamily.app.ui.UpdateBanner() }
                     val pending = f.children.sumOf { it.pendingRequests }
                     if (pending > 0) item {
                         Card(onClick = { nav.navigate(Routes.REQUESTS) }, colors = CardDefaults.cardColors(MaterialTheme.colorScheme.tertiaryContainer)) {

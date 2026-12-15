@@ -7,6 +7,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.navigation.NavHostController
@@ -51,6 +53,10 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         com.amanfamily.app.call.Calls.ensureConnected(this)
+        val app = AmanApp.get(this)
+        if (app.prefs.role != Role.NONE) lifecycleScope.launch {
+            com.amanfamily.app.update.Updater.check(app)
+        }
     }
 }
 
