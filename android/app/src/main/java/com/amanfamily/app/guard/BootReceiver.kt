@@ -13,6 +13,7 @@ class BootReceiver : BroadcastReceiver() {
         val app = AmanApp.get(context)
         if (app.prefs.role == Role.NONE) return
         SyncWorker.schedule(app)
+        com.amanfamily.app.call.LinkService.start(app) // calls and messages keep arriving after a restart
         if (app.prefs.role == Role.CHILD && app.prefs.vpnWanted) DnsVpnService.start(app)
     }
 }

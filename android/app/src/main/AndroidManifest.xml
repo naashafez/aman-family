@@ -78,6 +78,15 @@
             android:exported="false"
             android:foregroundServiceType="microphone|camera" />
 
+        <service
+            android:name=".call.LinkService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Family messenger: keeps the end-to-end encrypted family call and chat line open so calls and messages ring at once" />
+        </service>
+
         <receiver
             android:name=".call.CallActionReceiver"
             android:exported="false" />

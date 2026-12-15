@@ -92,3 +92,32 @@ def test_calls_are_family_scoped_and_need_auth(client):
         assert parent.receive_json() == {"t": "error", "code": "no_device"}
     finally:
         nw.__exit__(None, None, None)
+
+
+def test_parent_app_hears_alerts_live(client):
+    """Without Firebase, an online parent app is told about a new alert over the hub."""
+    tok = register(client)
+    cid = add_child(client, tok)
+    dtok = pair(client, tok, cid)["token"]
+    pw, parent = connect(client, tok)
+    try:
+        r = client.post("/v1/device/events", headers=H(dtok), json={"kind": "tamper_attempt", "package": "com.android.settings"})
+        assert r.status_code < 300, r.text
+        note = parent.receive_json()
+        assert note == {"t": "alert", "kind": "tamper_attempt", "child": cid}
+    finally:
+        pw.__exit__(None, None, None)
+
+
+def test_child_phone_hears_lock_live(client):
+    """A lock reaches an online child phone at once, without Firebase."""
+    tok = register(client)
+    cid = add_child(client, tok)
+    dtok = pair(client, tok, cid)["token"]
+    cw, child = connect(client, dtok)
+    try:
+        r = client.post(f"/v1/children/{cid}/lock", headers=H(tok), json={"minutes": 30, "full": True})
+        assert r.status_code == 200, r.text
+        assert child.receive_json() == {"t": "sync"}
+    finally:
+        cw.__exit__(None, None, None)

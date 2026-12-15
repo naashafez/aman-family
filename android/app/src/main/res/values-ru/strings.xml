@@ -6,6 +6,9 @@
     <string name="a11y_service_desc">Позволяет AMAN Семья видеть, какое приложение открыто, чтобы применять ограничения и расписания, заданные родителем. Не читает сообщения, пароли и то, что ты вводишь.</string>
     <string name="channel_alerts">Семейные оповещения</string>
     <string name="channel_status">Состояние защиты</string>
+    <string name="channel_link">Соединение</string>
+    <string name="link_title">Aman на связи</string>
+    <string name="link_body">Звонки и сообщения приходят сразу</string>
     <string name="ok">ОК</string>
     <string name="cancel">Отмена</string>
     <string name="save">Сохранить</string>

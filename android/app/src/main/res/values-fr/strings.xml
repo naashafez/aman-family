@@ -6,6 +6,9 @@
     <string name="a11y_service_desc">Permet à AMAN Famille de voir quelle appli est ouverte pour appliquer les limites et horaires fixés par ton parent. Ne lit ni messages, ni mots de passe, ni ce que tu tapes.</string>
     <string name="channel_alerts">Alertes familiales</string>
     <string name="channel_status">État de la protection</string>
+    <string name="channel_link">Connexion</string>
+    <string name="link_title">Aman est connecté</string>
+    <string name="link_body">Les appels et les messages arrivent instantanément</string>
     <string name="ok">OK</string>
     <string name="cancel">Annuler</string>
     <string name="save">Enregistrer</string>

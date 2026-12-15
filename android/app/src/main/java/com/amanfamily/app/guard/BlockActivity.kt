@@ -76,6 +76,16 @@ class BlockActivity : ComponentActivity() {
         render(intent)
     }
 
+    override fun onResume() {
+        super.onResume()
+        visible = true
+    }
+
+    override fun onPause() {
+        visible = false
+        super.onPause()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -253,8 +263,12 @@ class BlockActivity : ComponentActivity() {
     }
 
     companion object {
-        /** When the child last asked for a code; kept for the life of the process. */
-        @Volatile private var unlockAskedAt = 0L
+        /** When the child last asked for a code; kept for the life of the process (shared with the overlay). */
+        @Volatile var unlockAskedAt = 0L
+
+        /** True while the block screen is actually on top (some phones refuse to open it from the background). */
+        @Volatile var visible = false
+            private set
         const val EXTRA_PACKAGE = "pkg"
         const val EXTRA_REASON = "reason"
         const val EXTRA_SCHEDULE = "schedule"

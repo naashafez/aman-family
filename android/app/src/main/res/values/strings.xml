@@ -7,6 +7,9 @@
     <string name="a11y_service_desc">Lets AMAN Family see which app is open so it can apply the limits and schedules your guardian set. It does not read messages, passwords or what you type.</string>
     <string name="channel_alerts">Family alerts</string>
     <string name="channel_status">Protection status</string>
+    <string name="channel_link">Connection</string>
+    <string name="link_title">Aman is connected</string>
+    <string name="link_body">Calls and messages arrive instantly</string>
     <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
     <string name="save">Save</string>

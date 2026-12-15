@@ -246,6 +246,28 @@ sleep 3
 adb shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -2 | grep -q "BlockActivity" \
   && fail "home screen still covered after unlocking with the code"
 
+echo "== phones that refuse the block screen get the cover window instead (Xiaomi and similar)"
+adb shell run-as $PKG touch files/force-overlay
+api POST /v1/children/$CHILD/lock '{"minutes":30,"full":true}' "$TOKEN" >/dev/null
+COVER=no
+for i in $(seq 1 30); do
+  adb shell input keyevent 3
+  sleep 2
+  if adb shell dumpsys window windows | grep -q "AmanLockOverlay"; then COVER=yes; break; fi
+done
+shot 08b-cover
+[ "$COVER" = yes ] || fail "the lock cover never appeared over the home screen"
+adb shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -2 | grep -q "BlockActivity" \
+  && fail "the block screen opened although the cover was forced"
+api POST /v1/children/$CHILD/lock '{"minutes":0}' "$TOKEN" >/dev/null
+GONE=no
+for i in $(seq 1 45); do
+  if ! adb shell dumpsys window windows | grep -q "AmanLockOverlay"; then GONE=yes; break; fi
+  sleep 2
+done
+adb shell run-as $PKG rm -f files/force-overlay
+[ "$GONE" = yes ] || fail "the lock cover stayed after the parent unlocked"
+
 echo "== calls: the parent rings the phone, the child answers on the call screen"
 for perm in RECORD_AUDIO CAMERA POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$perm 2>/dev/null || true; done
 WS=${API/http/ws}/v1/calls/ws

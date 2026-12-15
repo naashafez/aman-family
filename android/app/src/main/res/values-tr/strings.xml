@@ -6,6 +6,9 @@
     <string name="a11y_service_desc">AMAN Aile\'nin hangi uygulamanın açık olduğunu görmesini sağlar; böylece ebeveyninin belirlediği sınırları ve programları uygular. Mesajları, şifreleri veya yazdıklarını okumaz.</string>
     <string name="channel_alerts">Aile uyarıları</string>
     <string name="channel_status">Koruma durumu</string>
+    <string name="channel_link">Bağlantı</string>
+    <string name="link_title">Aman bağlı</string>
+    <string name="link_body">Aramalar ve mesajlar anında gelir</string>
     <string name="ok">Tamam</string>
     <string name="cancel">İptal</string>
     <string name="save">Kaydet</string>

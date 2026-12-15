@@ -17,6 +17,9 @@ S = {
                           "AMAN Aile'nin hangi uygulamanın açık olduğunu görmesini sağlar; böylece ebeveyninin belirlediği sınırları ve programları uygular. Mesajları, şifreleri veya yazdıklarını okumaz."),
     "channel_alerts": ("Family alerts", "تنبيهات العائلة", "Aile uyarıları"),
     "channel_status": ("Protection status", "حالة الحماية", "Koruma durumu"),
+    "channel_link": ("Connection", "الاتصال", "Bağlantı"),
+    "link_title": ("Aman is connected", "أمان متصل", "Aman bağlı"),
+    "link_body": ("Calls and messages arrive instantly", "تصلك المكالمات والرسائل فوراً", "Aramalar ve mesajlar anında gelir"),
     # generic
     "ok": ("OK", "موافق", "Tamam"), "cancel": ("Cancel", "إلغاء", "İptal"), "save": ("Save", "حفظ", "Kaydet"),
     "back": ("Back", "رجوع", "Geri"), "retry": ("Try again", "إعادة المحاولة", "Tekrar dene"),

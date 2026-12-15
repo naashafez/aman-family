@@ -20,6 +20,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import delete, func, or_, select
+from sqlalchemy import event as sa_event
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession
 from starlette.concurrency import run_in_threadpool
@@ -184,12 +185,32 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 .where(Membership.family_id == family_id, Session.push_token.is_not(None),
                        Session.expires > now())).all()
             push.push_async(list(set(tokens)), {"type": "alert", "kind": kind, "child_id": child_id or ""})
+            # Parents' apps that are online (kept connected in the background) hear about it at once,
+            # without Firebase. Sent after the commit so the app finds the event when it looks.
+            accounts = db.scalars(select(Membership.account_id).where(Membership.family_id == family_id)).all()
+            live_keys = ["acct:" + a for a in accounts]
+            notice = {"t": "alert", "kind": kind, "child": child_id or ""}
+
+            def tell_parents(_session) -> None:
+                try:
+                    anyio.from_thread.run(hub.notify, live_keys, notice)
+                except Exception:  # noqa: BLE001 - best effort; the apps also poll
+                    log.debug("alert notice not sent", exc_info=True)
+
+            sa_event.listen(db, "after_commit", tell_parents, once=True)
 
     def poke(db: DbSession, child_id: str, extra: list[Device] = ()) -> None:
         """Wake the child's phones so a parent action (lock, new rules, extra time) applies in seconds."""
         devs = list(db.scalars(select(Device).where(Device.child_id == child_id, Device.revoked == 0,
                                                     Device.push_token.is_not(None)))) + list(extra)
         push.push_async(list({d.push_token for d in devs if d.push_token}), {"type": "sync"})
+        # Phones without Firebase hear it over the live line the app keeps open.
+        ids = db.scalars(select(Device.id).where(Device.child_id == child_id, Device.revoked == 0)).all()
+        keys = ["dev:" + i for i in ids] + ["dev:" + d.id for d in extra]
+        try:
+            anyio.from_thread.run(hub.notify, keys, {"t": "sync"})
+        except Exception:  # noqa: BLE001 - best effort; the phone also syncs on its own
+            log.debug("sync notice not sent", exc_info=True)
 
     def account_json(a: Account, m: Membership) -> dict:
         return {"id": a.id, "email": a.email, "name": a.name, "locale": a.locale, "role": m.role}

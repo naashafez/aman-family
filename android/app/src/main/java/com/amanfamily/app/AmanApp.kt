@@ -39,6 +39,18 @@ class AmanApp : Application() {
             prefs.clearParent(); _sessionExpired.value = true
         }))
         deviceApi = AmanApi(ApiClient(url, { prefs.deviceToken }))
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityResumed(a: android.app.Activity) {
+                resumedScreens++
+                com.amanfamily.app.guard.GuardAccessibilityService.ourScreenShown()
+            }
+            override fun onActivityPaused(a: android.app.Activity) { resumedScreens = (resumedScreens - 1).coerceAtLeast(0) }
+            override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) = Unit
+            override fun onActivityStarted(a: android.app.Activity) = Unit
+            override fun onActivityStopped(a: android.app.Activity) = Unit
+            override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) = Unit
+            override fun onActivityDestroyed(a: android.app.Activity) = Unit
+        })
         createChannels()
         Calls.createChannel(this)
         com.amanfamily.app.chat.Chat.init(this)
@@ -58,5 +70,9 @@ class AmanApp : Application() {
         const val CH_ALERTS = "alerts"
         const val CH_STATUS = "status"
         fun get(c: Context) = c.applicationContext as AmanApp
+
+        /** How many of our screens are in front right now (0 when another app is). */
+        @Volatile var resumedScreens = 0
+            private set
     }
 }

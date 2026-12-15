@@ -109,6 +109,7 @@ class Prefs(context: Context) {
     fun clearParent() {
         sp.edit { remove("parent_token"); remove("parent_name"); remove("last_seen_event") }
         com.amanfamily.app.call.Calls.disconnect()
+        com.amanfamily.app.call.LinkService.stop(appContext)
         com.amanfamily.app.chat.Chat.reset(appContext)
     }
 
@@ -120,6 +121,7 @@ class Prefs(context: Context) {
         _state.value = null
         com.amanfamily.app.location.Locator.reset(appContext)
         com.amanfamily.app.call.Calls.disconnect()
+        com.amanfamily.app.call.LinkService.stop(appContext)
         com.amanfamily.app.chat.Chat.reset(appContext)
     }
 }

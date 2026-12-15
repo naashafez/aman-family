@@ -33,15 +33,18 @@ class GuardAccessibilityService : AccessibilityService() {
     @Volatile private var foreground: String? = null
     @Volatile private var lastBlockAt = 0L
     @Volatile private var lastBlockedPkg: String? = null
+    @Volatile private var launchRefused = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var guard: Guard
     private lateinit var app: AmanApp
+    private lateinit var overlay: LockOverlay
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         app = AmanApp.get(this)
         guard = Guard.get(this)
         guard.catalog.refresh()
+        overlay = LockOverlay(this)
         running = true
         current = this
         runCatching { registerReceiver(shutdown, android.content.IntentFilter(Intent.ACTION_SHUTDOWN)) }
@@ -67,12 +70,14 @@ class GuardAccessibilityService : AccessibilityService() {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
             event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
+        // Our own cover window also reports events under our package name; only real screens count.
+        if (pkg == packageName && AmanApp.resumedScreens == 0) return
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             // Ignore keyboards and system overlays so they don't mask the real foreground app.
             if (pkg != "com.android.systemui" && !guard.catalog.isKeyboard(pkg)) foreground = pkg
         }
         // Our own screens (including the block screen) are never re-checked.
-        if (pkg == packageName) return
+        if (pkg == packageName) { hideOverlay(); return }
         if (guard.fullLock()) {
             // Full lock: every window except calls (and the shade or keyboard) is covered.
             if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
@@ -89,7 +94,32 @@ class GuardAccessibilityService : AccessibilityService() {
     private fun check(pkg: String) {
         val d = guard.decide(pkg)
         if (!d.allowed) block(pkg, d.reason ?: BlockReason.DAILY_LIMIT, d.schedule?.kind)
+        else if (overlay.showing) hideOverlay()
     }
+
+    private fun hideOverlay() = mainHandler.post { if (::overlay.isInitialized) overlay.hide() }
+
+    private fun showOverlay(pkg: String, reason: BlockReason, schedule: String?) = mainHandler.post {
+        Log.i(TAG, "cover $pkg reason=$reason")
+        overlay.show(pkg, reason, schedule) { performGlobalAction(GLOBAL_ACTION_HOME) }
+    }
+
+    /**
+     * Some phones quietly refuse to open the block screen from the background. A moment after asking
+     * for it, look again: if it is not on top and the app in front is still not allowed, cover it.
+     */
+    private fun verifyBlocked(pkg: String) = mainHandler.postDelayed({
+        if (BlockActivity.visible || AmanApp.resumedScreens > 0) return@postDelayed
+        val fg = foreground ?: pkg
+        if (fg == packageName || guard.catalog.isCallApp(fg)) return@postDelayed
+        scope.launch {
+            val d = guard.decide(fg)
+            if (!d.allowed) {
+                launchRefused = true // from now on cover at once instead of waiting
+                showOverlay(fg, d.reason ?: BlockReason.DAILY_LIMIT, d.schedule?.kind)
+            }
+        }
+    }, VERIFY_DELAY_MS)
 
     private fun recheck(pkg: String) {
         if (pkg == packageName) return
@@ -131,6 +161,11 @@ class GuardAccessibilityService : AccessibilityService() {
         lastBlockAt = now
         lastBlockedPkg = pkg
         Log.i(TAG, "block $pkg reason=$reason")
+        if (overlay.showing || launchRefused || forceOverlay()) {
+            // Already covered (or the block screen cannot be opened on this phone): just keep the cover current.
+            showOverlay(pkg, reason, scheduleName)
+            return
+        }
         val intent = Intent(this, BlockActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION)
             .putExtra(BlockActivity.EXTRA_PACKAGE, pkg)
@@ -139,6 +174,7 @@ class GuardAccessibilityService : AccessibilityService() {
         if (full) {
             // The home screen is covered too, so there is nowhere to send the child first.
             mainHandler.post { runCatching { startActivity(intent) } }
+            verifyBlocked(pkg)
             return
         }
         performGlobalAction(GLOBAL_ACTION_HOME)
@@ -146,6 +182,7 @@ class GuardAccessibilityService : AccessibilityService() {
         // The HOME action is carried out asynchronously by the system; opening the block screen at
         // once lets the launcher land on top of it. Open it once the launcher is in front.
         mainHandler.postDelayed({ runCatching { startActivity(intent) } }, BLOCK_SCREEN_DELAY_MS)
+        verifyBlocked(pkg)
         if (reason == BlockReason.DAILY_LIMIT) scope.launch { DeviceSync.get(app).report("limit_reached", throttleMs = 6 * 3_600_000L) }
     }
 
@@ -211,7 +248,11 @@ class GuardAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() = Unit
 
+    /** Test hook: a file only adb (run-as) can create makes the service use the cover straight away. */
+    private fun forceOverlay() = java.io.File(filesDir, "force-overlay").exists()
+
     override fun onDestroy() {
+        if (::overlay.isInitialized) overlay.hide()
         running = false
         if (current === this) current = null
         runCatching { unregisterReceiver(shutdown) }
@@ -223,9 +264,13 @@ class GuardAccessibilityService : AccessibilityService() {
     companion object {
         private const val TAG = "AmanGuard"
         private const val BLOCK_SCREEN_DELAY_MS = 400L
+        private const val VERIFY_DELAY_MS = 1_500L
         @Volatile var running = false
             private set
         @Volatile private var current: GuardAccessibilityService? = null
+
+        /** One of our own screens (block screen, call, the app) came to the front: lift the cover. */
+        fun ourScreenShown() { current?.hideOverlay() }
 
         /** Re-evaluate the app on screen now, e.g. right after a push brought new rules or a lock. */
         fun recheckNow() {

@@ -108,6 +108,7 @@ object Calls {
     /** Safe to call often: connects only when signed in and not connected yet. */
     fun ensureConnected(context: Context) {
         if (!::app.isInitialized) app = AmanApp.get(context)
+        LinkService.start(context)
         scope.launch {
             if (ws != null || token() == null) return@launch
             rejected = false
@@ -175,6 +176,13 @@ object Calls {
             // A parent asks where the child is (child phone), or a new position arrived (parent phone).
             "update" -> scope.launch { com.amanfamily.app.update.Updater.auto(app, askedByParent = true) }
             "locate" -> scope.launch { com.amanfamily.app.location.Locator.share(app, "request") }
+            // The parent changed something (lock, rules, extra time): apply it now, not at the next sync.
+            "sync" -> scope.launch {
+                com.amanfamily.app.guard.DeviceSync.get(app).sync(force = true)
+                com.amanfamily.app.guard.GuardAccessibilityService.recheckNow()
+            }
+            // Something happened that the parents should know about (SOS, lock attempt, battery...).
+            "alert" -> scope.launch { com.amanfamily.app.guard.SyncWorker.pollParentAlerts(app) }
             "location" -> s("child")?.let { com.amanfamily.app.location.FamilyLocation.onNotice(it) }
             "calling" -> if (s.phase == Phase.OUTGOING) {
                 ice = m["ice"] as? JsonArray ?: ice
