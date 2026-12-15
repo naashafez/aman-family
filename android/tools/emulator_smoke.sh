@@ -105,6 +105,13 @@ shot 01-welcome
 echo "== parent account and child through the API"
 TOKEN=$(api POST /v1/auth/register '{"email":"emu@example.com","password":"emulator-pass","name":"Parent"}' | jq_ "d['token']")
 CHILD=$(api POST /v1/children '{"name":"Sara"}' "$TOKEN" | jq_ "d['id']")
+# turn the default schedules (bedtime 21:30-07:00) off so the result does not depend on the time of day
+POLICY=$(api GET /v1/children/$CHILD/policy '' "$TOKEN" | python3 -c "
+import json,sys
+p=json.load(sys.stdin)['policy']
+for s in p['schedules']: s['enabled']=False
+print(json.dumps(p))")
+api PUT /v1/children/$CHILD/policy "$POLICY" "$TOKEN" >/dev/null
 api PUT /v1/family/pin '{"pin":"2468"}' "$TOKEN" >/dev/null || true
 CODE=$(api POST /v1/children/$CHILD/pairing-code '' "$TOKEN" | jq_ "d['code']")
 echo "pairing code issued"
