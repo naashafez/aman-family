@@ -6,6 +6,10 @@
     <string name="a11y_service_desc">Позволяет AMAN Семья видеть, какое приложение открыто, чтобы применять ограничения и расписания, заданные родителем. Не читает сообщения, пароли и то, что ты вводишь.</string>
     <string name="channel_alerts">Семейные оповещения</string>
     <string name="channel_status">Состояние защиты</string>
+    <string name="a11y_stalled">Защита на этом телефоне остановилась. Откройте «Спец. возможности», выключите Aman и включите снова.</string>
+    <string name="a11y_stalled_fix">Открыть спец. возможности</string>
+    <string name="a11y_stalled_parent">Телефон остановил защиту Aman. На телефоне ребёнка: Спец. возможности → Aman → выключить и включить.</string>
+    <string name="last_error_fmt">Последняя ошибка: %1$s</string>
     <string name="channel_link">Соединение</string>
     <string name="link_title">Aman на связи</string>
     <string name="link_body">Звонки и сообщения приходят сразу</string>

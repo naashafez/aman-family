@@ -6,6 +6,10 @@
     <string name="a11y_service_desc">Permite a AMAN Familia ver qué app está abierta para aplicar los límites y horarios que fijó tu tutor. No lee mensajes, contraseñas ni lo que escribes.</string>
     <string name="channel_alerts">Alertas familiares</string>
     <string name="channel_status">Estado de la protección</string>
+    <string name="a11y_stalled">La protección se detuvo en este teléfono. Abre Accesibilidad, desactiva Aman y vuelve a activarlo.</string>
+    <string name="a11y_stalled_fix">Abrir Accesibilidad</string>
+    <string name="a11y_stalled_parent">El teléfono detuvo la protección de Aman. En el teléfono del niño: Accesibilidad → Aman → desactivar y activar.</string>
+    <string name="last_error_fmt">Último error: %1$s</string>
     <string name="channel_link">Conexión</string>
     <string name="link_title">Aman está conectado</string>
     <string name="link_body">Las llamadas y los mensajes llegan al instante</string>

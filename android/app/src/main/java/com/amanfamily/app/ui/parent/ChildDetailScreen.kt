@@ -335,6 +335,12 @@ private fun HealthRow(d: DeviceInfo) {
         h.location?.let { item(it, R.string.perm_location_short) }
         h.battery?.let { Pill("🔋 $it%", MaterialTheme.colorScheme.outline) }
     }
+    if (h.accessibilityStalled) Text(stringResource(R.string.a11y_stalled_parent), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error)
+    h.lastError?.let {
+        Text(stringResource(R.string.last_error_fmt, it), style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable

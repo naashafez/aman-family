@@ -6,6 +6,10 @@
     <string name="a11y_service_desc">AMAN Aile\'nin hangi uygulamanın açık olduğunu görmesini sağlar; böylece ebeveyninin belirlediği sınırları ve programları uygular. Mesajları, şifreleri veya yazdıklarını okumaz.</string>
     <string name="channel_alerts">Aile uyarıları</string>
     <string name="channel_status">Koruma durumu</string>
+    <string name="a11y_stalled">Bu telefonda koruma durdu. Erişilebilirlik\'i açın, Aman\'ı kapatıp yeniden açın.</string>
+    <string name="a11y_stalled_fix">Erişilebilirlik\'i aç</string>
+    <string name="a11y_stalled_parent">Telefon Aman korumasını durdurdu. Çocuğun telefonunda: Erişilebilirlik → Aman → kapatıp açın.</string>
+    <string name="last_error_fmt">Son hata: %1$s</string>
     <string name="channel_link">Bağlantı</string>
     <string name="link_title">Aman bağlı</string>
     <string name="link_body">Aramalar ve mesajlar anında gelir</string>

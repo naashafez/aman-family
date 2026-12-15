@@ -44,9 +44,15 @@ class LinkService : Service() {
         if (!looping) {
             looping = true
             scope.launch {
+                var tick = 0
                 while (isActive) {
                     if (app.prefs.role == Role.NONE) { stopSelf(); break }
                     Calls.ensureConnected(app)
+                    // Report the phone's state even when the protection service was stopped by the phone,
+                    // so the parents learn about it.
+                    if (app.prefs.role == Role.CHILD && tick % 5 == 0 && !com.amanfamily.app.guard.GuardAccessibilityService.running)
+                        runCatching { com.amanfamily.app.guard.DeviceSync.get(app).sync() }
+                    tick++
                     delay(60_000)
                 }
             }

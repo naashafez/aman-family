@@ -6,6 +6,10 @@
     <string name="a11y_service_desc">يسمح لتطبيق أمان العائلة بمعرفة التطبيق المفتوح لتطبيق الحدود والجداول التي حددها ولي الأمر. لا يقرأ الرسائل أو كلمات المرور أو ما تكتبه.</string>
     <string name="channel_alerts">تنبيهات العائلة</string>
     <string name="channel_status">حالة الحماية</string>
+    <string name="a11y_stalled">توقفت الحماية على هذا الهاتف. افتح إمكانية الوصول، وأطفئ أمان ثم شغّله من جديد.</string>
+    <string name="a11y_stalled_fix">افتح إمكانية الوصول</string>
+    <string name="a11y_stalled_parent">الهاتف أوقف حماية أمان. على جوال الطفل: إمكانية الوصول ← أمان ← أطفئه ثم شغّله.</string>
+    <string name="last_error_fmt">آخر خطأ: %1$s</string>
     <string name="channel_link">الاتصال</string>
     <string name="link_title">أمان متصل</string>
     <string name="link_body">تصلك المكالمات والرسائل فوراً</string>

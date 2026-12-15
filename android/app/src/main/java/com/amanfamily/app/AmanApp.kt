@@ -33,6 +33,7 @@ class AmanApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        CrashLog.install(this)
         prefs = Prefs(this)
         val url = BuildConfig.API_URL
         parentApi = AmanApi(ApiClient(url, { prefs.parentToken }, {

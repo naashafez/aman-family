@@ -113,6 +113,8 @@ data class DeviceHealth(
     val timezone: String = "UTC",
     val location: Boolean? = null,
     @SerialName("call_screening") val callScreening: Boolean? = null,
+    @SerialName("accessibility_stalled") val accessibilityStalled: Boolean = false,
+    @SerialName("last_error") val lastError: String? = null,
 )
 
 @Serializable

@@ -243,9 +243,10 @@ private fun ChildCard(c: ChildSummary, nav: NavHostController, onOpen: () -> Uni
     val offline = c.devices.isEmpty()
     val unhealthy = c.devices.any { d -> d.health?.let { !it.accessibility || !it.usageAccess } ?: false }
     val (statusText, statusColor) = when {
+        // A lock that the phone cannot enforce is worse than no lock: say so first.
+        !offline && unhealthy -> R.string.status_protection_off to MaterialTheme.colorScheme.error
         c.locked -> R.string.status_locked to MaterialTheme.colorScheme.error
         offline -> R.string.status_no_device to MaterialTheme.colorScheme.outline
-        unhealthy -> R.string.status_protection_off to MaterialTheme.colorScheme.error
         else -> R.string.status_protected to Grass
     }
     SectionCard(Modifier.fillMaxWidth()) {
@@ -277,15 +278,15 @@ private fun ChildCard(c: ChildSummary, nav: NavHostController, onOpen: () -> Uni
                 com.amanfamily.app.call.CallActivity.start(ctx, c.id, c.name, true)
             }
             Spacer(Modifier.weight(1f))
-            FilledTonalButton(onClick = onBonus, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)) {
-                Text(stringResource(R.string.plus_15))
+            FilledTonalButton(onClick = onBonus, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp)) {
+                Text(stringResource(R.string.plus_15), maxLines = 1, softWrap = false)
             }
-            Button(onClick = onLock, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp),
+            Button(onClick = onLock, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
                 colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                     containerColor = if (c.locked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)) {
                 Icon(if (c.locked) Icons.Default.LockOpen else Icons.Default.Lock, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(stringResource(if (c.locked) R.string.unlock else R.string.lock_now))
+                Text(stringResource(if (c.locked) R.string.unlock else R.string.lock_now), maxLines = 1, softWrap = false)
             }
         }
     }

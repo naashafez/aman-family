@@ -309,6 +309,8 @@ class HealthBody(Strict):
     timezone: str = Field(default="UTC", max_length=64)
     location: bool | None = None  # location allowed all the time (None: an app without location)
     call_screening: bool | None = None  # the app may screen calls from unknown numbers
+    accessibility_stalled: bool = False  # on in Settings but stopped by the phone: switch it off and on
+    last_error: str | None = Field(default=None, max_length=600)  # the app's last crash, for support
 
 
 class DeviceEventBody(Strict):

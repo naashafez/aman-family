@@ -127,6 +127,7 @@ fun ChildHomeScreen(nav: NavHostController) {
     val active = PolicyEngine.activeSchedule(s.policy.schedules, nowLocal)
     val locked = s.policy.lockUntil?.let { it * 1000 > now } == true
     val a11y = remember(now / 5_000) { Protection.accessibilityOn(ctx) && Protection.usageAccessOn(ctx) }
+    val stalled = remember(now / 5_000) { Protection.accessibilityStalled(ctx) }
 
     AmanScaffold(
         title = stringResource(R.string.hello_name, s.child.name),
@@ -174,6 +175,16 @@ fun ChildHomeScreen(nav: NavHostController) {
                     FilledTonalButton(onClick = {
                         com.amanfamily.app.guard.CallScreener.requestIntent(ctx)?.let { runCatching { roleLauncher.launch(it) } }
                     }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.turn_on)) }
+                }
+
+                if (stalled) SectionCard(container = MaterialTheme.colorScheme.errorContainer) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Warning, null); Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.a11y_stalled), Modifier.weight(1f))
+                    }
+                    Button(onClick = {
+                        runCatching { ctx.startActivity(Protection.accessibilityIntent().addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.a11y_stalled_fix)) }
                 }
 
                 if (!a11y) SectionCard(container = MaterialTheme.colorScheme.errorContainer) {

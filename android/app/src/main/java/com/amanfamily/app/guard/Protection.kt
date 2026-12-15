@@ -22,6 +22,17 @@ object Protection {
         return enabled.split(':').any { ComponentName.unflattenFromString(it) == me }
     }
 
+    /**
+     * Switched on in Settings but not actually running. Some phones (Samsung, Xiaomi) stop the service after an
+     * update or a crash and still show it as on; nothing is enforced until it is switched off and on again.
+     */
+    fun accessibilityStalled(c: Context): Boolean =
+        accessibilityOn(c) && !GuardAccessibilityService.running &&
+            android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis() > 20_000
+
+    /** Really protecting: switched on and running. */
+    fun accessibilityWorking(c: Context) = accessibilityOn(c) && !accessibilityStalled(c)
+
     fun usageAccessOn(c: Context) = Guard.get(c).usage.hasAccess()
     fun vpnPrepared(c: Context) = VpnService.prepare(c) == null
     fun vpnOn() = DnsVpnService.running
@@ -35,7 +46,9 @@ object Protection {
     fun adminComponent(c: Context) = ComponentName(c, AdminReceiver::class.java)
 
     fun health(c: Context) = DeviceHealth(
-        accessibility = accessibilityOn(c),
+        accessibility = accessibilityWorking(c),
+        accessibilityStalled = accessibilityStalled(c),
+        lastError = com.amanfamily.app.CrashLog.last(c),
         usageAccess = usageAccessOn(c),
         vpn = vpnOn(),
         deviceAdmin = adminOn(c),
