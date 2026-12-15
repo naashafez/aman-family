@@ -1,4 +1,4 @@
-# AMAN FAMILY production stack: PostgreSQL + API + Caddy (automatic HTTPS).
+# AMAN FAMILY production stack: PostgreSQL + API + Caddy (automatic HTTPS) + TURN relay for calls.
 # Usage: cp .env.example .env  (fill it)  then:  docker compose up -d --build
 services:
   db:
@@ -28,6 +28,9 @@ services:
       AMAN_ADMIN_TOKEN: ${AMAN_ADMIN_TOKEN:-}
       AMAN_BILLING_PROVIDER: ${AMAN_BILLING_PROVIDER:-test}
       AMAN_FREE_CHILD_LIMIT: ${AMAN_FREE_CHILD_LIMIT:-}
+      AMAN_TURN_HOST: ${AMAN_DOMAIN}
+      # Older installs have no AMAN_TURN_SECRET yet; the database password (never sent anywhere) stands in.
+      AMAN_TURN_SECRET: ${AMAN_TURN_SECRET:-${POSTGRES_PASSWORD}}
     volumes:
       - ./secrets:/run/secrets:ro
 
@@ -43,6 +46,40 @@ services:
       - ./sites:/etc/caddy/sites:ro
       - ./www:/srv:ro
       - caddy-data:/data
+
+  # Relays call audio/video when the two phones cannot reach each other directly (mobile data, strict
+  # Wi-Fi). Published ports: 3478 (STUN/TURN, UDP and TCP) and 49160-49200/udp for the relayed media.
+  turn:
+    image: coturn/coturn:4.19.2-alpine
+    restart: unless-stopped
+    ports:
+      - "3478:3478/udp"
+      - "3478:3478/tcp"
+      - "49160-49200:49160-49200/udp"
+    command:
+      - -n
+      - --log-file=stdout
+      - --no-cli
+      - --no-tls
+      - --no-dtls
+      - --fingerprint
+      - --use-auth-secret
+      - --static-auth-secret=${AMAN_TURN_SECRET:-${POSTGRES_PASSWORD}}
+      - --realm=${AMAN_DOMAIN}
+      - --min-port=49160
+      - --max-port=49200
+      - --external-ip=$$(detect-external-ip)
+      - --no-multicast-peers
+      - --user-quota=12
+      - --total-quota=120
+      # never relay into private networks (the Docker network, the VPS itself)
+      - --denied-peer-ip=0.0.0.0-0.255.255.255
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=100.64.0.0-100.127.255.255
+      - --denied-peer-ip=127.0.0.0-127.255.255.255
+      - --denied-peer-ip=169.254.0.0-169.254.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
 
 volumes:
   db-data:

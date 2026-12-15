@@ -48,6 +48,8 @@ jobs:
           docker compose up -d --build
           for i in $(seq 1 40); do curl -kfsS https://localhost/v1/health && break; sleep 3; done
           curl -kfsS https://localhost/app/ | grep -q app.js
+          pip install -q websockets
+          python3 ../server/tools/check_calls_stack.py localhost || { docker compose logs --tail 40 turn api; exit 1; }
           docker compose down -v
       - uses: actions/setup-node@v4
         with: { node-version: '22' }

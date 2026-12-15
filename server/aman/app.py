@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from typing import Annotated, Callable
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -18,6 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession
 
 from . import push
+from .calls import CallHub, ice_servers
 from .db import (
     Account, Child, Device, Event, Family, Grant, Invite, Membership, PairingCode, Payment, Session,
     Subscription, Task, Ticket, TicketMessage, TimeRequest, UnlockCode, UsageDay, make_engine, make_sessionmaker, now,
@@ -803,6 +804,64 @@ def create_app(database_url: str | None = None) -> FastAPI:
         emit(db, c.family_id, "device_unlinked", c.id, {"name": d.name, "by": "device_pin"},
              "device:" + d.id, alert=True, title="AMAN", body=f"{c.name}: {d.name}")
         db.commit()
+
+    # ----------------------------------------------------------- calls ----
+    def call_identify(token: str) -> dict | None:
+        with Sessions() as db:
+            if token.startswith("a_"):
+                s = db.get(Session, digest(token))
+                if not s or s.expires < now():
+                    return None
+                acc = db.get(Account, s.account_id)
+                m = db.scalar(select(Membership).where(Membership.account_id == acc.id))
+                return {"key": "acct:" + acc.id, "family_id": m.family_id, "name": acc.name, "kind": "parent"}
+            if token.startswith("d_"):
+                d = db.scalar(select(Device).where(Device.token_hash == digest(token)))
+                if not d or d.revoked:
+                    return None
+                c = db.get(Child, d.child_id)
+                return {"key": "dev:" + d.id, "family_id": c.family_id, "name": c.name, "kind": "child",
+                        "child_id": c.id}
+        return None
+
+    def call_targets(peer, to: str):
+        """Parents call one child (all of its phones ring); a child calls its parents (all of them ring)."""
+        with Sessions() as db:
+            if peer.kind == "parent":
+                c = db.get(Child, to)
+                if not c or c.family_id != peer.family_id:
+                    return None
+                devs = db.scalars(select(Device).where(Device.child_id == c.id, Device.revoked == 0)).all()
+                return c.id, ["dev:" + d.id for d in devs], [d.push_token for d in devs if d.push_token]
+            if to != "parents":
+                return None
+            accs = db.scalars(select(Membership.account_id).where(Membership.family_id == peer.family_id)).all()
+            tokens = db.scalars(select(Session.push_token).where(
+                Session.account_id.in_(accs), Session.push_token.is_not(None), Session.expires > now())).all()
+            return peer.child_id, ["acct:" + a for a in accs], list(set(tokens))
+
+    def call_ended(call, status: str, seconds: int) -> None:
+        with Sessions() as db:
+            c = db.get(Child, call.child_id)
+            if not c:
+                return
+            missed_by_parent = status == "missed" and call.caller.kind == "child"
+            emit(db, call.family_id, "call_" + status, c.id,
+                 {"from": call.caller.name, "from_kind": call.caller.kind, "video": call.video,
+                  "seconds": seconds}, call.caller.key, alert=missed_by_parent,
+                 title="AMAN", body=f"{c.name}: ☎")
+            db.commit()
+
+    hub = CallHub(call_identify, call_targets, push.push_async, call_ended)
+    app.state.calls = hub
+
+    @app.websocket("/v1/calls/ws")
+    async def calls_ws(ws: WebSocket):
+        await hub.serve(ws)
+
+    @app.get("/v1/calls/ice")
+    def calls_ice(ctx: Parent):
+        return {"ice_servers": ice_servers("acct:" + ctx.account.id)}
 
     # --------------------------------------------------------- support ----
     def ticket_json(t: Ticket, messages: list[TicketMessage] | None = None, family_name: str = "") -> dict:

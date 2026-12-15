@@ -57,6 +57,7 @@ AMAN_ADMIN_TOKEN=$(openssl rand -hex 24)
 AMAN_BILLING_PROVIDER=test
 AMAN_FREE_CHILD_LIMIT=
 AMAN_FCM_SERVICE_ACCOUNT=
+AMAN_TURN_SECRET=$(openssl rand -hex 24)
 EOF
   mkdir -p secrets
 else
@@ -64,10 +65,12 @@ else
   [ -z "$DOMAIN" ] || sed -i "s/^AMAN_DOMAIN=.*/AMAN_DOMAIN=$DOMAIN/" .env
 fi
 DOMAIN=$(grep '^AMAN_DOMAIN=' .env | cut -d= -f2)
+grep -q '^AMAN_TURN_SECRET=.' .env || { sed -i '/^AMAN_TURN_SECRET=/d' .env; echo "AMAN_TURN_SECRET=$(openssl rand -hex 24)" >> .env; }
 
 if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
   say "Opening ports 80 and 443 in the firewall"
   ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null
+  ufw allow 3478 >/dev/null; ufw allow 49160:49200/udp >/dev/null
 fi
 
 # Ports 80/443 must be free for Caddy. A fresh VPS image often ships Apache or Nginx with only the
