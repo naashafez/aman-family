@@ -71,7 +71,7 @@ fun PairScreen(nav: NavHostController) {
         Text(stringResource(R.string.pair_title), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
         Text(stringResource(R.string.pair_desc), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
         LanguagePicker()
-        OutlinedTextField(code, { code = it.filter(Char::isDigit).take(8) }, Modifier.fillMaxWidth(),
+        OutlinedTextField(code, { code = it.filter(Char::isDigit).map { c -> Character.forDigit(Character.digit(c, 10), 10) }.joinToString("").take(8) }, Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.pairing_code)) }, singleLine = true,
             textStyle = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Monospace, letterSpacing = 6.sp, textAlign = TextAlign.Center),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))

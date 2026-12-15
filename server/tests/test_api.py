@@ -351,3 +351,12 @@ def test_upgrade_adds_missing_columns(tmp_path):
     assert "push_token" in {c["name"] for c in inspect(engine).get_columns("devices")}
     make_sessionmaker(engine)  # idempotent
     engine.dispose()
+
+
+def test_pairing_accepts_arabic_indic_digits(client):
+    tok = register(client)
+    cid = add_child(client, tok)
+    code = client.post(f"/v1/children/{cid}/pairing-code", headers=H(tok)).json()["code"]
+    arabic = "".join("٠١٢٣٤٥٦٧٨٩"[int(c)] for c in code)
+    r = client.post("/v1/device/pair", json={"code": arabic, "name": "Phone"})
+    assert r.status_code == 201, r.text

@@ -172,7 +172,12 @@ class PinBody(Strict):
 
 
 class JoinFamily(Strict):
-    code: str = Field(pattern=r"^\d{8}$")
+    code: str = Field(pattern=r"^[0-9]{8}$")
+
+    @field_validator("code", mode="before")
+    @classmethod
+    def _code(cls, v):
+        return ascii_digits(v) if isinstance(v, str) else v
 
 
 # -------------------------------------------------------------- children ----
@@ -197,13 +202,23 @@ class BonusBody(Strict):
 
 
 # ---------------------------------------------------------------- device ----
+def ascii_digits(v: str) -> str:
+    """Arabic-Indic / Persian keyboards type ٠١٢ or ۰۱۲; codes are stored with 0-9."""
+    return "".join(str(int(c)) if c.isdigit() else c for c in v.strip())
+
+
 class PairBody(Strict):
-    code: str = Field(pattern=r"^\d{8}$")
+    code: str = Field(pattern=r"^[0-9]{8}$")
     name: str = Field(min_length=1, max_length=80)
     model: str = Field(default="", max_length=80)
     os_version: str = Field(default="", max_length=40)
     app_version: str = Field(default="", max_length=40)
     timezone: str = Field(default="UTC", max_length=64)
+
+    @field_validator("code", mode="before")
+    @classmethod
+    def _code(cls, v):
+        return ascii_digits(v) if isinstance(v, str) else v
 
 
 class AppInfo(Strict):
