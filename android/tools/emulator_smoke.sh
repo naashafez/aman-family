@@ -15,6 +15,7 @@ fail() {
   echo "FAIL: $*"; shot failure; adb logcat -d > "$OUT/logcat.txt" || true
   echo "--- focused window"; adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" || true
   echo "--- texts on screen"
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || true
   python3 - "$OUT/ui.xml" <<'PY' || true
 import sys, xml.etree.ElementTree as ET
 try:

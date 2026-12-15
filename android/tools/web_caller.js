@@ -15,7 +15,8 @@ const { chromium } = require('playwright');
   await page.reload();
   await page.click('[data-call-start=voice]');
   console.log('RINGING');
-  await page.waitForSelector('[data-call-status=connecting]', { timeout: 90000 });
+  // "connecting" can last only a moment, so either state proves the phone answered
+  await page.waitForSelector('[data-call-status=connecting], [data-call-status=active]', { timeout: 90000 });
   console.log('ACCEPTED');
   await page.waitForSelector('[data-call-status=active]', { timeout: 45000 });
   console.log('ACTIVE');
