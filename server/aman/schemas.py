@@ -268,6 +268,7 @@ class HealthBody(Strict):
     battery: int | None = Field(default=None, ge=0, le=100)
     app_version: str = Field(default="", max_length=40)
     timezone: str = Field(default="UTC", max_length=64)
+    location: bool | None = None  # location allowed all the time (None: an app without location)
 
 
 class DeviceEventBody(Strict):

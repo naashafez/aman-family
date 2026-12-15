@@ -45,6 +45,7 @@ object Protection {
             ?.takeIf { it in 0..100 },
         appVersion = BuildConfig.VERSION_NAME,
         timezone = TimeZone.getDefault().id,
+        location = com.amanfamily.app.location.Locator.permitted(c) && com.amanfamily.app.location.Locator.background(c),
     )
 
     // ---- intents for the setup wizard

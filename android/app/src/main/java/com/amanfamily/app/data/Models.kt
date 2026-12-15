@@ -40,6 +40,12 @@ data class WebPolicy(
 )
 
 @Serializable
+data class LocationPolicy(
+    val enabled: Boolean = true,
+    @SerialName("interval_minutes") val intervalMinutes: Int = 15,
+)
+
+@Serializable
 data class Policy(
     @SerialName("daily_limit_minutes") val dailyLimitMinutes: Int? = null,
     @SerialName("weekend_limit_minutes") val weekendLimitMinutes: Int? = null,
@@ -53,6 +59,7 @@ data class Policy(
     @SerialName("lock_full") val lockFull: Boolean = false,
     val paused: Boolean = false,
     @SerialName("shared_limit") val sharedLimit: Boolean = true,
+    val location: LocationPolicy = LocationPolicy(),
     @SerialName("uninstall_protection") val uninstallProtection: Boolean = true,
 )
 
@@ -80,6 +87,7 @@ data class DeviceHealth(
     val battery: Int? = null,
     @SerialName("app_version") val appVersion: String = "",
     val timezone: String = "UTC",
+    val location: Boolean? = null,
 )
 
 @Serializable
@@ -244,6 +252,8 @@ data class DeviceState(
     @SerialName("server_time") val serverTime: Long = 0,
     /** Minutes used today on the child's other phones and computers: the daily limit is shared. */
     @SerialName("other_minutes") val otherMinutes: Int = 0,
+    /** Changes when a parent edits the safe places, so the phone fetches them again. */
+    @SerialName("zones_version") val zonesVersion: Int = 0,
 )
 
 @Serializable

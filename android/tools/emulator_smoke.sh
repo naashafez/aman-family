@@ -327,6 +327,35 @@ python3 "$CHATPEER" "$API" "$TOKEN" "$PARENTKEY" wait "child:$CHILD" "Hi Mom fro
 cat "$OUT/chat-reply.json"
 echo "encrypted chat works both ways"
 
+echo "== live location: the parent asks where the phone is; it answers with an encrypted position"
+for perm in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION; do adb shell pm grant $PKG android.permission.$perm 2>/dev/null || true; done
+adb shell cmd location set-location-enabled true 2>/dev/null || adb shell settings put secure location_mode 3 || true
+( for i in $(seq 1 60); do adb emu geo fix 28.9784 41.0082 >/dev/null 2>&1 || true; sleep 2; done ) &
+GEO=$!
+adb shell input keyevent 4; sleep 1
+adb shell am start -n $PKG/com.amanfamily.app.MainActivity >/dev/null
+sleep 3
+api POST /v1/location/locate "{\"child_id\": \"$CHILD\"}" "$TOKEN" > "$OUT/locate.json" || fail "locate request refused"
+cat "$OUT/locate.json"; echo
+FOUND=no
+for i in $(seq 1 45); do
+  python3 "$CHATPEER" "$API" "$TOKEN" "$PARENTKEY" where "$CHILD" - > "$OUT/where.json" 2>/dev/null || true
+  if grep -q '"lat": 41.00' "$OUT/where.json"; then FOUND=yes; break; fi
+  sleep 2
+done
+kill $GEO 2>/dev/null || true
+cat "$OUT/where.json"; echo
+[ "$FOUND" = yes ] || fail "the phone did not send a readable position"
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/loc-ui.xml" >/dev/null 2>&1
+if ! grep -q "location-indicator" "$OUT/loc-ui.xml"; then
+  scroll_down
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/loc-ui.xml" >/dev/null 2>&1
+fi
+shot 12-location-indicator
+grep -q "location-indicator" "$OUT/loc-ui.xml" || fail "the child's phone does not show that its location is shared"
+grep -q "shared with your parents" "$OUT/loc-ui.xml" || fail "location indicator does not say it is shared"
+echo "live location works, and the child can see it is shared"
+
 echo "== no crashes"
 adb logcat -d > "$OUT/logcat.txt"
 if grep -E "FATAL EXCEPTION" -A3 "$OUT/logcat.txt" | grep -q "$PKG"; then fail "app crashed"; fi

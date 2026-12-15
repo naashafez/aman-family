@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.BatterySaver
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
@@ -59,6 +60,7 @@ import com.amanfamily.app.guard.Protection
 import com.amanfamily.app.resetTo
 import com.amanfamily.app.ui.AmanScaffold
 import com.amanfamily.app.ui.SectionCard
+import com.amanfamily.app.location.Locator
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -87,6 +89,11 @@ fun SetupScreen(nav: NavHostController) {
         tick++
     }
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
+    val locLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { tick++ }
+    val bgLocLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        tick++
+        if (!it) runCatching { activity.startActivity(Protection.appDetailsIntent(ctx)) }  // some phones only offer "Allow all the time" in app settings
+    }
 
     fun open(intent: Intent, fallback: Intent? = null) {
         try { activity.startActivity(intent) } catch (_: ActivityNotFoundException) {
@@ -101,6 +108,8 @@ fun SetupScreen(nav: NavHostController) {
     val admin = remember(tick) { Protection.adminOn(ctx) }
     val notif = remember(tick) { Protection.notificationsOn(ctx) }
     val battery = remember(tick) { Protection.batteryExempt(ctx) }
+    val locFg = remember(tick) { Locator.permitted(ctx) }
+    val locAll = remember(tick) { locFg && Locator.background(ctx) }
     val strictDns = remember(tick) { Protection.privateDnsStrict(ctx) }
     val required = usage && a11y
 
@@ -130,6 +139,11 @@ fun SetupScreen(nav: NavHostController) {
             }
             if (Build.VERSION.SDK_INT >= 33) Step(Icons.Default.Notifications, R.string.perm_notifications, R.string.perm_notifications_desc, notif, false) {
                 notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            Step(Icons.Default.LocationOn, R.string.perm_location,
+                if (locFg && !locAll) R.string.perm_location_always_desc else R.string.perm_location_desc, locAll, false) {
+                if (!locFg) locLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                else if (Build.VERSION.SDK_INT >= 29) bgLocLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
             }
             Step(Icons.Default.BatterySaver, R.string.perm_battery, R.string.perm_battery_desc, battery, false) {
                 open(Protection.batteryIntent(ctx), Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))

@@ -1331,14 +1331,16 @@ def create_app(database_url: str | None = None) -> FastAPI:
 
     @app.get("/v1/location/zones")
     def location_zones(child_id: str, me: Member, db: Db):
-        child_members(db, me, child_id)
+        members = child_members(db, me, child_id)
         z = db.get(LocationZones, child_id)
         if not z or z.family_id != me.family_id:
             return {"zones": None}
         keys = loads(z.keys, {})
         mine = next((keys[k] for k in my_key_ids(db, me) if k in keys), None)
+        # stale: an app (e.g. a newly paired phone) cannot read them yet; a parent app then saves them again
+        stale = any(k.id not in keys for k in live_keys(db, me.family_id, members))
         return {"zones": {"version": z.version, "updated": z.updated, "header": loads(z.header, {}),
-                          "body": z.body if mine else None, "key": mine}}
+                          "body": z.body if mine else None, "key": mine, "stale": stale}}
 
     @app.put("/v1/location/zones")
     def location_zones_put(body: ZonesIn, me: Member, db: Db):

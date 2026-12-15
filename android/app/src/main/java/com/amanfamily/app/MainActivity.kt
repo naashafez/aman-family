@@ -69,6 +69,9 @@ object Routes {
     const val PARENT_ACCESS = "child/parent"
     const val CHATS = "chat"
     const val CHAT = "chat/{conv}"
+    const val MAP = "parent/map"
+    const val MAP_CHILD = "parent/map/{id}"
+    fun map(id: String) = "parent/map/$id"
 }
 
 fun startRoute(app: AmanApp): String = when (app.prefs.role) {
@@ -108,6 +111,8 @@ private fun AmanNav() {
         composable(Routes.SETUP) { SetupScreen(nav) }
         composable(Routes.KID_HOME) { ChildHomeScreen(nav) }
         composable(Routes.PARENT_ACCESS) { ParentAccessScreen(nav) }
+        composable(Routes.MAP) { com.amanfamily.app.ui.parent.LocationScreen(nav, null) }
+        composable(Routes.MAP_CHILD) { com.amanfamily.app.ui.parent.LocationScreen(nav, it.arguments?.getString("id")) }
         composable(Routes.CHATS) { com.amanfamily.app.ui.chat.ChatListScreen(nav, app.prefs.role == Role.CHILD) }
         composable(Routes.CHAT) {
             com.amanfamily.app.ui.chat.ChatScreen(nav, android.net.Uri.decode(it.arguments?.getString("conv").orEmpty()),

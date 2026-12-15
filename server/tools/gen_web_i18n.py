@@ -223,6 +223,7 @@ S = {
 "prot_accessibility": ("حظر التطبيقات", "App blocking", "Uygulama engelleme"),
 "prot_usage_access": ("قياس الاستخدام", "Usage tracking", "Kullanım takibi"),
 "prot_vpn": ("فلترة الإنترنت", "Web filter", "Web filtresi"),
+"prot_location": ("الموقع طوال الوقت", "Location all the time", "Her zaman konum"),
 "prot_device_admin": ("منع الحذف", "Uninstall protection", "Kaldırma koruması"),
 "unlink": ("فك الربط", "Unlink", "Bağlantıyı kaldır"),
 "unlink_confirm": ("فك ربط {name}؟ ستتوقف الحماية على هذا الجهاز.", "Unlink {name}? Protection on that device will stop.", "{name} bağlantısı kaldırılsın mı? Bu cihazdaki koruma durur."),

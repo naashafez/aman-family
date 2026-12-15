@@ -308,6 +308,25 @@ object Chat {
         m
     }
 
+    /** Encrypts any JSON for the apps that may read conversation [recipientsConv] ("child:<id>"), bound to [aad]
+     *  (e.g. "loc:<id>"). Used for locations and safe places. */
+    suspend fun encryptFor(aad: String, json: String, recipientsConv: String): Triple<ChatHeader, String, Map<String, String>> =
+        withContext(Dispatchers.IO) {
+            ensureKey()
+            val rec = AmanJson.decodeFromString<Recipients>(api().raw("GET", "/v1/chat/recipients?conv=${q(recipientsConv)}")).keys
+            val sealed = ChatCrypto.encrypt(aad, json, rec.associate { it.keyId to it.publicKey })
+            Triple(ChatHeader(1, sealed.eph, sealed.iv), sealed.body, sealed.keys)
+        }
+
+    /** The JSON inside something sealed by [encryptFor], or null if it was not encrypted for this app. */
+    suspend fun decryptWith(aad: String, header: ChatHeader?, body: String?, key: String?): String? {
+        if (header == null || body == null || key == null) return null
+        return runCatching {
+            val keyId = ensureKey()
+            withContext(Dispatchers.Default) { ChatCrypto.decrypt(aad, header.eph, header.iv, body, key, priv!!, keyId) }
+        }.getOrNull()
+    }
+
     suspend fun fileBytes(ref: ChatFileRef): ByteArray {
         fileCache.get(ref.id)?.let { return it }
         val plain = withContext(Dispatchers.IO) { ChatCrypto.decryptFile(api().download("/v1/chat/files/${ref.id}"), ref.key) }

@@ -99,6 +99,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
     implementation(libs.webrtc)
+    implementation(libs.osmdroid)
     implementation(libs.androidx.fragment)
     debugImplementation(libs.compose.ui.tooling)
 

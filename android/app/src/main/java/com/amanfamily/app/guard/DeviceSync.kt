@@ -9,6 +9,7 @@ import com.amanfamily.app.data.AppUsage
 import com.amanfamily.app.data.AmanJson
 import com.amanfamily.app.data.DeviceState
 import com.amanfamily.app.data.UsageUpload
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
@@ -34,6 +35,11 @@ class DeviceSync(context: Context) {
             prefs.saveState(fresh)
             if (old?.policyVersion != fresh.policyVersion) Log.i("AmanSync", "policy v${fresh.policyVersion}")
             notifyDecisions(old, fresh)
+            app.scope.launch {
+                runCatching { com.amanfamily.app.chat.Chat.ensureKey() }  // so parents can seal safe places for this phone
+                com.amanfamily.app.location.Locator.syncZones(app, fresh.zonesVersion)
+                com.amanfamily.app.location.Locator.maybeShare(app)
+            }
             val now = System.currentTimeMillis()
             if (force || now - lastUsageUpload > 4 * 60_000) { uploadUsage(); lastUsageUpload = now }
             uploadAppsIfChanged()

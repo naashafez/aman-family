@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Lock
@@ -95,6 +96,8 @@ fun ParentHomeScreen(nav: NavHostController) {
         val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
         LaunchedEffect(Unit) { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }
     }
+    // publish this phone's key early, so the children's locations are encrypted for it too
+    LaunchedEffect(Unit) { runCatching { com.amanfamily.app.chat.Chat.ensureKey() } }
 
     AmanScaffold(
         title = family.data?.name ?: stringResource(R.string.app_name),
@@ -106,6 +109,9 @@ fun ParentHomeScreen(nav: NavHostController) {
                 BadgedBox(badge = { if (unreadChat > 0) Badge { Text("$unreadChat") } }) {
                     Icon(Icons.AutoMirrored.Filled.Chat, stringResource(R.string.chat_title))
                 }
+            }
+            IconButton(onClick = { nav.navigate(Routes.MAP) }, modifier = Modifier.semantics { contentDescription = "open-map" }) {
+                Icon(Icons.Default.LocationOn, stringResource(R.string.loc_title))
             }
             IconButton(onClick = { nav.navigate(Routes.NOTIFICATIONS) }) {
                 BadgedBox(badge = { if ((f?.unreadAlerts ?: 0) > 0) Badge { Text("${f!!.unreadAlerts}") } }) {

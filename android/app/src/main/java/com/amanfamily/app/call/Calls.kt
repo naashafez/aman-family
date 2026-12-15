@@ -172,6 +172,9 @@ object Calls {
                 com.amanfamily.app.chat.Chat.onNotice(app, com.amanfamily.app.chat.Notice(conv,
                     m["seq"]?.jsonPrimitive?.longOrNull ?: 0, s("from").orEmpty(), s("sender").orEmpty(), s("deleted")))
             }
+            // A parent asks where the child is (child phone), or a new position arrived (parent phone).
+            "locate" -> scope.launch { com.amanfamily.app.location.Locator.share(app, "request") }
+            "location" -> s("child")?.let { com.amanfamily.app.location.FamilyLocation.onNotice(it) }
             "calling" -> if (s.phase == Phase.OUTGOING) {
                 ice = m["ice"] as? JsonArray ?: ice
                 _state.update { it.copy(callId = s("call")) }

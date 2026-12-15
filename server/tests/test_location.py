@@ -71,6 +71,9 @@ def test_location_is_end_to_end_encrypted_and_private(client):
     assert client.get("/v1/device/state", headers=H(dtok)).json()["zones_version"] == 1
     got = client.get("/v1/location/zones", params={"child_id": cid}, headers=H(dtok)).json()["zones"]
     assert cc.decrypt({**got, "conv": "zones:" + cid}, ck, kid)["zones"][0]["name"] == "البيت"
+    assert got["stale"] is False
+    join(client, pair(client, tok, cid)["token"])  # a second phone: the places must be saved again for it
+    assert client.get("/v1/location/zones", params={"child_id": cid}, headers=H(tok)).json()["zones"]["stale"] is True
 
     # the phone reports arriving; the parent is alerted without the server learning the place's name
     assert client.post("/v1/device/events", json={"kind": "zone_enter", "detail": "z1"}, headers=H(dtok)).status_code == 204

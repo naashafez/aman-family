@@ -170,6 +170,7 @@ const Loc = {
     this.zones = [];
     if (r.zones && r.zones.key) {
       try { this.zones = (await ChatCrypto.decrypt({ ...r.zones, conv: "zones:" + this.cid })).zones || []; } catch (_) { /* written for other apps */ }
+      if (r.zones.stale && this.zones.length) this.saveZones().catch(() => {});  // a new phone joined: seal them for it too
     }
     this.renderZones();
   },

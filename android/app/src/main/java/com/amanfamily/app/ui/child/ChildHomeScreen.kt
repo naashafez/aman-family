@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.Sos
@@ -162,6 +163,23 @@ fun ChildHomeScreen(nav: NavHostController) {
                     }
                 }
 
+                // Location is never shared silently: the child sees it here.
+                val sharing = remember(now / 5_000, s) { com.amanfamily.app.location.Locator.sharing(app) }
+                if (s.policy.location.enabled) SectionCard {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics { contentDescription = "location-indicator" }) {
+                        Icon(Icons.Default.LocationOn, null, tint = if (sharing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(if (sharing) R.string.loc_shared_with_parents else R.string.loc_permission_off),
+                                style = MaterialTheme.typography.bodyMedium)
+                            val last = com.amanfamily.app.location.Locator.lastSentAt(ctx)
+                            if (sharing && last > 0) Text(stringResource(R.string.loc_last_sent,
+                                android.text.format.DateUtils.getRelativeTimeSpanString(last, now, 60_000).toString()),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                        }
+                    }
+                }
+
                 FocusCard(focusUntil, now) { minutes ->
                     app.prefs.setFocusUntil(if (minutes == 0) 0 else System.currentTimeMillis() + minutes * 60_000L)
                 }
@@ -266,6 +284,8 @@ fun ChildHomeScreen(nav: NavHostController) {
             TextButton(onClick = {
                 sos = false
                 act.run(app.getString(R.string.help_sent)) { app.deviceApi.deviceEvent("sos") }
+                // the position goes with the call for help, even if the parents turned sharing off
+                app.scope.launch { com.amanfamily.app.location.Locator.share(app, "sos") }
             }) { Text(stringResource(R.string.send)) }
         },
         dismissButton = { TextButton(onClick = { sos = false }) { Text(stringResource(R.string.cancel)) } },

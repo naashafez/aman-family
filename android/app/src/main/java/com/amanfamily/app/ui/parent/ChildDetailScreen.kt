@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Videocam
@@ -100,6 +101,9 @@ fun ChildDetailScreen(nav: NavHostController, childId: String) {
         actions = {
             val ctx = androidx.compose.ui.platform.LocalContext.current
             child.data?.let { c ->
+                IconButton(onClick = { nav.navigate(com.amanfamily.app.Routes.map(c.id)) }) {
+                    Icon(Icons.Default.LocationOn, stringResource(R.string.loc_title))
+                }
                 IconButton(onClick = { nav.navigate(com.amanfamily.app.ui.chat.chatRoute("child:" + c.id)) }) {
                     Icon(Icons.AutoMirrored.Filled.Chat, stringResource(R.string.chat_message))
                 }
@@ -259,6 +263,7 @@ private fun HealthRow(d: DeviceInfo) {
         item(h.usageAccess, R.string.perm_usage_short)
         item(h.vpn, R.string.perm_vpn_short)
         item(h.deviceAdmin, R.string.perm_admin_short)
+        h.location?.let { item(it, R.string.perm_location_short) }
         h.battery?.let { Pill("🔋 $it%", MaterialTheme.colorScheme.outline) }
     }
 }

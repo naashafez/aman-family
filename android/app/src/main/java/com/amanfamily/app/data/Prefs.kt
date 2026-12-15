@@ -118,6 +118,7 @@ class Prefs(context: Context) {
             remove("apps_hash"); remove("last_health"); remove("vpn_wanted"); remove("protected_since")
         }
         _state.value = null
+        com.amanfamily.app.location.Locator.reset(appContext)
         com.amanfamily.app.call.Calls.disconnect()
         com.amanfamily.app.chat.Chat.reset(appContext)
     }
