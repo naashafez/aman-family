@@ -123,6 +123,9 @@ class Device(Base):
     last_seen: Mapped[int] = mapped_column(Integer, default=now)
     created: Mapped[int] = mapped_column(Integer, default=now)
     push_token: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # A lock for this device only (the child's other phones or computers stay open).
+    lock_until: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    lock_full: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class UsageDay(Base):
@@ -331,6 +334,8 @@ def make_engine(url: str | None = None) -> Engine:
 # ones, so these are added in place on start-up. Additive only: nothing is dropped or rewritten.
 ADDED_COLUMNS: list[tuple[str, str, str]] = [
     ("devices", "push_token", "TEXT"),
+    ("devices", "lock_until", "INTEGER"),
+    ("devices", "lock_full", "INTEGER DEFAULT 0"),
 ]
 
 

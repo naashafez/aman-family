@@ -294,8 +294,7 @@ function childCard(c) {
     c.pending_requests > 0 && h("p", null, h("span", { class: "pill warn" }, t("pending_n", { n: c.pending_requests }))),
     h("div", { class: "row" },
       h("button", { class: "pri", onclick: () => go("#/child/" + c.id) }, t("manage")),
-      c.locked ? h("button", { onclick: () => lockChild(c.id, 0) }, t("unlock"))
-        : h("button", { onclick: () => lockDialog(c.id) }, t("lock_now")),
+      lockButton(c),
       h("button", { onclick: () => bonusDialog(c.id) }, t("give_time"))));
 }
 
@@ -309,19 +308,37 @@ async function addChild() {
   go("#/child/" + c.id + "/devices");
 }
 
-async function lockDialog(cid) {
-  const r = await prompt2(t("lock_now"), [{
+/* Lock or open the child's devices: all of them, or one phone or computer only. */
+async function lockDialog(c) {
+  const now = Date.now() / 1000;
+  const devLocked = d => (d.lock_until || 0) > now;
+  const fields = [];
+  if ((c.devices || []).length > 1) fields.push({
+    name: "device", label: t("lock_which"), value: "",
+    options: [["", t("lock_all_devices")], ...c.devices.map(d => [d.id, d.name + (devLocked(d) || c.locked_all ? " 🔒" : "")])],
+  });
+  fields.push({
     name: "minutes", label: t("lock_for"), value: "60",
-    options: [["15", fmtMin(15)], ["30", fmtMin(30)], ["60", fmtMin(60)], ["120", fmtMin(120)], ["240", fmtMin(240)], ["1440", t("until_tomorrow")]],
+    options: [...(c.locked ? [["0", "🔓 " + t("unlock")]] : []),
+      ["15", fmtMin(15)], ["30", fmtMin(30)], ["60", fmtMin(60)], ["120", fmtMin(120)], ["240", fmtMin(240)], ["1440", t("until_tomorrow")]],
   }, {
     name: "mode", label: t("lock_mode"), value: "full",
     options: [["full", t("lock_mode_full")], ["apps", t("lock_mode_apps")]],
-  }], t("lock"));
-  if (r) await lockChild(cid, Number(r.minutes), r.mode === "full");
+  });
+  const r = await prompt2(t("lock_now"), fields, t("ok"));
+  if (r) await lockChild(c.id, Number(r.minutes), r.mode === "full", r.device || null);
 }
 
-async function lockChild(cid, minutes, full = false) {
-  await act(() => api("POST", `/children/${cid}/lock`, { minutes, full }), minutes ? t("locked_ok") : t("unlocked_ok"));
+function lockButton(c) {
+  // one device: the button locks or opens it; several: a dialog asks which
+  if (c.locked && (c.devices || []).length <= 1) return h("button", { onclick: () => lockChild(c.id, 0) }, t("unlock"));
+  return h("button", { onclick: () => lockDialog(c), "data-lock": c.id }, c.locked ? "🔒 " + t("lock_change") : t("lock_now"));
+}
+
+async function lockChild(cid, minutes, full = false, deviceId = null) {
+  const body = { minutes, full };
+  if (deviceId) body.device_id = deviceId;
+  await act(() => api("POST", `/children/${cid}/lock`, body), minutes ? t("locked_ok") : t("unlocked_ok"));
   route();
 }
 
@@ -347,7 +364,7 @@ async function viewChild(cid, tab) {
         h("button", { onclick: () => go("#/chat/child:" + cid), "data-chat-start": "" }, "💬 " + t("chat_message")),
         h("button", { onclick: () => Call.start(cid, c.name, false), "data-call-start": "voice" }, "📞 " + t("call_voice")),
         h("button", { onclick: () => Call.start(cid, c.name, true), "data-call-start": "video" }, "🎥 " + t("call_video")),
-        c.locked ? h("button", { onclick: () => lockChild(cid, 0) }, t("unlock")) : h("button", { onclick: () => lockDialog(cid) }, t("lock_now")),
+        lockButton(c),
         h("button", { onclick: () => bonusDialog(cid) }, t("give_time")))),
     h("div", { class: "tabs", role: "tablist" }, TABS.map(k =>
       h("button", { class: k === tab ? "on" : "", role: "tab", "aria-selected": String(k === tab), onclick: () => go(`#/child/${cid}/${k}`) }, t("tab_" + k)))),
@@ -430,6 +447,7 @@ async function tabTime(c, body) {
   const p = structuredClone(c.policy);
   const daily = minutesInput(p.daily_limit_minutes, true);
   const weekend = minutesInput(p.weekend_limit_minutes, true);
+  const sharedBox = h("input", { type: "checkbox", checked: p.shared_limit !== false, "data-shared-limit": "" });
   const wd = WEEKDAYS();
   const weekendBoxes = wd.map((n, i) => h("label", { class: "chk" }, h("input", { type: "checkbox", checked: p.weekend_days.includes(i + 1), value: i + 1 }), n));
   const num = el => el.value === "" ? null : Math.max(0, Math.min(1440, Number(el.value)));
@@ -460,6 +478,8 @@ async function tabTime(c, body) {
       h("label", { class: "f" }, t("daily_limit_minutes"), daily),
       h("label", { class: "f" }, t("weekend_limit_minutes"), weekend),
       h("div", { class: "muted" }, t("weekend_days")), h("div", null, weekendBoxes),
+      h("label", { class: "chk", style: "margin-top:12px" }, sharedBox, t("shared_limit_title")),
+      h("p", { class: "muted" }, t("shared_limit_desc")),
       h("p", { class: "muted" }, t("limit_hint"))),
     h("div", { class: "card" }, h("h2", null, t("schedules")), schedList,
       h("div", { class: "row", style: "margin-top:12px" }, addKind,
@@ -472,6 +492,7 @@ async function tabTime(c, body) {
     h("div", { class: "row" }, h("button", { class: "pri", "data-test": "save-time", onclick: async () => {
       p.daily_limit_minutes = num(daily);
       p.weekend_limit_minutes = num(weekend);
+      p.shared_limit = sharedBox.checked;
       p.weekend_days = weekendBoxes.map(l => l.firstChild).filter(x => x.checked).map(x => Number(x.value));
       if (p.schedules.some(s => !s.days.length || s.start === s.end)) { toast(t("err_schedule")); return; }
       await savePolicy(c, p);

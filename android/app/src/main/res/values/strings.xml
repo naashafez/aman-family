@@ -76,7 +76,15 @@
     <string name="plus_15">+15 min</string>
     <string name="bonus_added">15 minutes added for today</string>
     <string name="locked_now">Phone locked</string>
-    <string name="lock_title">Lock %1$s\'s phone for…</string>
+    <string name="lock_title">Lock %1$s\'s devices</string>
+    <string name="lock_which">Which device?</string>
+    <string name="lock_all_devices">All devices</string>
+    <string name="lock_for">Lock for…</string>
+    <string name="lock_device_locked">%1$s is locked</string>
+    <string name="unlock_device">Unlock %1$s</string>
+    <string name="lock_change">Lock or unlock</string>
+    <string name="shared_limit_title">One daily time for all devices</string>
+    <string name="shared_limit_desc">On: the phone and the computer share the daily time. Off: each device gets the full daily time.</string>
     <string name="lock_until_tomorrow">24 hours</string>
     <string name="child_name">Child\'s name</string>
     <string name="birth_year">Birth year (optional)</string>

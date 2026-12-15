@@ -75,7 +75,15 @@
     <string name="plus_15">+15 dk</string>
     <string name="bonus_added">Bugün için 15 dakika eklendi</string>
     <string name="locked_now">Telefon kilitlendi</string>
-    <string name="lock_title">%1$s adlı çocuğun telefonunu kilitle…</string>
+    <string name="lock_title">%1$s adlı çocuğun cihazlarını kilitle</string>
+    <string name="lock_which">Hangi cihaz?</string>
+    <string name="lock_all_devices">Tüm cihazlar</string>
+    <string name="lock_for">Kilitleme süresi…</string>
+    <string name="lock_device_locked">%1$s kilitli</string>
+    <string name="unlock_device">%1$s kilidini aç</string>
+    <string name="lock_change">Kilitle veya aç</string>
+    <string name="shared_limit_title">Tüm cihazlar için tek günlük süre</string>
+    <string name="shared_limit_desc">Açık: telefon ve bilgisayar günlük süreyi paylaşır. Kapalı: her cihaz günlük sürenin tamamını alır.</string>
     <string name="lock_until_tomorrow">24 saat</string>
     <string name="child_name">Çocuğun adı</string>
     <string name="birth_year">Doğum yılı (isteğe bağlı)</string>

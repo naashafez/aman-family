@@ -401,3 +401,60 @@ def test_unlock_code_dies_after_five_wrong_guesses(client):
         client.post("/v1/device/unlock", json={"code": wrong}, headers=H(dtok))
     assert client.post("/v1/device/unlock", json={"code": code}, headers=H(dtok)).status_code == 404
     assert client.get(f"/v1/children/{cid}", headers=H(tok)).json()["locked"] is True
+
+
+def test_daily_time_is_shared_by_all_of_a_childs_devices(client):
+    """A child with a phone and a computer gets one daily allowance, not one per device."""
+    from aman.app import local_day
+    tok = register(client)
+    cid = add_child(client, tok)
+    phone = pair(client, tok, cid)["token"]
+    pc = pair(client, tok, cid)["token"]
+    day = local_day("Europe/Istanbul")
+    r = client.put("/v1/device/usage", json={"day": day, "total_minutes": 90, "blocked_attempts": 0,
+                                             "apps": [{"package": "com.roblox.client", "minutes": 90}]}, headers=H(phone))
+    assert r.status_code == 204, r.text
+    client.put("/v1/device/usage", json={"day": day, "total_minutes": 30, "blocked_attempts": 0, "apps": []}, headers=H(pc))
+    assert client.get("/v1/device/state", headers=H(pc)).json()["other_minutes"] == 90
+    assert client.get("/v1/device/state", headers=H(phone)).json()["other_minutes"] == 30
+    child = client.get(f"/v1/children/{cid}", headers=H(tok)).json()
+    assert child["today"]["used_minutes"] == 120
+    usage = client.get(f"/v1/children/{cid}/usage?days=1", headers=H(tok)).json()
+    assert usage["days"][-1]["total_minutes"] == 120
+
+
+def test_lock_one_device_and_choose_shared_or_separate_time(client):
+    """The parent can lock the phone and leave the computer open (or the other way round)."""
+    from aman.app import local_day
+    tok = register(client)
+    cid = add_child(client, tok)
+    phone = pair(client, tok, cid)["token"]
+    pc = pair(client, tok, cid)["token"]
+    ids = [d["id"] for d in client.get(f"/v1/children/{cid}", headers=H(tok)).json()["devices"]]
+    me_phone = client.get("/v1/device/state", headers=H(phone)).json()
+    # lock one of the two devices: exactly that one must report the lock
+    r = client.post(f"/v1/children/{cid}/lock", json={"minutes": 30, "full": True, "device_id": ids[0]}, headers=H(tok))
+    assert r.status_code == 200, r.text
+    states = [client.get("/v1/device/state", headers=H(t)).json()["policy"] for t in (phone, pc)]
+    locked = [bool(p["lock_until"]) for p in states]
+    assert sorted(locked) == [False, True], "exactly one device is locked"
+    assert [p["lock_full"] for p in states if p["lock_until"]] == [True]
+    child = client.get(f"/v1/children/{cid}", headers=H(tok)).json()
+    assert child["locked"] and not child["locked_all"]
+    assert sum(1 for d in child["devices"] if d["lock_until"]) == 1
+    # locking everything covers both; unlocking everything opens both
+    client.post(f"/v1/children/{cid}/lock", json={"minutes": 10}, headers=H(tok))
+    assert all(client.get("/v1/device/state", headers=H(t)).json()["policy"]["lock_until"] for t in (phone, pc))
+    client.post(f"/v1/children/{cid}/lock", json={"minutes": 0}, headers=H(tok))
+    assert not any(client.get("/v1/device/state", headers=H(t)).json()["policy"]["lock_until"] for t in (phone, pc))
+    assert not client.get(f"/v1/children/{cid}", headers=H(tok)).json()["locked"]
+    assert client.post(f"/v1/children/{cid}/lock", json={"minutes": 5, "device_id": "nope"}, headers=H(tok)).status_code == 404
+    # separate daily time: other devices' minutes no longer count
+    day = local_day("Europe/Istanbul")
+    client.put("/v1/device/usage", json={"day": day, "total_minutes": 50, "blocked_attempts": 0, "apps": []}, headers=H(phone))
+    assert client.get("/v1/device/state", headers=H(pc)).json()["other_minutes"] == 50
+    pol = client.get(f"/v1/children/{cid}/policy", headers=H(tok)).json()["policy"]
+    pol["shared_limit"] = False
+    assert client.put(f"/v1/children/{cid}/policy", json=pol, headers=H(tok)).status_code == 200
+    assert client.get("/v1/device/state", headers=H(pc)).json()["other_minutes"] == 0
+    assert me_phone["other_minutes"] == 0

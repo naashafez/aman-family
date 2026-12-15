@@ -34,8 +34,11 @@ class AmanApi(val client: ApiClient) {
 
     suspend fun deleteChild(id: String) = client.send("DELETE", "/v1/children/$id")
     suspend fun savePolicy(id: String, policy: Policy): PolicyResponse = client.put("/v1/children/$id/policy", policy)
-    suspend fun lock(id: String, minutes: Int, full: Boolean = false) =
-        client.send("POST", "/v1/children/$id/lock", mapOf("minutes" to minutes, "full" to full))
+    /** [deviceId] null locks (or with 0 minutes, opens) every device of the child. */
+    suspend fun lock(id: String, minutes: Int, full: Boolean = false, deviceId: String? = null) =
+        client.send("POST", "/v1/children/$id/lock",
+            if (deviceId == null) mapOf("minutes" to minutes, "full" to full)
+            else mapOf("minutes" to minutes, "full" to full, "device_id" to deviceId))
     suspend fun bonus(id: String, minutes: Int) = client.send("POST", "/v1/children/$id/bonus", mapOf("minutes" to minutes))
     suspend fun pairingCode(id: String): CodeResponse = client.post("/v1/children/$id/pairing-code")
     suspend fun usage(id: String, days: Int = 7): UsageReport = client.get("/v1/children/$id/usage?days=$days")

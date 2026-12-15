@@ -1,5 +1,12 @@
 package com.amanfamily.app.ui.parent
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.Button
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import com.amanfamily.app.data.DeviceInfo
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -144,7 +151,11 @@ fun ParentHomeScreen(nav: NavHostController) {
                     }
                     items(f.children, key = { it.id }) { c ->
                         ChildCard(c, onOpen = { nav.navigate(Routes.child(c.id)) },
-                            onLock = { if (c.locked) act.run(onSuccess = family::reload) { app.parentApi.lock(c.id, 0) } else lockFor = c },
+                            onLock = {
+                                // One device: the button simply locks or opens it. Several: choose which.
+                                if (c.locked && c.devices.size <= 1) act.run(onSuccess = family::reload) { app.parentApi.lock(c.id, 0) }
+                                else lockFor = c
+                            },
                             onBonus = { act.run(app.getString(R.string.bonus_added), family::reload) { app.parentApi.bonus(c.id, 15) } })
                     }
                 }
@@ -160,9 +171,12 @@ fun ParentHomeScreen(nav: NavHostController) {
         }
     }
     lockFor?.let { c ->
-        LockDialog(c.name, onDismiss = { lockFor = null }) { minutes, full ->
+        LockDialog(c, onDismiss = { lockFor = null }, onUnlock = { deviceId ->
             lockFor = null
-            act.run(app.getString(R.string.locked_now), family::reload) { app.parentApi.lock(c.id, minutes, full) }
+            act.run(onSuccess = family::reload) { app.parentApi.lock(c.id, 0, false, deviceId) }
+        }) { minutes, full, deviceId ->
+            lockFor = null
+            act.run(app.getString(R.string.locked_now), family::reload) { app.parentApi.lock(c.id, minutes, full, deviceId) }
         }
     }
 }
@@ -248,14 +262,41 @@ fun AddChildDialog(
     )
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun LockDialog(name: String, onDismiss: () -> Unit, onLock: (Int, Boolean) -> Unit) {
+fun LockDialog(c: ChildSummary, onDismiss: () -> Unit, onUnlock: (String?) -> Unit, onLock: (Int, Boolean, String?) -> Unit) {
     var full by remember { mutableStateOf(true) }
+    // null = all devices of the child
+    var target by remember { mutableStateOf<String?>(null) }
+    val now = System.currentTimeMillis() / 1000
+    fun lockedDevice(d: DeviceInfo) = (d.lockUntil ?: 0) > now
+    val targetLocked = if (target == null) c.lockedAll || (c.devices.isNotEmpty() && c.devices.all(::lockedDevice))
+        else c.lockedAll || c.devices.firstOrNull { it.id == target }?.let(::lockedDevice) == true
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.lock_title, name)) },
+        title = { Text(stringResource(R.string.lock_title, c.name)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (c.devices.size > 1) {
+                    Text(stringResource(R.string.lock_which), style = MaterialTheme.typography.titleSmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(target == null, { target = null }, label = { Text(stringResource(R.string.lock_all_devices)) })
+                        c.devices.forEach { d ->
+                            FilterChip(target == d.id, { target = d.id },
+                                label = { Text(d.name) },
+                                leadingIcon = if (lockedDevice(d) || c.lockedAll) { { Icon(Icons.Default.Lock, null, Modifier.size(16.dp)) } } else null)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+                if (targetLocked || (target == null && c.locked)) {
+                    Button(onClick = { onUnlock(target) }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.LockOpen, null); Spacer(Modifier.width(6.dp))
+                        Text(if (target == null) stringResource(R.string.unlock)
+                             else stringResource(R.string.unlock_device, c.devices.first { it.id == target }.name))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.lock_full_option), style = MaterialTheme.typography.titleSmall)
@@ -263,8 +304,9 @@ fun LockDialog(name: String, onDismiss: () -> Unit, onLock: (Int, Boolean) -> Un
                     }
                     Switch(full, { full = it })
                 }
+                Text(stringResource(R.string.lock_for), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
                 listOf(30, 60, 120, 24 * 60).forEach { m ->
-                    TextButton(onClick = { onLock(m, full) }, modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = { onLock(m, full, target) }, modifier = Modifier.fillMaxWidth()) {
                         Text(if (m == 24 * 60) stringResource(R.string.lock_until_tomorrow) else minutesText(m))
                     }
                 }

@@ -105,6 +105,7 @@ class Policy(Strict):
     lock_until: int | None = None  # epoch seconds; instant "lock now"
     lock_full: bool = False  # while locked, cover the whole phone (only calls stay open)
     paused: bool = False  # parent temporarily disabled all restrictions
+    shared_limit: bool = True  # one daily allowance for all of the child's devices (else one per device)
     uninstall_protection: bool = True
 
     @field_validator("weekend_days")
@@ -199,6 +200,7 @@ class ChildPatch(Strict):
 class LockBody(Strict):
     minutes: int = Field(ge=0, le=24 * 60)  # 0 = unlock
     full: bool = False  # cover the whole phone, not only apps
+    device_id: str | None = Field(default=None, max_length=36)  # only this phone or computer; none = all
 
 
 class BonusBody(Strict):

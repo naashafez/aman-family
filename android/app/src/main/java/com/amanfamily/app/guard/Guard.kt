@@ -22,7 +22,8 @@ class Guard private constructor(context: Context) {
         // Grants are for the server-side "day"; ignore stale ones after midnight.
         val today = java.time.LocalDate.now().toString()
         val grants = if (s.day == today) s.grants else emptyList()
-        return EngineInput(s.policy, LocalDateTime.now(), nowMs, u.totalMinutes, u.perAppMinutes, grants,
+        val elsewhere = if (s.day == today) s.otherMinutes else 0
+        return EngineInput(s.policy, LocalDateTime.now(), nowMs, u.totalMinutes + elsewhere, u.perAppMinutes, grants,
             app.prefs.pinUnlockedUntil.value, app.prefs.focusUntil.value)
     }
 

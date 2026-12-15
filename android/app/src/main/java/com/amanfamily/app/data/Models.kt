@@ -52,6 +52,7 @@ data class Policy(
     @SerialName("lock_until") val lockUntil: Long? = null,
     @SerialName("lock_full") val lockFull: Boolean = false,
     val paused: Boolean = false,
+    @SerialName("shared_limit") val sharedLimit: Boolean = true,
     @SerialName("uninstall_protection") val uninstallProtection: Boolean = true,
 )
 
@@ -91,6 +92,8 @@ data class DeviceInfo(
     val timezone: String = "UTC",
     @SerialName("last_seen") val lastSeen: Long = 0,
     val health: DeviceHealth? = null,
+    @SerialName("lock_until") val lockUntil: Long? = null,
+    @SerialName("lock_full") val lockFull: Boolean = false,
 )
 
 @Serializable
@@ -119,6 +122,7 @@ data class ChildSummary(
     @SerialName("policy_version") val policyVersion: Int = 1,
     val today: Today,
     val locked: Boolean = false,
+    @SerialName("locked_all") val lockedAll: Boolean = false,
     @SerialName("pending_requests") val pendingRequests: Int = 0,
     val devices: List<DeviceInfo> = emptyList(),
     val policy: Policy? = null,
@@ -238,6 +242,8 @@ data class DeviceState(
     val tasks: List<TaskItem> = emptyList(),
     val requests: List<TimeRequest> = emptyList(),
     @SerialName("server_time") val serverTime: Long = 0,
+    /** Minutes used today on the child's other phones and computers: the daily limit is shared. */
+    @SerialName("other_minutes") val otherMinutes: Int = 0,
 )
 
 @Serializable

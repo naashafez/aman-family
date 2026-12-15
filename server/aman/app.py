@@ -182,7 +182,9 @@ def create_app(database_url: str | None = None) -> FastAPI:
     def device_json(d: Device) -> dict:
         return {"id": d.id, "name": d.name, "model": d.model, "os_version": d.os_version,
                 "app_version": d.app_version, "timezone": d.timezone, "last_seen": d.last_seen,
-                "health": loads(d.health, {}), "created": d.created}
+                "health": loads(d.health, {}), "created": d.created,
+                "lock_until": d.lock_until if d.lock_until and d.lock_until > now() else None,
+                "lock_full": bool(d.lock_full and d.lock_until and d.lock_until > now())}
 
     def grants_today(db: DbSession, child: Child, day: str) -> list[dict]:
         rows = db.scalars(select(Grant).where(Grant.child_id == child.id, Grant.day == day)).all()
@@ -192,7 +194,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         tz = child_tz(db, c)
         day = local_day(tz)
         devices = db.scalars(select(Device).where(Device.child_id == c.id, Device.revoked == 0)).all()
-        used = db.scalar(select(func.max(UsageDay.total_minutes))
+        used = db.scalar(select(func.sum(UsageDay.total_minutes))
                          .where(UsageDay.child_id == c.id, UsageDay.day == day)) or 0
         pending = db.scalar(select(func.count()).select_from(TimeRequest)
                             .where(TimeRequest.child_id == c.id, TimeRequest.status == "pending")) or 0
@@ -202,8 +204,20 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 "points": c.points, "policy_version": c.policy_version,
                 "today": {"day": day, "used_minutes": used, "bonus_minutes": bonus,
                           "limit_minutes": policy.get("daily_limit_minutes")},
-                "locked": bool(policy.get("lock_until") and policy["lock_until"] > now()),
+                "locked": bool(policy.get("lock_until") and policy["lock_until"] > now())
+                or any(d.lock_until and d.lock_until > now() for d in devices),
+                "locked_all": bool(policy.get("lock_until") and policy["lock_until"] > now()),
                 "pending_requests": pending, "devices": [device_json(d) for d in devices]}
+
+    def device_policy(c: Child, d: Device) -> dict:
+        """The child's rules as one device applies them: a lock set for this device alone is merged in."""
+        pol = loads(c.policy, {})
+        t = now()
+        if d.lock_until and d.lock_until > t:
+            child_lock = pol.get("lock_until") if (pol.get("lock_until") or 0) > t else None
+            pol["lock_until"] = max(d.lock_until, child_lock or 0)
+            pol["lock_full"] = bool(d.lock_full) or bool(child_lock and pol.get("lock_full"))
+        return pol
 
     def save_policy(db: DbSession, c: Child, p: Policy) -> None:
         c.policy = p.model_dump_json()
@@ -477,16 +491,30 @@ def create_app(database_url: str | None = None) -> FastAPI:
     def lock(cid: str, body: LockBody, ctx: Parent, db: Db):
         c = child_of(db, ctx, cid)
         p = Policy.model_validate(loads(c.policy, {}))
-        p.lock_until = now() + body.minutes * 60 if body.minutes else None
-        p.lock_full = bool(body.minutes and body.full)
-        save_policy(db, c, p)
+        until = now() + body.minutes * 60 if body.minutes else None
+        full = bool(body.minutes and body.full)
+        devices = db.scalars(select(Device).where(Device.child_id == c.id, Device.revoked == 0)).all()
+        if body.device_id:
+            # one phone or computer only; the child's other devices keep their own state
+            d = next((x for x in devices if x.id == body.device_id), None)
+            if not d:
+                fail("not_found", 404)
+            d.lock_until, d.lock_full = until, int(full)
+            save_policy(db, c, p)  # new version: the device picks the change up at once
+            data = {"minutes": body.minutes, "full": full, "device": d.name}
+        else:
+            p.lock_until, p.lock_full = until, full
+            save_policy(db, c, p)
+            if not body.minutes:  # "unlock" without a device opens every device
+                for d in devices:
+                    d.lock_until, d.lock_full = None, 0
+            data = {"minutes": body.minutes, "full": full}
         if not body.minutes:
             db.execute(delete(UnlockCode).where(UnlockCode.child_id == c.id))
-        emit(db, ctx.family.id, "locked" if body.minutes else "unlocked", c.id,
-             {"minutes": body.minutes, "full": p.lock_full}, ctx.account.id)
+        emit(db, ctx.family.id, "locked" if body.minutes else "unlocked", c.id, data, ctx.account.id)
         db.commit()
         poke(db, c.id)
-        return {"lock_until": p.lock_until, "version": c.policy_version}
+        return {"lock_until": until, "version": c.policy_version}
 
     @app.post("/v1/children/{cid}/bonus", status_code=201)
     def bonus(cid: str, body: BonusBody, ctx: Parent, db: Db):
@@ -518,7 +546,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
                                    for d in wanted}
         for r in rows:
             e = by_day[r.day]
-            e["total_minutes"] = max(e["total_minutes"], r.total_minutes)  # several devices: busiest one
+            e["total_minutes"] += r.total_minutes  # all of the child's phones and computers together
             e["blocked_attempts"] += r.blocked_attempts
             for a in loads(r.apps, []):
                 cur = e["apps"].setdefault(a["package"], {**a, "minutes": 0})
@@ -685,10 +713,18 @@ def create_app(database_url: str | None = None) -> FastAPI:
                            .order_by(Task.created.desc()).limit(50)).all()
         reqs = db.scalars(select(TimeRequest).where(TimeRequest.child_id == c.id)
                           .order_by(TimeRequest.created.desc()).limit(10)).all()
+        # The daily limit is for the child, not per device: time used today on the child's other phones and
+        # computers counts too, so moving to another device does not start a fresh allowance.
+        pol = device_policy(c, d)
+        other = 0
+        if pol.get("shared_limit", True):
+            other = db.scalar(select(func.coalesce(func.sum(UsageDay.total_minutes), 0)).where(
+                UsageDay.child_id == c.id, UsageDay.day == day, UsageDay.device_id != d.id)) or 0
         d.last_seen = now()
         db.commit()
         return {"child": {"id": c.id, "name": c.name, "avatar": c.avatar, "points": c.points},
-                "policy_version": c.policy_version, "policy": loads(c.policy, {}), "pin_hash": fam.pin_hash,
+                "other_minutes": int(other),
+                "policy_version": c.policy_version, "policy": pol, "pin_hash": fam.pin_hash,
                 "day": day, "grants": grants_today(db, c, day), "tasks": [task_json(t) for t in tasks],
                 "requests": [request_json(r) for r in reqs], "server_time": now()}
 
@@ -773,11 +809,12 @@ def create_app(database_url: str | None = None) -> FastAPI:
         p = Policy.model_validate(loads(c.policy, {}))
         p.lock_until, p.lock_full = None, False
         save_policy(db, c, p)
+        d.lock_until, d.lock_full = None, 0  # this device opens; a lock on another device stays
         emit(db, c.family_id, "unlocked_by_code", c.id, {"device": d.name}, "device:" + d.id,
              alert=True, title="AMAN", body=f"{c.name}: 🔓")
         db.commit()
         poke(db, c.id)
-        return {"version": c.policy_version, "policy": loads(c.policy, {})}
+        return {"version": c.policy_version, "policy": device_policy(c, d)}
 
     @app.delete("/v1/device/requests/{rid}", status_code=204)
     def withdraw_request(rid: str, d: Dev, db: Db):

@@ -84,6 +84,9 @@ fun LazyListScope.rulesTab(p: Policy, update: (Policy) -> Unit) {
                 Text(stringResource(R.string.weekend_days), style = MaterialTheme.typography.labelLarge)
                 DaysSelector(p.weekendDays) { update(p.copy(weekendDays = it)) }
             }
+            if (p.dailyLimitMinutes != null || p.weekendLimitMinutes != null)
+                SwitchRow(stringResource(R.string.shared_limit_title), stringResource(R.string.shared_limit_desc),
+                    checked = p.sharedLimit) { update(p.copy(sharedLimit = it)) }
         }
     }
     item {
