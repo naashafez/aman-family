@@ -94,7 +94,7 @@ class WebPolicy(Strict):
 
 
 class Policy(Strict):
-    daily_limit_minutes: int | None = Field(default=180, ge=0, le=1440)
+    daily_limit_minutes: int | None = Field(default=None, ge=0, le=1440)
     weekend_limit_minutes: int | None = Field(default=None, ge=0, le=1440)
     weekend_days: list[int] = Field(default_factory=lambda: [5, 6], max_length=7)  # ISO: Fri+Sat
     blocked_categories: list[Literal[APP_CATEGORIES]] = Field(default_factory=list)  # type: ignore[valid-type]
@@ -134,11 +134,13 @@ class Policy(Strict):
 
 
 def default_policy() -> Policy:
+    # Nothing is limited until the parent chooses it: a phone must never lock "by itself" right after
+    # pairing. The schedules are ready-made but switched off.
     return Policy(
-        daily_limit_minutes=180,
+        daily_limit_minutes=None,
         schedules=[
             Schedule(id="bedtime", kind="bedtime", name="", days=[1, 2, 3, 4, 5, 6, 7],
-                     start="21:30", end="07:00", enabled=True),
+                     start="21:30", end="07:00", enabled=False),
             Schedule(id="study", kind="study", name="", days=[1, 2, 3, 4, 7],
                      start="16:00", end="18:00", enabled=False),
         ],

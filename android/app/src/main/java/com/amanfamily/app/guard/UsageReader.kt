@@ -6,6 +6,7 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.os.Build
 import android.os.Process
+import com.amanfamily.app.AmanApp
 import com.amanfamily.app.engine.UsageCalculator
 import java.time.LocalDate
 import java.time.ZoneId
@@ -31,7 +32,9 @@ class UsageReader(private val context: Context, private val catalog: AppCatalog)
         val day = LocalDate.now()
         val c = cached
         if (c != null && now - cachedAt < maxAgeMs && cachedDay == day) return c
-        val start = day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val dayStart = day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        // Time spent before protection was switched on is not counted.
+        val start = maxOf(dayStart, AmanApp.get(context).prefs.protectedSince.coerceAtMost(now))
         val result = if (!hasAccess()) UsageCalculator.Result(emptyMap(), 0, null) else {
             // Look back a few hours so an app opened before midnight is attributed correctly.
             val events = read(start - 6 * 3_600_000L, now)

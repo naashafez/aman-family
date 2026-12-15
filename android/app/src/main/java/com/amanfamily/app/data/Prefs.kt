@@ -78,6 +78,17 @@ class Prefs(context: Context) {
         _focusUntil.value = epochMs
     }
 
+    /**
+     * When this phone started being protected. Usage before it does not count toward today's limits,
+     * so a child who used the phone all morning is not locked the moment protection is switched on.
+     * Phones paired before this existed start counting from the first time it is read.
+     */
+    var protectedSince: Long
+        get() = sp.getLong("protected_since", 0).let { v ->
+            if (v > 0 || deviceToken == null) v else System.currentTimeMillis().also { now -> sp.edit { putLong("protected_since", now) } }
+        }
+        set(v) = sp.edit { putLong("protected_since", v) }
+
     /** While the setup wizard is open, Settings screens are not protected so permissions can be granted. */
     var setupUntil: Long
         get() = sp.getLong("setup_until", 0)
@@ -102,7 +113,7 @@ class Prefs(context: Context) {
     fun clearChild() {
         sp.edit {
             remove("device_token"); remove("device_state"); remove("pin_until"); remove("focus_until")
-            remove("apps_hash"); remove("last_health"); remove("vpn_wanted")
+            remove("apps_hash"); remove("last_health"); remove("vpn_wanted"); remove("protected_since")
         }
         _state.value = null
         com.amanfamily.app.call.Calls.disconnect()

@@ -85,6 +85,7 @@ fun PairScreen(nav: NavHostController) {
                         val r = app.deviceApi.pair(code, name.trim().ifBlank { "Android" }, "${Build.MANUFACTURER} ${Build.MODEL}".take(80),
                             "Android ${Build.VERSION.RELEASE}", BuildConfig.VERSION_NAME, TimeZone.getDefault().id)
                         app.prefs.deviceToken = r.token
+                        app.prefs.protectedSince = System.currentTimeMillis()
                         app.prefs.saveState(r.state())
                         app.prefs.role = Role.CHILD
                         app.prefs.setupUntil = System.currentTimeMillis() + 30 * 60_000

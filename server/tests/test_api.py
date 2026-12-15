@@ -72,7 +72,7 @@ def test_child_policy_roundtrip_and_validation(client):
     tok = register(client)
     cid = add_child(client, tok)
     pol = client.get(f"/v1/children/{cid}/policy", headers=H(tok)).json()
-    assert pol["policy"]["daily_limit_minutes"] == 180
+    assert pol["policy"]["daily_limit_minutes"] is None  # nothing limited until the parent chooses
     assert any(s["kind"] == "bedtime" for s in pol["policy"]["schedules"])
     new = pol["policy"]
     new["app_rules"] = [{"package": "com.zhiliaoapp.musically", "mode": "block"},
@@ -102,7 +102,7 @@ def test_pairing_sync_usage_and_report(client):
     cid = add_child(client, tok)
     paired = pair(client, tok, cid)
     dtok = paired["token"]
-    assert paired["child"]["name"] == "Sara" and paired["policy"]["daily_limit_minutes"] == 180
+    assert paired["child"]["name"] == "Sara" and paired["policy"]["daily_limit_minutes"] is None
     # pairing code is single use
     code = client.post(f"/v1/children/{cid}/pairing-code", headers=H(tok)).json()["code"]
     assert client.post("/v1/device/pair", json={"code": code, "name": "x"}).status_code == 201

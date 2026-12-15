@@ -41,7 +41,7 @@ data class WebPolicy(
 
 @Serializable
 data class Policy(
-    @SerialName("daily_limit_minutes") val dailyLimitMinutes: Int? = 180,
+    @SerialName("daily_limit_minutes") val dailyLimitMinutes: Int? = null,
     @SerialName("weekend_limit_minutes") val weekendLimitMinutes: Int? = null,
     @SerialName("weekend_days") val weekendDays: List<Int> = listOf(5, 6),
     @SerialName("blocked_categories") val blockedCategories: List<String> = emptyList(),
