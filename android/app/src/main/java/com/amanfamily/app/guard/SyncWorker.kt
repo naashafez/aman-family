@@ -104,6 +104,11 @@ object Notifier {
             "device_unlinked" -> c.getString(R.string.ev_device_unlinked, s("name"))
             "guardian_joined" -> c.getString(R.string.ev_guardian_joined, s("name"))
             "sos" -> c.getString(R.string.ev_sos)
+            "risk_alert" -> c.getString(when (s("detail")) {
+                "grooming" -> R.string.ev_risk_grooming
+                "bullying" -> R.string.ev_risk_bullying
+                else -> R.string.ev_risk_self_harm
+            }, s("label").ifBlank { com.amanfamily.app.engine.RiskScanner.appName(s("package")) })
             "unknown_call" -> s("detail").split("|").let { p ->
                 c.getString(if (p.getOrNull(1) == "blocked") R.string.ev_unknown_call_blocked else R.string.ev_unknown_call,
                     p[0].let { if (it == "hidden") c.getString(R.string.hidden_number) else it })

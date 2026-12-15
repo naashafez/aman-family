@@ -83,6 +83,7 @@ data class Policy(
     @SerialName("uninstall_protection") val uninstallProtection: Boolean = true,
     val rewards: RewardsPolicy = RewardsPolicy(),
     val contacts: ContactsPolicy = ContactsPolicy(),
+    @SerialName("risk_alerts") val riskAlerts: Boolean = true,
 )
 
 // ------------------------------------------------------------------ family --

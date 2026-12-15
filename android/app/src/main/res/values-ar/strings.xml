@@ -241,6 +241,13 @@
     <string name="ev_device_paired">تم ربط الهاتف: %1$s</string>
     <string name="ev_device_unlinked">تم فصل الهاتف: %1$s</string>
     <string name="ev_guardian_joined">انضم %1$s إلى العائلة</string>
+    <string name="risk_alerts">علامات الخطر في المحادثات</string>
+    <string name="risk_alerts_switch">نبّهني عند ظهور علامات خطر</string>
+    <string name="risk_alerts_desc">يبحث هاتف الطفل في تطبيقات الدردشة عن علامات الاستدراج أو التنمر أو إيذاء النفس. يتم الفحص على الهاتف فقط: يصلك نوع التنبيه، ولا تصلك الرسائل أبدًا.</string>
+    <string name="risk_child_notice">فحص الأمان مفعّل: إذا ظهر في محادثة شيء يبدو خطيرًا يصل والديك تنبيه. رسائلك تبقى على هذا الهاتف.</string>
+    <string name="ev_risk_grooming">⚠️ علامات استدراج محتملة في %1$s (مثل طلب صور أو كتمان سر). تحدّث مع طفلك بهدوء.</string>
+    <string name="ev_risk_bullying">⚠️ علامات تنمّر في %1$s. اسأل طفلك عن حاله.</string>
+    <string name="ev_risk_self_harm">💛 كلمات عن إيذاء النفس في %1$s. تحدّث مع طفلك بلطف، واطلب مساعدة مختص عند الحاجة.</string>
     <string name="perm_calls">حماية المكالمات</string>
     <string name="perm_calls_desc">يُعلم والديك بالمكالمات من أرقام ليست في جهات اتصالك (أو يحظرها).</string>
     <string name="turn_on">تفعيل</string>

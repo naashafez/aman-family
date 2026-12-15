@@ -242,6 +242,13 @@
     <string name="ev_device_paired">Phone linked: %1$s</string>
     <string name="ev_device_unlinked">Phone unlinked: %1$s</string>
     <string name="ev_guardian_joined">%1$s joined the family</string>
+    <string name="risk_alerts">Danger signs in chats</string>
+    <string name="risk_alerts_switch">Alert me about danger signs</string>
+    <string name="risk_alerts_desc">The child\'s phone looks for signs of grooming, bullying or self-harm in chat apps. Messages are checked on the phone only: you get the kind of alert, never the messages.</string>
+    <string name="risk_child_notice">Safety check is on: if something in a chat looks dangerous, your parents get an alert. Your messages stay on this phone.</string>
+    <string name="ev_risk_grooming">⚠️ Possible grooming signs in %1$s (for example asking for photos or secrecy). Talk calmly with your child.</string>
+    <string name="ev_risk_bullying">⚠️ Signs of bullying in %1$s. Ask your child how they are doing.</string>
+    <string name="ev_risk_self_harm">💛 Words about self-harm in %1$s. Please talk with your child gently, and seek professional help if needed.</string>
     <string name="perm_calls">Call protection</string>
     <string name="perm_calls_desc">Lets your parents know about (or block) calls from numbers that are not in your contacts.</string>
     <string name="turn_on">Turn on</string>

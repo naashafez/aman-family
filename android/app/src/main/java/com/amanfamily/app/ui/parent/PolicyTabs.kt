@@ -103,6 +103,13 @@ fun LazyListScope.rulesTab(p: Policy, update: (Policy) -> Unit) {
     }
     item { ContactsCard(p.contacts) { update(p.copy(contacts = it)) } }
     item {
+        SectionCard(title = stringResource(R.string.risk_alerts)) {
+            SwitchRow(stringResource(R.string.risk_alerts_switch), stringResource(R.string.risk_alerts_desc), p.riskAlerts) {
+                update(p.copy(riskAlerts = it))
+            }
+        }
+    }
+    item {
         SectionCard(title = stringResource(R.string.protection)) {
             SwitchRow(stringResource(R.string.uninstall_protection), stringResource(R.string.uninstall_protection_desc),
                 p.uninstallProtection) { update(p.copy(uninstallProtection = it)) }

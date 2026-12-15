@@ -63,6 +63,7 @@ class GuardAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (!::app.isInitialized || app.prefs.role != Role.CHILD) return
+        event.packageName?.toString()?.let { if (it in com.amanfamily.app.engine.RiskScanner.CHAT_APPS) scanForRisk(event, it) }
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
             event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
@@ -146,6 +147,53 @@ class GuardAccessibilityService : AccessibilityService() {
         // once lets the launcher land on top of it. Open it once the launcher is in front.
         mainHandler.postDelayed({ runCatching { startActivity(intent) } }, BLOCK_SCREEN_DELAY_MS)
         if (reason == BlockReason.DAILY_LIMIT) scope.launch { DeviceSync.get(app).report("limit_reached", throttleMs = 6 * 3_600_000L) }
+    }
+
+    // ------------------------------------------------------------ risk alerts (on-device only)
+    private var lastRiskScan = 0L
+    private val seenRisk = LinkedHashSet<Int>()
+
+    /**
+     * Reads the chat on screen (and what the child types) in chat apps and looks for signs of grooming,
+     * bullying or self-harm. Only the category is reported; the text itself never leaves the phone.
+     */
+    private fun scanForRisk(event: AccessibilityEvent, pkg: String) {
+        if (guard.policy?.riskAlerts == false) return
+        val texts = ArrayList<String>()
+        when (event.eventType) {
+            AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> if (!event.isPassword) event.text.joinToString(" ").takeIf { it.isNotBlank() }?.let(texts::add)
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED, AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+                val t = android.os.SystemClock.uptimeMillis()
+                if (t - lastRiskScan < 3_000) return
+                lastRiskScan = t
+                val root = runCatching { rootInActiveWindow }.getOrNull() ?: return
+                collectTexts(root, texts, intArrayOf(400))
+            }
+            else -> return
+        }
+        if (texts.isEmpty()) return
+        scope.launch {
+            for (s in texts) {
+                for (cat in com.amanfamily.app.engine.RiskScanner.scan(s)) {
+                    val key = s.hashCode() * 31 + cat.hashCode()
+                    val fresh = synchronized(seenRisk) {
+                        if (seenRisk.size > 500) seenRisk.remove(seenRisk.first())
+                        seenRisk.add(key)
+                    }
+                    if (fresh) DeviceSync.get(app).report("risk_alert", pkg, cat, throttleMs = 30 * 60_000, throttleKey = "risk:$pkg:$cat")
+                }
+            }
+        }
+    }
+
+    private fun collectTexts(n: AccessibilityNodeInfo, out: MutableList<String>, budget: IntArray) {
+        if (budget[0]-- <= 0) return
+        n.text?.toString()?.takeIf { it.length in 3..2000 && !n.isPassword }?.let(out::add)
+        for (i in 0 until n.childCount) {
+            val c = runCatching { n.getChild(i) }.getOrNull() ?: continue
+            collectTexts(c, out, budget)
+            if (budget[0] <= 0) return
+        }
     }
 
     /** The child switches the phone off: tell the parents in the few seconds Android gives us. */

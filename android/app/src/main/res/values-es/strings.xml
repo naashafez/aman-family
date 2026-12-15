@@ -241,6 +241,13 @@
     <string name="ev_device_paired">Teléfono vinculado: %1$s</string>
     <string name="ev_device_unlinked">Teléfono desvinculado: %1$s</string>
     <string name="ev_guardian_joined">%1$s se unió a la familia</string>
+    <string name="risk_alerts">Señales de peligro en chats</string>
+    <string name="risk_alerts_switch">Avisarme de señales de peligro</string>
+    <string name="risk_alerts_desc">El teléfono del niño busca señales de acoso sexual (grooming), acoso o autolesión en apps de chat. Los mensajes se revisan solo en el teléfono: recibes el tipo de alerta, nunca los mensajes.</string>
+    <string name="risk_child_notice">La revisión de seguridad está activa: si algo en un chat parece peligroso, tus padres reciben un aviso. Tus mensajes se quedan en este teléfono.</string>
+    <string name="ev_risk_grooming">⚠️ Posibles señales de grooming en %1$s (por ejemplo, pedir fotos o secretos). Habla con calma con tu hijo.</string>
+    <string name="ev_risk_bullying">⚠️ Señales de acoso en %1$s. Pregúntale a tu hijo cómo está.</string>
+    <string name="ev_risk_self_harm">💛 Palabras sobre autolesión en %1$s. Habla con tu hijo con cariño y busca ayuda profesional si hace falta.</string>
     <string name="perm_calls">Protección de llamadas</string>
     <string name="perm_calls_desc">Avisa a tus padres de las llamadas de números que no están en tus contactos (o las bloquea).</string>
     <string name="turn_on">Activar</string>

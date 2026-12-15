@@ -608,6 +608,11 @@ async function tabApps(c, body) {
       await savePolicy(c, p);
     } }, t("save"))));
   body.append(contactsCard(c));
+  const risk = h("input", { type: "checkbox", checked: c.policy.risk_alerts !== false, "data-risk-alerts": "" });
+  body.append(h("div", { class: "card" }, h("h2", null, "🛡️ " + t("risk_alerts")),
+    h("p", { class: "muted" }, t("risk_alerts_desc")),
+    h("label", { class: "chk" }, risk, t("risk_alerts_switch")),
+    h("button", { class: "pri", onclick: async () => { const p = structuredClone(c.policy); p.risk_alerts = risk.checked; await savePolicy(c, p); } }, t("save"))));
 }
 
 /* Calls from strangers: block or report numbers not in the child's contacts nor in the trusted list. */
@@ -840,8 +845,8 @@ async function viewReport() {
 function describeEvent(e) {
   const d = e.data || {};
   const call = e.kind === "unknown_call" ? (d.detail || "").split("|") : null;
-  const key = "ev_" + e.kind + (d.kind === "unlock_code" ? "_unlock" : "") + (call && call[1] === "blocked" ? "_blocked" : "") + (d.risky ? "_risky" : "");
-  const vars = { child: e.child_name || "", m: d.minutes != null ? fmtMin(d.minutes) : "", app: (e.kind === "app_installed" ? d.label : null) || d.package || d.label || "", title: d.title || "", name: d.name || "", from: d.from || "", detail: call ? (call[0] === "hidden" ? t("hidden_number") : call[0]) : (d.detail || ""), b: d.battery != null ? d.battery : "?", p: d.points != null ? d.points : "" };
+  const key = "ev_" + e.kind + (d.kind === "unlock_code" ? "_unlock" : "") + (e.kind === "risk_alert" ? "_" + d.detail : "") + (call && call[1] === "blocked" ? "_blocked" : "") + (d.risky ? "_risky" : "");
+  const vars = { child: e.child_name || "", m: d.minutes != null ? fmtMin(d.minutes) : "", app: (e.kind === "app_installed" || e.kind === "risk_alert" ? d.label : null) || d.package || d.label || "", title: d.title || "", name: d.name || "", from: d.from || "", detail: call ? (call[0] === "hidden" ? t("hidden_number") : call[0]) : (d.detail || ""), b: d.battery != null ? d.battery : "?", p: d.points != null ? d.points : "" };
   return I18N.en[key] ? t(key, vars) : e.kind;
 }
 

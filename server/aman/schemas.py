@@ -150,6 +150,7 @@ class Policy(Strict):
     uninstall_protection: bool = True
     rewards: RewardsPolicy = Field(default_factory=RewardsPolicy)
     contacts: ContactsPolicy = Field(default_factory=ContactsPolicy)
+    risk_alerts: bool = True  # on-device check of chat apps for grooming, bullying and self-harm signs
 
     @field_validator("weekend_days")
     @classmethod
@@ -312,7 +313,7 @@ class HealthBody(Strict):
 
 class DeviceEventBody(Strict):
     kind: Literal["limit_reached", "blocked_app", "tamper_attempt", "protection_off", "pin_unlock", "sos",
-                  "zone_enter", "zone_leave", "power_off", "unknown_call"]
+                  "zone_enter", "zone_leave", "power_off", "unknown_call", "risk_alert"]
     package: str | None = Field(default=None, max_length=200)
     detail: str = Field(default="", max_length=300)
 

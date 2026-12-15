@@ -156,6 +156,10 @@ fun ChildHomeScreen(nav: NavHostController) {
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
 
+                // The child is told that chats are checked for danger signs (and that nothing is sent but an alert).
+                if (s.policy.riskAlerts) Text("🛡️ " + stringResource(R.string.risk_child_notice), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+
                 com.amanfamily.app.ui.UpdateBanner()
 
                 val callsMissing = remember(now / 5_000, s) {

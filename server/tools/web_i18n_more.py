@@ -474,3 +474,14 @@ M.update({
     "ev_app_installed": ("📲 {child} instaló una app nueva: {app}", "📲 {child} a installé une nouvelle appli : {app}", "📲 {child} установил(а) новое приложение: {app}"),
     "ev_app_installed_risky": ("⚠️ {child} instaló {app}: una app para chatear con desconocidos. Considera bloquearla.", "⚠️ {child} a installé {app} : une appli pour discuter avec des inconnus. Pensez à la bloquer.", "⚠️ {child} установил(а) {app} — приложение для общения с незнакомцами. Рекомендуем заблокировать."),
 })
+
+M.update({
+    "risk_alerts": ("Señales de peligro en chats", "Signes de danger dans les discussions", "Признаки опасности в чатах"),
+    "risk_alerts_switch": ("Avisarme de señales de peligro", "M'alerter des signes de danger", "Сообщать о признаках опасности"),
+    "risk_alerts_desc": ("El teléfono del niño busca señales de grooming, acoso o autolesión en apps de chat. Los mensajes se revisan solo en el teléfono: recibes el tipo de alerta, nunca los mensajes. El niño ve que la revisión está activa.",
+                         "Le téléphone de l'enfant cherche des signes de pédopiégeage, de harcèlement ou d'automutilation dans les applis de discussion. Les messages sont vérifiés uniquement sur le téléphone : vous recevez le type d'alerte, jamais les messages. L'enfant voit que la vérification est active.",
+                         "Телефон ребёнка ищет в чатах признаки груминга, травли или самоповреждения. Сообщения проверяются только на телефоне: вы получаете тип оповещения, но не сами сообщения. Ребёнок видит, что проверка включена."),
+    "ev_risk_alert_grooming": ("⚠️ Posibles señales de grooming en {app} en el teléfono de {child} (pedir fotos o secretos). Hablad con calma.", "⚠️ Signes possibles de pédopiégeage dans {app} sur le téléphone de {child} (demande de photos ou de secret). Parlez-en calmement.", "⚠️ Возможные признаки груминга в {app} на телефоне {child} (просьбы о фото или тайне). Спокойно поговорите."),
+    "ev_risk_alert_bullying": ("⚠️ Señales de acoso en {app} en el teléfono de {child}. Pregúntale cómo está.", "⚠️ Signes de harcèlement dans {app} sur le téléphone de {child}. Demandez-lui comment il va.", "⚠️ Признаки травли в {app} на телефоне {child}. Спросите, как дела."),
+    "ev_risk_alert_self_harm": ("💛 Palabras sobre autolesión en {app} en el teléfono de {child}. Habla con cariño y busca ayuda profesional si hace falta.", "💛 Des mots sur l'automutilation dans {app} sur le téléphone de {child}. Parlez doucement et demandez l'aide d'un professionnel si besoin.", "💛 Слова о самоповреждении в {app} на телефоне {child}. Бережно поговорите и при необходимости обратитесь к специалисту."),
+})

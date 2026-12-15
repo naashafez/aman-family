@@ -90,8 +90,9 @@ class DeviceSync(context: Context) {
     }
 
     /** Fire-and-forget event, throttled per kind+package to avoid flooding the parent. */
-    suspend fun report(kind: String, pkg: String? = null, detail: String = "", throttleMs: Long = 10 * 60_000) {
-        val key = "$kind:$pkg"
+    suspend fun report(kind: String, pkg: String? = null, detail: String = "", throttleMs: Long = 10 * 60_000,
+                       throttleKey: String = "$kind:$pkg") {
+        val key = throttleKey
         val now = System.currentTimeMillis()
         if (now - (lastReported[key] ?: 0) < throttleMs) return
         lastReported[key] = now

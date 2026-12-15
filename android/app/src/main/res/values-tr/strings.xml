@@ -241,6 +241,13 @@
     <string name="ev_device_paired">Telefon bağlandı: %1$s</string>
     <string name="ev_device_unlinked">Telefon bağlantısı kaldırıldı: %1$s</string>
     <string name="ev_guardian_joined">%1$s aileye katıldı</string>
+    <string name="risk_alerts">Sohbetlerde tehlike işaretleri</string>
+    <string name="risk_alerts_switch">Tehlike işaretlerinde beni uyar</string>
+    <string name="risk_alerts_desc">Çocuğun telefonu sohbet uygulamalarında istismar, zorbalık veya kendine zarar işaretleri arar. Mesajlar yalnızca telefonda incelenir: size uyarının türü gelir, mesajlar asla gelmez.</string>
+    <string name="risk_child_notice">Güvenlik kontrolü açık: bir sohbette tehlikeli görünen bir şey olursa ailene uyarı gider. Mesajların bu telefonda kalır.</string>
+    <string name="ev_risk_grooming">⚠️ %1$s içinde olası istismar işaretleri (ör. fotoğraf ya da gizlilik isteme). Çocuğunuzla sakince konuşun.</string>
+    <string name="ev_risk_bullying">⚠️ %1$s içinde zorbalık işaretleri. Çocuğunuza nasıl olduğunu sorun.</string>
+    <string name="ev_risk_self_harm">💛 %1$s içinde kendine zarar verme ile ilgili sözler. Çocuğunuzla nazikçe konuşun, gerekirse uzman desteği alın.</string>
     <string name="perm_calls">Arama koruması</string>
     <string name="perm_calls_desc">Rehberinde olmayan numaralardan gelen aramaları ailene bildirir (veya engeller).</string>
     <string name="turn_on">Aç</string>

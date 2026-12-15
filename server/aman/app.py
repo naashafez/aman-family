@@ -936,8 +936,14 @@ def create_app(database_url: str | None = None) -> FastAPI:
     @app.post("/v1/device/events", status_code=204)
     def device_event(body: DeviceEventBody, d: Dev, db: Db):
         c = db.get(Child, d.child_id)
-        alert = body.kind in ("tamper_attempt", "protection_off", "sos", "limit_reached", "power_off", "unknown_call")
+        alert = body.kind in ("tamper_attempt", "protection_off", "sos", "limit_reached", "power_off", "unknown_call",
+                              "risk_alert")
         data = {"device": d.name, "package": body.package, "detail": body.detail}
+        if body.kind == "risk_alert":
+            # only the kind of danger is ever sent, never the messages
+            if body.detail not in ("grooming", "bullying", "self_harm"):
+                fail("invalid_input", 422)
+            data["label"] = next((a.get("label", "") for a in loads(d.apps, []) if a.get("package") == body.package), "")
         if body.kind == "power_off":
             data["battery"] = loads(d.health, {}).get("battery")
             d.last_seen = now()

@@ -39,3 +39,17 @@ def test_contacts_policy_and_unknown_call(client):
     assert r.status_code == 204
     assert alerts(client, tok, "unknown_call")[0]["data"]["detail"] == "+1 202 555 0100|blocked"
     client.put("/v1/device/health", headers=H(dtok), json={**HEALTH, "call_screening": True})
+
+
+def test_risk_alert_carries_only_the_kind(client):
+    tok = register(client)
+    cid = add_child(client, tok)
+    dtok = pair(client, tok, cid)["token"]
+    client.put("/v1/device/apps", headers=H(dtok), json={"apps": [{"package": "com.whatsapp", "label": "WhatsApp"}]})
+    r = client.post("/v1/device/events", headers=H(dtok), json={"kind": "risk_alert", "package": "com.whatsapp", "detail": "grooming"})
+    assert r.status_code == 204
+    got = alerts(client, tok, "risk_alert")[0]["data"]
+    assert got["detail"] == "grooming" and got["label"] == "WhatsApp"
+    r = client.post("/v1/device/events", headers=H(dtok), json={"kind": "risk_alert", "package": "com.whatsapp", "detail": "send me a pic"})
+    assert r.status_code == 422  # never message text
+    assert client.get(f"/v1/children/{cid}", headers=H(tok)).json()["policy"]["risk_alerts"] is True

@@ -241,6 +241,13 @@
     <string name="ev_device_paired">Téléphone lié : %1$s</string>
     <string name="ev_device_unlinked">Téléphone délié : %1$s</string>
     <string name="ev_guardian_joined">%1$s a rejoint la famille</string>
+    <string name="risk_alerts">Signes de danger dans les discussions</string>
+    <string name="risk_alerts_switch">M\'alerter des signes de danger</string>
+    <string name="risk_alerts_desc">Le téléphone de l\'enfant cherche des signes de pédopiégeage, de harcèlement ou d\'automutilation dans les applis de discussion. Les messages sont vérifiés uniquement sur le téléphone : vous recevez le type d\'alerte, jamais les messages.</string>
+    <string name="risk_child_notice">La vérification de sécurité est active : si quelque chose semble dangereux dans une discussion, tes parents reçoivent une alerte. Tes messages restent sur ce téléphone.</string>
+    <string name="ev_risk_grooming">⚠️ Signes possibles de pédopiégeage dans %1$s (par ex. demande de photos ou de secret). Parlez calmement avec votre enfant.</string>
+    <string name="ev_risk_bullying">⚠️ Signes de harcèlement dans %1$s. Demandez à votre enfant comment il va.</string>
+    <string name="ev_risk_self_harm">💛 Des mots sur l\'automutilation dans %1$s. Parlez doucement avec votre enfant et demandez l\'aide d\'un professionnel si besoin.</string>
     <string name="perm_calls">Protection des appels</string>
     <string name="perm_calls_desc">Prévient tes parents des appels de numéros absents de tes contacts (ou les bloque).</string>
     <string name="turn_on">Activer</string>

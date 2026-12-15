@@ -241,6 +241,13 @@
     <string name="ev_device_paired">Телефон привязан: %1$s</string>
     <string name="ev_device_unlinked">Телефон отвязан: %1$s</string>
     <string name="ev_guardian_joined">%1$s присоединился к семье</string>
+    <string name="risk_alerts">Признаки опасности в чатах</string>
+    <string name="risk_alerts_switch">Сообщать о признаках опасности</string>
+    <string name="risk_alerts_desc">Телефон ребёнка ищет в чатах признаки груминга, травли или самоповреждения. Сообщения проверяются только на телефоне: вы получаете тип оповещения, но не сами сообщения.</string>
+    <string name="risk_child_notice">Проверка безопасности включена: если в чате что-то выглядит опасным, родители получат оповещение. Твои сообщения остаются на этом телефоне.</string>
+    <string name="ev_risk_grooming">⚠️ Возможные признаки груминга в %1$s (например, просьбы о фото или тайне). Спокойно поговорите с ребёнком.</string>
+    <string name="ev_risk_bullying">⚠️ Признаки травли в %1$s. Спросите ребёнка, как у него дела.</string>
+    <string name="ev_risk_self_harm">💛 Слова о самоповреждении в %1$s. Бережно поговорите с ребёнком и при необходимости обратитесь к специалисту.</string>
     <string name="perm_calls">Защита звонков</string>
     <string name="perm_calls_desc">Сообщает родителям о звонках с номеров не из контактов (или блокирует их).</string>
     <string name="turn_on">Включить</string>
