@@ -42,6 +42,7 @@ public sealed class GuardLoop
     private readonly HashSet<string> _seenApps = new(StringComparer.OrdinalIgnoreCase);
     private int _appsHash;
     private int _agentStarts;
+    private bool _webHealthy;
     private DateTime _agentStartedAt = DateTime.MinValue;
     private readonly Dictionary<string, DateTime> _reported = [];
     private Verdict _verdict = new(false, null, null, [], null, 0);
@@ -50,6 +51,7 @@ public sealed class GuardLoop
     {
         Config.Log($"guard {Config.Version} starting, paired={_device != null}");
         if (Config.LoadState() is { } cached) _core.SetState(cached);
+        if (_device == null) WebGuard.Clear(); else if (_core.State is { } st) WebGuard.Apply(WebFilter.Plan(st.Policy));
         _api = _device != null ? new ApiClient(new Uri(_device.Api), _device.Token) : null;
         _ = Task.Run(() => PipeServer(ct), ct);
         var lastTick = DateTime.Now;
@@ -171,6 +173,8 @@ public sealed class GuardLoop
             var before = _core.State;
             _core.SetState(s);
             Config.SaveState(s);
+            WebGuard.Apply(WebFilter.Plan(s.Policy));
+            if (WebGuard.Healthy != _webHealthy) { _webHealthy = WebGuard.Healthy; _lastHealth = DateTime.MinValue; }  // tell the parents now
             if ((now - _lastUsage).TotalMinutes >= 4) { _lastUsage = now; await _api.UploadUsage(_core.UsageReport(now)); }
             var apps = _seenApps.Select(e => new AppInfo(AppCatalog.PackageName(e)!, AppCatalog.Label(e), AppCatalog.Category(e))).ToList();
             var hash = string.Join(",", apps.Select(a => a.Package).Order()).GetHashCode();
@@ -180,7 +184,7 @@ public sealed class GuardLoop
                 _lastHealth = now;
                 await _api.UploadHealth(new DeviceHealth
                 {
-                    Accessibility = true, DeviceAdmin = true,
+                    Accessibility = true, DeviceAdmin = true, Vpn = WebGuard.Healthy,
                     // the tray app reports while someone is signed in; with nobody signed in there is nothing to track
                     UsageAccess = (now - _lastReportAt).TotalMinutes < 2 || !UserSignedIn(Win32.WTSGetActiveConsoleSessionId()),
                     AppVersion = Config.Version, Timezone = TimeZoneInfo.Local.HasIanaId ? TimeZoneInfo.Local.Id
@@ -194,6 +198,7 @@ public sealed class GuardLoop
             Config.Log("unlinked by a parent");
             _api = null; _device = null;
             File.Delete(Config.DeviceFile);
+            WebGuard.Clear();
         }
         catch (ApiException e) { Config.Log("sync: " + e.Code); }
     }

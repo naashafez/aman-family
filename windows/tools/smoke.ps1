@@ -39,6 +39,12 @@ Write-Host '== a parent, a child and a pairing code'
 $tok = (Call POST '/v1/auth/register' @{ email = 'win@example.com'; password = 'correct horse 1'; name = 'Mom' }).token
 $cid = (Call POST '/v1/children' @{ name = 'Yahya'; birth_year = 2013 } $tok).id
 Call PUT '/v1/family/pin' @{ pin = '4321' } $tok | Out-Null
+# website rules: one blocked site, no category lists, and no family DNS (that would change this CI machine's network)
+$pol = (Call GET "/v1/children/$cid/policy" $null $tok).policy
+$pol.web.safe_dns = $false
+$pol.web.blocked_categories = @()
+$pol.web.blocked_domains = @('blocked-by-aman.example')
+Call PUT "/v1/children/$cid/policy" $pol $tok | Out-Null
 $code = (Call POST "/v1/children/$cid/pairing-code" $null $tok).code
 
 Write-Host '== install and pair (as an administrator would)'
@@ -59,6 +65,18 @@ WaitFor 'device reported health' {
 }
 $dev = (Call GET "/v1/children/$cid" $null $tok).devices | Where-Object { $_.name -eq 'Yahya-PC' }
 WaitFor 'guard has the rules' { $s = Status; $s -and $s.paired -and $s.child -eq 'Yahya' -and -not $s.cover }
+
+Write-Host '== website rules reach the hosts file and the browsers'
+$hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
+WaitFor 'site blocked in hosts' { (Get-Content $hosts -Raw) -match '0\.0\.0\.0 blocked-by-aman\.example' } 60
+$bl = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Google\Chrome\URLBlocklist' -ErrorAction SilentlyContinue
+if ($bl.'1' -ne 'blocked-by-aman.example') { Fail "Chrome block list: $($bl | Out-String)" }
+if ((Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Edge').DnsOverHttpsMode -ne 'off') { Fail 'Edge secure DNS not turned off' }
+$r = Resolve-DnsName blocked-by-aman.example -Type A -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress }
+if ($r -and $r[0].IPAddress -ne '0.0.0.0') { Fail "resolves to $($r[0].IPAddress)" }
+WaitFor 'parent sees the web filter on' {
+  ((Call GET "/v1/children/$cid" $null $tok).devices | Where-Object { $_.name -eq 'Yahya-PC' }).health.vpn -eq $true
+} 120
 
 Write-Host '== lock only this computer'
 Call POST "/v1/children/$cid/lock" @{ minutes = 30; full = $true; device_id = $dev.id } $tok | Out-Null
@@ -82,5 +100,7 @@ Write-Host '== removal needs the parent PIN'
 if ((Pipe @{ kind = 'uninstall'; code = '1111' }).message -ne 'wrong') { Fail 'removed with a wrong PIN' }
 if ((Pipe @{ kind = 'uninstall'; code = '4321' }).message -ne 'ok') { Fail 'parent PIN refused' }
 WaitFor 'service removed' { -not (Get-Service AmanFamilyGuard -ErrorAction SilentlyContinue) } 60
+WaitFor 'hosts file restored' { (Get-Content $hosts -Raw) -notmatch 'AMAN FAMILY' } 30
+if (Test-Path 'HKLM:\SOFTWARE\Policies\Google\Chrome\URLBlocklist') { Fail 'Chrome block list left behind' }
 WaitFor 'device unlinked on the server' { -not ((Call GET "/v1/children/$cid" $null $tok).devices | Where-Object { $_.name -eq 'Yahya-PC' }) } 30
 Write-Host 'WINDOWS E2E PASSED'

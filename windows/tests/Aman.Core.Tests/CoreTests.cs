@@ -156,3 +156,65 @@ public class CoreTests
         Assert.Equal(15, s.Grants[0].Minutes);
     }
 }
+
+public class WebFilterTests
+{
+    [Fact]
+    public void PlanBlocksDomainsAndCategoriesAndForcesSafeSearch()
+    {
+        var p = new Policy { Web = new WebPolicy { BlockedDomains = ["badsite.example"], BlockedCategories = ["gambling"],
+            AllowedDomains = ["stake.com"] } };
+        var plan = WebFilter.Plan(p);
+        Assert.True(plan.Active);
+        Assert.Contains("0.0.0.0 badsite.example", plan.HostsLines);
+        Assert.Contains("0.0.0.0 www.badsite.example", plan.HostsLines);
+        Assert.Contains("0.0.0.0 bet365.com", plan.HostsLines);
+        Assert.DoesNotContain("0.0.0.0 stake.com", plan.HostsLines);  // allowed wins
+        Assert.Contains(WebFilter.SafeSearchIp + " www.google.com", plan.HostsLines);
+        Assert.Contains(WebFilter.SafeSearchIp + " www.youtube.com", plan.HostsLines);
+        Assert.True(plan.FamilyDns);
+        Assert.Contains("badsite.example", plan.Blocklist);
+    }
+
+    [Fact]
+    public void BlockedVideoWinsOverRestrictedYouTube()
+    {
+        var plan = WebFilter.Plan(new Policy { Web = new WebPolicy { BlockedCategories = ["video"] } });
+        Assert.Contains("0.0.0.0 youtube.com", plan.HostsLines);
+        Assert.DoesNotContain(WebFilter.SafeSearchIp + " www.youtube.com", plan.HostsLines);
+    }
+
+    [Fact]
+    public void OffWhenDisabledOrPaused()
+    {
+        Assert.False(WebFilter.Plan(new Policy { Web = new WebPolicy { Enabled = false } }).Active);
+        Assert.False(WebFilter.Plan(new Policy { Paused = true }).Active);
+        var noSafe = WebFilter.Plan(new Policy { Web = new WebPolicy { SafeDns = false, BlockedCategories = [] } });
+        Assert.True(noSafe.Active);
+        Assert.Empty(noSafe.HostsLines);
+        Assert.False(noSafe.FamilyDns);
+    }
+
+    [Fact]
+    public void HostsSectionIsReplacedAndRemovedCleanly()
+    {
+        var original = "# Copyright\r\n127.0.0.1 localhost\r\n";
+        var on = WebFilter.MergeHosts(original, ["0.0.0.0 a.example"]);
+        Assert.Contains(WebFilter.Begin, on);
+        Assert.Contains("127.0.0.1 localhost", on);
+        var again = WebFilter.MergeHosts(on, ["0.0.0.0 b.example"]);
+        Assert.DoesNotContain("a.example", again);
+        Assert.Equal(2, again.Split(WebFilter.End).Length);  // exactly one section
+        var off = WebFilter.MergeHosts(again, []);
+        Assert.Equal(original, off);
+    }
+
+    [Fact]
+    public void WebRulesComeFromTheServerJson()
+    {
+        var s = System.Text.Json.JsonSerializer.Deserialize<DeviceState>(
+            "{\"policy\":{\"web\":{\"enabled\":true,\"safe_dns\":false,\"blocked_domains\":[\"x.example\"]}}}", Json.Options)!;
+        Assert.False(s.Policy.Web.SafeDns);
+        Assert.Equal(["x.example"], s.Policy.Web.BlockedDomains);
+    }
+}

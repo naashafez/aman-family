@@ -17,6 +17,7 @@ public sealed record Policy
     public bool LockFull { get; init; }
     public bool Paused { get; init; }
     public bool SharedLimit { get; init; } = true;
+    public WebPolicy Web { get; init; } = new();
 }
 
 public sealed record Schedule
@@ -85,7 +86,7 @@ public sealed record DeviceHealth
 {
     public bool Accessibility { get; init; }   // on Windows: the guard service is running
     public bool UsageAccess { get; init; }     // the session agent reports the active app
-    public bool Vpn { get; init; }             // web filter (not on Windows yet)
+    public bool Vpn { get; init; }             // web filter (hosts file, browser policies, family DNS)
     public bool DeviceAdmin { get; init; }     // installed for all users, removal needs an administrator
     public bool Notifications { get; init; } = true;
     public bool BatteryOptimizationIgnored { get; init; } = true;

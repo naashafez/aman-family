@@ -53,6 +53,7 @@ public static class Installer
             var device = Config.LoadDevice();
             if (device != null)
                 try { new Aman.Core.ApiClient(new Uri(device.Api), device.Token).Unlink().Wait(10_000); } catch (Exception) { /* offline: a parent can unlink it from the app */ }
+            WebGuard.Clear();  // hosts section, browser policies and DNS back as they were
             foreach (var p in Process.GetProcessesByName("AmanAgent").Where(p => p.Id != Environment.ProcessId))
                 try { p.Kill(); } catch (Exception) { /* gone */ }
             try { Directory.Delete(Config.DataDir, recursive: true); } catch (IOException) { /* a file in use: harmless leftovers */ }
