@@ -241,6 +241,9 @@
     <string name="ev_device_paired">Telefon bağlandı: %1$s</string>
     <string name="ev_device_unlinked">Telefon bağlantısı kaldırıldı: %1$s</string>
     <string name="ev_guardian_joined">%1$s aileye katıldı</string>
+    <string name="ev_battery_low">Telefonun pili azaldı (%%%1$s)</string>
+    <string name="ev_power_off">Telefon kapatıldı (pil %%%1$s)</string>
+    <string name="ev_device_offline">%1$d saattir telefonla bağlantı yok. Son pil %%%2$s. Son konum haritada.</string>
     <string name="ev_sos">Yardıma ihtiyacı var — lütfen iletişime geç</string>
     <string name="ev_request_approved">İstek onaylandı (+%1$s dk)</string>
     <string name="ev_request_denied">İstek reddedildi</string>

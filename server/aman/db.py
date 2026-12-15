@@ -127,6 +127,8 @@ class Device(Base):
     # A lock for this device only (the child's other phones or computers stay open).
     lock_until: Mapped[int | None] = mapped_column(Integer, nullable=True)
     lock_full: Mapped[int] = mapped_column(Integer, default=0)
+    # The last_seen value the parents were already told about ("lost contact"), so they hear it once.
+    offline_alerted: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class UsageDay(Base):
@@ -367,6 +369,7 @@ ADDED_COLUMNS: list[tuple[str, str, str]] = [
     ("devices", "push_token", "TEXT"),
     ("devices", "lock_until", "INTEGER"),
     ("devices", "lock_full", "INTEGER DEFAULT 0"),
+    ("devices", "offline_alerted", "INTEGER DEFAULT 0"),
     ("children", "photo", "INTEGER DEFAULT 0"),
 ]
 

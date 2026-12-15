@@ -266,6 +266,7 @@ class HealthBody(Strict):
     notifications: bool = True
     battery_optimization_ignored: bool = False
     battery: int | None = Field(default=None, ge=0, le=100)
+    charging: bool | None = None
     app_version: str = Field(default="", max_length=40)
     timezone: str = Field(default="UTC", max_length=64)
     location: bool | None = None  # location allowed all the time (None: an app without location)
@@ -273,7 +274,7 @@ class HealthBody(Strict):
 
 class DeviceEventBody(Strict):
     kind: Literal["limit_reached", "blocked_app", "tamper_attempt", "protection_off", "pin_unlock", "sos",
-                  "zone_enter", "zone_leave"]
+                  "zone_enter", "zone_leave", "power_off"]
     package: str | None = Field(default=None, max_length=200)
     detail: str = Field(default="", max_length=300)
 
@@ -391,7 +392,7 @@ class LocationIn(Strict):
     header: ChatHeader
     body: str = Field(min_length=16, max_length=8 * 1024, pattern=B64)
     keys: dict[str, str] = Field(min_length=1, max_length=100)
-    reason: Literal["auto", "request", "sos", "zone", "manual"] = "auto"
+    reason: Literal["auto", "request", "sos", "zone", "manual", "battery"] = "auto"
 
     @field_validator("keys")
     @classmethod

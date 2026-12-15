@@ -748,7 +748,7 @@ async function viewRequests() {
 function describeEvent(e) {
   const d = e.data || {};
   const key = "ev_" + e.kind + (d.kind === "unlock_code" ? "_unlock" : "");
-  const vars = { child: e.child_name || "", m: d.minutes != null ? fmtMin(d.minutes) : "", app: d.package || d.label || "", title: d.title || "", name: d.name || "", from: d.from || "", detail: d.detail || "" };
+  const vars = { child: e.child_name || "", m: d.minutes != null ? fmtMin(d.minutes) : "", app: d.package || d.label || "", title: d.title || "", name: d.name || "", from: d.from || "", detail: d.detail || "", b: d.battery != null ? d.battery : "?" };
   return I18N.en[key] ? t(key, vars) : e.kind;
 }
 

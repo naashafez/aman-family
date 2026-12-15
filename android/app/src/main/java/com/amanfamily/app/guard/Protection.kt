@@ -43,6 +43,7 @@ object Protection {
         batteryOptimizationIgnored = batteryExempt(c),
         battery = c.getSystemService(BatteryManager::class.java)?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
             ?.takeIf { it in 0..100 },
+        charging = c.getSystemService(BatteryManager::class.java)?.isCharging,
         appVersion = BuildConfig.VERSION_NAME,
         timezone = TimeZone.getDefault().id,
         location = com.amanfamily.app.location.Locator.permitted(c) && com.amanfamily.app.location.Locator.background(c),

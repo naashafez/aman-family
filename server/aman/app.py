@@ -1,5 +1,6 @@
 """AMAN FAMILY API server v2."""
 
+import asyncio
 import hmac
 import logging
 import json
@@ -46,6 +47,8 @@ SESSION_TTL = 60 * 60 * 24 * 60
 PAIRING_TTL = 15 * 60
 INVITE_TTL = 48 * 60 * 60
 MAX_CHILDREN = 12
+LOW_BATTERY = 15  # percent: the parents hear once when the phone drops to this, unless it is charging
+OFFLINE_MINUTES = int(os.environ.get("AMAN_OFFLINE_MINUTES", "90"))
 
 
 def fail(code: str, status: int = 400):
@@ -812,6 +815,12 @@ def create_app(database_url: str | None = None) -> FastAPI:
         d.app_version, d.timezone, d.last_seen = body.app_version, str(tz_of(body.timezone)), now()
         critical = ("accessibility", "usage_access", "vpn", "device_admin")
         lost = [k for k in critical if old.get(k) and not new[k]]
+        bat, was = new.get("battery"), old.get("battery")
+        if (bat is not None and bat <= LOW_BATTERY and not new.get("charging")
+                and (was is None or was > LOW_BATTERY or old.get("charging"))):
+            c = db.get(Child, d.child_id)
+            emit(db, c.family_id, "battery_low", c.id, {"device": d.name, "battery": bat}, "device:" + d.id,
+                 alert=True, title="AMAN", body=f"{c.name}: {bat}%")
         if lost:
             c = db.get(Child, d.child_id)
             emit(db, c.family_id, "protection_off", c.id, {"device": d.name, "lost": lost}, "device:" + d.id,
@@ -821,8 +830,13 @@ def create_app(database_url: str | None = None) -> FastAPI:
     @app.post("/v1/device/events", status_code=204)
     def device_event(body: DeviceEventBody, d: Dev, db: Db):
         c = db.get(Child, d.child_id)
-        alert = body.kind in ("tamper_attempt", "protection_off", "sos", "limit_reached")
-        emit(db, c.family_id, body.kind, c.id, {"device": d.name, "package": body.package, "detail": body.detail},
+        alert = body.kind in ("tamper_attempt", "protection_off", "sos", "limit_reached", "power_off")
+        data = {"device": d.name, "package": body.package, "detail": body.detail}
+        if body.kind == "power_off":
+            data["battery"] = loads(d.health, {}).get("battery")
+            d.last_seen = now()
+            d.offline_alerted = d.last_seen  # the parents already know why it went quiet
+        emit(db, c.family_id, body.kind, c.id, data,
              "device:" + d.id, alert=alert, title="AMAN", body=f"{c.name}: {body.kind}")
         db.commit()
 
@@ -959,6 +973,49 @@ def create_app(database_url: str | None = None) -> FastAPI:
             db.commit()
 
     hub = CallHub(call_identify, call_targets, push.push_async, call_ended)
+
+    # ------------------------------------------------ lost contact with a child's phone
+    def check_offline() -> int:
+        """Alert the parents once when a child's phone has been silent for a while (switched off, flat battery,
+        no network). A phone connected to the live hub counts as in touch. Computers are skipped: they are
+        switched off every night. Returns the number of alerts sent."""
+        limit = now() - OFFLINE_MINUTES * 60
+        sent = 0
+        with Sessions() as db:
+            devs = db.scalars(select(Device).where(Device.revoked == 0, Device.last_seen < limit,
+                                                   Device.last_seen > now() - 2 * 86400)).all()
+            for d in devs:
+                if (d.os_version or "").startswith("Windows") or d.offline_alerted == d.last_seen:
+                    continue
+                if hub.online("dev:" + d.id):
+                    d.last_seen = now()
+                    continue
+                c = db.get(Child, d.child_id)
+                if not c:
+                    continue
+                d.offline_alerted = d.last_seen
+                emit(db, c.family_id, "device_offline", c.id,
+                     {"device": d.name, "battery": loads(d.health, {}).get("battery"),
+                      "minutes": (now() - d.last_seen) // 60, "since": d.last_seen},
+                     "device:" + d.id, alert=True, title="AMAN", body=c.name)
+                sent += 1
+            db.commit()
+        return sent
+
+    app.state.check_offline = check_offline
+
+    async def _offline_loop():
+        while True:
+            await asyncio.sleep(300)
+            try:
+                await run_in_threadpool(check_offline)
+            except Exception:  # noqa: BLE001 - keep watching
+                pass
+
+    @app.on_event("startup")
+    async def _start_watchdog():
+        if os.environ.get("AMAN_OFFLINE_WATCH", "1") != "0":
+            app.state.offline_task = asyncio.create_task(_offline_loop())
     app.state.calls = hub
 
     @app.websocket("/v1/calls/ws")

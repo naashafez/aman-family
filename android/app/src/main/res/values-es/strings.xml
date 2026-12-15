@@ -241,6 +241,9 @@
     <string name="ev_device_paired">Teléfono vinculado: %1$s</string>
     <string name="ev_device_unlinked">Teléfono desvinculado: %1$s</string>
     <string name="ev_guardian_joined">%1$s se unió a la familia</string>
+    <string name="ev_battery_low">Batería baja en el teléfono (%1$s%%)</string>
+    <string name="ev_power_off">Se apagó el teléfono (batería %1$s%%)</string>
+    <string name="ev_device_offline">Sin contacto con el teléfono desde hace %1$d h. Última batería %2$s%%. Su última ubicación está en el mapa.</string>
     <string name="ev_sos">Necesita ayuda: contacta con él/ella</string>
     <string name="ev_request_approved">Solicitud aprobada (+%1$s min)</string>
     <string name="ev_request_denied">Solicitud rechazada</string>

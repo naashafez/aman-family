@@ -419,3 +419,11 @@ M.update({
     "err_too_many_children": ("Se alcanzó el número máximo de hijos", "Nombre maximum d'enfants atteint", "Достигнуто максимальное число детей"),
     "err_unauthorized": ("La sesión caducó, vuelve a iniciar sesión", "Session expirée, reconnectez-vous", "Сеанс истёк, войдите снова"),
 })
+
+M.update({
+    "ev_battery_low": ("🔋 Batería baja en el teléfono de {child} ({b}%)", "🔋 Batterie faible sur le téléphone de {child} ({b} %)", "🔋 Низкий заряд телефона {child} ({b}%)"),
+    "ev_power_off": ("📴 Se apagó el teléfono de {child} (batería {b}%)", "📴 Le téléphone de {child} a été éteint (batterie {b} %)", "📴 Телефон {child} выключен (заряд {b}%)"),
+    "ev_device_offline": ("📵 Sin contacto con el teléfono de {child} desde hace {m}. Última batería {b}%. Su última ubicación conocida está en el mapa.",
+                          "📵 Aucun contact avec le téléphone de {child} depuis {m}. Dernière batterie {b} %. Sa dernière position connue est sur la carte.",
+                          "📵 Нет связи с телефоном {child} уже {m}. Последний заряд {b}%. Последнее известное место — на карте."),
+})

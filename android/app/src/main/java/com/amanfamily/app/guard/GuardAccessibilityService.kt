@@ -44,6 +44,7 @@ class GuardAccessibilityService : AccessibilityService() {
         guard.catalog.refresh()
         running = true
         current = this
+        runCatching { registerReceiver(shutdown, android.content.IntentFilter(Intent.ACTION_SHUTDOWN)) }
         loop = scope.launch {
             var tick = 0
             while (isActive) {
@@ -147,11 +148,25 @@ class GuardAccessibilityService : AccessibilityService() {
         if (reason == BlockReason.DAILY_LIMIT) scope.launch { DeviceSync.get(app).report("limit_reached", throttleMs = 6 * 3_600_000L) }
     }
 
+    /** The child switches the phone off: tell the parents in the few seconds Android gives us. */
+    private val shutdown = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context, i: Intent) {
+            if (!::app.isInitialized || app.prefs.role != Role.CHILD || app.prefs.deviceToken == null) return
+            val pending = goAsync()
+            scope.launch {
+                try {
+                    kotlinx.coroutines.withTimeoutOrNull(4_000) { runCatching { app.deviceApi.deviceEvent("power_off") } }
+                } finally { pending.finish() }
+            }
+        }
+    }
+
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
         running = false
         if (current === this) current = null
+        runCatching { unregisterReceiver(shutdown) }
         scope.cancel()
         mainHandler.removeCallbacksAndMessages(null)
         super.onDestroy()

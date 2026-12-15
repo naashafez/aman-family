@@ -267,6 +267,9 @@ M.update({
 })
 
 M.update({
+    "ev_battery_low": ("Batería baja en el teléfono (%1$s%%)", "Batterie faible sur le téléphone (%1$s %%)", "Низкий заряд телефона (%1$s%%)"),
+    "ev_power_off": ("Se apagó el teléfono (batería %1$s%%)", "Le téléphone a été éteint (batterie %1$s %%)", "Телефон выключен (заряд %1$s%%)"),
+    "ev_device_offline": ("Sin contacto con el teléfono desde hace %1$d h. Última batería %2$s%%. Su última ubicación está en el mapa.", "Aucun contact avec le téléphone depuis %1$d h. Dernière batterie %2$s %%. Sa dernière position est sur la carte.", "Нет связи с телефоном %1$d ч. Последний заряд %2$s%%. Последнее место — на карте."),
     "ev_sos": ("Necesita ayuda: contacta con él/ella", "A besoin d'aide : contactez-le/la", "Нужна помощь — свяжитесь с ребёнком"),
     "ev_request_approved": ("Solicitud aprobada (+%1$s min)", "Demande acceptée (+%1$s min)", "Запрос одобрен (+%1$s мин)"),
     "ev_request_denied": ("Solicitud rechazada", "Demande refusée", "Запрос отклонён"),

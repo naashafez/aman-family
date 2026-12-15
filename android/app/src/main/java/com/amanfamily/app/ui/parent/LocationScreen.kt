@@ -231,6 +231,7 @@ private fun PointLine(p: Point) {
     val d = p.data
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (p.wire.reason == "sos") Pill("SOS", MaterialTheme.colorScheme.error)
+        if (p.wire.reason == "battery") Pill("🔋", MaterialTheme.colorScheme.tertiary)
         Text(buildString {
             append(p.wire.device); append(" · "); append(ago(p.wire.created))
             if (d != null) {

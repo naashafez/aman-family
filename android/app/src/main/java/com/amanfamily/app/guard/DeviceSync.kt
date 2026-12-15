@@ -17,6 +17,8 @@ import java.time.LocalDate
 
 /** Child-device synchronisation with the server. Safe to call from several components. */
 class DeviceSync(context: Context) {
+    private val LOW_BATTERY = 15
+
     private val app = AmanApp.get(context)
     private val guard = Guard.get(app)
     private val api = app.deviceApi
@@ -74,11 +76,16 @@ class DeviceSync(context: Context) {
 
     private suspend fun uploadHealthIfChanged(force: Boolean) {
         val h = Protection.health(app)
-        val key = AmanJson.encodeToString(h.copy(battery = null))
+        // A battery dropping to the low mark (and charging on/off) is worth telling at once; other changes wait.
+        val low = (h.battery ?: 100) <= LOW_BATTERY && h.charging != true
+        val key = AmanJson.encodeToString(h.copy(battery = if (low) -1 else null))
         if (force || key != prefs.lastHealth) {
+            val wasLow = prefs.lastHealth?.contains("\"battery\":-1") == true
             api.uploadHealth(h)
             prefs.lastHealth = key
             lastHealthUpload = System.currentTimeMillis()
+            // Leave a fresh position behind in case the phone dies soon after.
+            if (low && !wasLow) app.scope.launch { com.amanfamily.app.location.Locator.share(app, "battery") }
         }
     }
 

@@ -241,6 +241,9 @@
     <string name="ev_device_paired">Телефон привязан: %1$s</string>
     <string name="ev_device_unlinked">Телефон отвязан: %1$s</string>
     <string name="ev_guardian_joined">%1$s присоединился к семье</string>
+    <string name="ev_battery_low">Низкий заряд телефона (%1$s%%)</string>
+    <string name="ev_power_off">Телефон выключен (заряд %1$s%%)</string>
+    <string name="ev_device_offline">Нет связи с телефоном %1$d ч. Последний заряд %2$s%%. Последнее место — на карте.</string>
     <string name="ev_sos">Нужна помощь — свяжитесь с ребёнком</string>
     <string name="ev_request_approved">Запрос одобрен (+%1$s мин)</string>
     <string name="ev_request_denied">Запрос отклонён</string>

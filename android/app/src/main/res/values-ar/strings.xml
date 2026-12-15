@@ -241,6 +241,9 @@
     <string name="ev_device_paired">تم ربط الهاتف: %1$s</string>
     <string name="ev_device_unlinked">تم فصل الهاتف: %1$s</string>
     <string name="ev_guardian_joined">انضم %1$s إلى العائلة</string>
+    <string name="ev_battery_low">بطارية الهاتف منخفضة (%1$s%%)</string>
+    <string name="ev_power_off">تم إطفاء الهاتف (البطارية %1$s%%)</string>
+    <string name="ev_device_offline">لا يوجد اتصال بالهاتف منذ %1$d ساعة. آخر بطارية %2$s%%. آخر موقع على الخريطة.</string>
     <string name="ev_sos">يحتاج إلى المساعدة — تواصل معه</string>
     <string name="ev_request_approved">تمت الموافقة على الطلب (+%1$s د)</string>
     <string name="ev_request_denied">تم رفض الطلب</string>

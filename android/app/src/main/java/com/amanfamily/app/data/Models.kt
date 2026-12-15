@@ -85,6 +85,7 @@ data class DeviceHealth(
     val notifications: Boolean = true,
     @SerialName("battery_optimization_ignored") val batteryOptimizationIgnored: Boolean = false,
     val battery: Int? = null,
+    val charging: Boolean? = null,
     @SerialName("app_version") val appVersion: String = "",
     val timezone: String = "UTC",
     val location: Boolean? = null,

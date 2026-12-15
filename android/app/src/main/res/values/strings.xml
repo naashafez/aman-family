@@ -242,6 +242,9 @@
     <string name="ev_device_paired">Phone linked: %1$s</string>
     <string name="ev_device_unlinked">Phone unlinked: %1$s</string>
     <string name="ev_guardian_joined">%1$s joined the family</string>
+    <string name="ev_battery_low">Phone battery is low (%1$s%%)</string>
+    <string name="ev_power_off">The phone was switched off (battery %1$s%%)</string>
+    <string name="ev_device_offline">No contact with the phone for %1$d h. Last battery %2$s%%. Its last location is on the map.</string>
     <string name="ev_sos">Needs help — please contact them</string>
     <string name="ev_request_approved">Request approved (+%1$s min)</string>
     <string name="ev_request_denied">Request declined</string>

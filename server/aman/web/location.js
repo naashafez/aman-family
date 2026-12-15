@@ -78,6 +78,7 @@ const Loc = {
       h("div", null,
         h("b", null, name), " · ", h("span", { class: "muted" }, p.device),
         p.reason === "sos" ? h("span", { class: "pill warn" }, "SOS") : null,
+        p.reason === "battery" ? h("span", { class: "pill" }, "🔋") : null,
         h("div", { class: "muted" }, ago(p.created),
           d ? " · " + t("loc_accuracy", { m: Math.round(d.acc || 0) }) + (d.bat != null ? " · 🔋" + d.bat + "%" : "") : " · " + t("loc_locked_other"))),
       h("div", { class: "row" },
