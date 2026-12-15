@@ -68,8 +68,10 @@ async function api(m, p, body, tok) {
   await lim.fill('120');
   await page.selectOption('select >> nth=1', 'exam');
   await page.click('text=+ Add schedule');
-  await page.click('[data-test=save-time]');
-  await page.waitForSelector('#toast.show');
+  await Promise.all([
+    page.waitForResponse(r => r.url().endsWith('/policy') && r.request().method() === 'PUT' && r.ok()),
+    page.click('[data-test=save-time]'),
+  ]);
   let pol = (await api('GET', `/v1/children/${cid}/policy`, null, await page.evaluate(() => localStorage.getItem('aman.token')))).policy;
   if (pol.daily_limit_minutes !== 120) throw new Error('limit not saved');
   if (!pol.schedules.some(s => s.kind === 'exam')) throw new Error('exam schedule not saved');
@@ -81,8 +83,10 @@ async function api(m, p, body, tok) {
   await page.selectOption('[data-pkg="com.google.android.youtube"] select', 'limit');
   await page.fill('[data-pkg="com.google.android.youtube"] input', '45');
   await page.dispatchEvent('[data-pkg="com.google.android.youtube"] input', 'change');
-  await page.click('main button.pri >> text=Save');
-  await page.waitForTimeout(500);
+  await Promise.all([
+    page.waitForResponse(r => r.url().endsWith('/policy') && r.request().method() === 'PUT'),
+    page.click('main button.pri >> text=Save'),
+  ]);
   const tok = await page.evaluate(() => localStorage.getItem('aman.token'));
   pol = (await api('GET', `/v1/children/${cid}/policy`, null, tok)).policy;
   const rr = Object.fromEntries(pol.app_rules.map(r => [r.package, r]));
@@ -92,8 +96,10 @@ async function api(m, p, body, tok) {
   await page.goto(B + `/app/#/child/${cid}/web`);
   await page.waitForSelector('textarea');
   await page.locator('textarea').first().fill('https://www.TikTok.com/foryou\nbadsite.example');
-  await page.click('main button.pri >> text=Save');
-  await page.waitForTimeout(500);
+  await Promise.all([
+    page.waitForResponse(r => r.url().endsWith('/policy') && r.request().method() === 'PUT'),
+    page.click('main button.pri >> text=Save'),
+  ]);
   pol = (await api('GET', `/v1/children/${cid}/policy`, null, tok)).policy;
   if (!pol.web.blocked_domains.includes('tiktok.com')) throw new Error('domains not normalised');
   step('tasks');
