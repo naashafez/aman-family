@@ -2,6 +2,8 @@ package com.amanfamily.app.guard
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -31,6 +33,7 @@ class GuardAccessibilityService : AccessibilityService() {
     @Volatile private var foreground: String? = null
     @Volatile private var lastBlockAt = 0L
     @Volatile private var lastBlockedPkg: String? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var guard: Guard
     private lateinit var app: AmanApp
 
@@ -118,11 +121,14 @@ class GuardAccessibilityService : AccessibilityService() {
         Log.i(TAG, "block $pkg reason=$reason")
         performGlobalAction(GLOBAL_ACTION_HOME)
         app.prefs.incrementBlocked(LocalDate.now().toString())
-        startActivity(Intent(this, BlockActivity::class.java)
+        val intent = Intent(this, BlockActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION)
             .putExtra(BlockActivity.EXTRA_PACKAGE, pkg)
             .putExtra(BlockActivity.EXTRA_REASON, reason.name)
-            .putExtra(BlockActivity.EXTRA_SCHEDULE, scheduleName))
+            .putExtra(BlockActivity.EXTRA_SCHEDULE, scheduleName)
+        // The HOME action is carried out asynchronously by the system; opening the block screen at
+        // once lets the launcher land on top of it. Open it once the launcher is in front.
+        mainHandler.postDelayed({ runCatching { startActivity(intent) } }, BLOCK_SCREEN_DELAY_MS)
         if (reason == BlockReason.DAILY_LIMIT) scope.launch { DeviceSync.get(app).report("limit_reached", throttleMs = 6 * 3_600_000L) }
     }
 
@@ -132,11 +138,13 @@ class GuardAccessibilityService : AccessibilityService() {
         running = false
         if (current === this) current = null
         scope.cancel()
+        mainHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
 
     companion object {
         private const val TAG = "AmanGuard"
+        private const val BLOCK_SCREEN_DELAY_MS = 400L
         @Volatile var running = false
             private set
         @Volatile private var current: GuardAccessibilityService? = null
