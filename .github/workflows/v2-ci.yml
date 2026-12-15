@@ -127,18 +127,18 @@ jobs:
         run: dotnet test windows/tests/Aman.Core.Tests
       - name: Build the Windows program
         run: dotnet publish windows/src/AmanAgent -c Release -o windows/out
-      - name: Start API
-        shell: pwsh
-        working-directory: server
-        run: |
-          pip install -r requirements.txt
-          $env:AMAN_DATABASE_URL = "sqlite:///$env:RUNNER_TEMP/win.db"
-          Start-Process python -ArgumentList '-m','uvicorn','aman.main:app','--port','8765' -RedirectStandardOutput "$env:RUNNER_TEMP/api.log" -RedirectStandardError "$env:RUNNER_TEMP/api.err"
-          for ($i = 0; $i -lt 30; $i++) { try { Invoke-RestMethod http://127.0.0.1:8765/v1/health | Out-Null; exit 0 } catch { Start-Sleep 1 } }
-          exit 1
       - name: Install as a service, pair, lock this computer only, remove with the parent PIN
         shell: pwsh
-        run: windows/tools/smoke.ps1
+        run: |
+          pip install -r server/requirements.txt
+          # the API runs in this step: Windows ends a step's background processes with it
+          $env:AMAN_DATABASE_URL = "sqlite:///$env:RUNNER_TEMP/win.db"
+          Start-Process python -ArgumentList '-m','uvicorn','aman.main:app','--port','8765' -WorkingDirectory server `
+            -RedirectStandardOutput "$env:RUNNER_TEMP/api.log" -RedirectStandardError "$env:RUNNER_TEMP/api.err"
+          $up = $false
+          for ($i = 0; $i -lt 30; $i++) { try { Invoke-RestMethod http://127.0.0.1:8765/v1/health | Out-Null; $up = $true; break } catch { Start-Sleep 1 } }
+          if (-not $up) { throw 'API did not start' }
+          ./windows/tools/smoke.ps1
       - name: API log
         if: failure()
         shell: pwsh
