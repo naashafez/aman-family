@@ -417,8 +417,8 @@
     <string name="loc_enabled">Çocuğun konumunu paylaş</string>
     <string name="loc_interval">Güncelleme sıklığı</string>
     <string name="loc_sharing_help">Çocuğun telefonunda konumun paylaşıldığı görünür. Daha sık güncelleme biraz daha fazla pil kullanır.</string>
-    <string name="loc_shared_with_parents">📍 Konumun ailenle paylaşılıyor</string>
-    <string name="loc_permission_off">📍 Konum izni kapalı: ebeveyninden açmasını iste</string>
+    <string name="loc_shared_with_parents">Konumun ailenle paylaşılıyor</string>
+    <string name="loc_permission_off">Konum izni kapalı: ebeveyninden açmasını iste</string>
     <string name="loc_last_sent">Son gönderim %1$s</string>
     <string name="perm_location">Konum</string>
     <string name="perm_location_desc">Ebeveynlerinin bu telefonun nerede olduğunu görmesini ve güvenli yerlerde bildirim almasını sağlar. Uçtan uca şifrelidir; paylaşım her zaman ekranda görünür.</string>

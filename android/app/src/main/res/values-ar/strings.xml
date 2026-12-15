@@ -417,8 +417,8 @@
     <string name="loc_enabled">مشاركة موقع الطفل</string>
     <string name="loc_interval">التحديث كل</string>
     <string name="loc_sharing_help">يظهر على جوال الطفل أن موقعه مُشارك. التحديث الأكثر تكرارًا يستهلك بطارية أكثر قليلًا.</string>
-    <string name="loc_shared_with_parents">📍 موقعك مُشارك مع والديك</string>
-    <string name="loc_permission_off">📍 إذن الموقع متوقف: اطلب من أحد والديك تفعيله</string>
+    <string name="loc_shared_with_parents">موقعك مُشارك مع والديك</string>
+    <string name="loc_permission_off">إذن الموقع متوقف: اطلب من أحد والديك تفعيله</string>
     <string name="loc_last_sent">آخر إرسال %1$s</string>
     <string name="perm_location">الموقع</string>
     <string name="perm_location_desc">يسمح لوالديك برؤية مكان هذا الجوال وتلقي تنبيهات عند الأماكن الآمنة. الموقع مشفّر بالكامل، وتظهر على هذه الشاشة دائمًا حالة المشاركة.</string>

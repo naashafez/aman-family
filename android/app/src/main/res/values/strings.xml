@@ -418,8 +418,8 @@
     <string name="loc_enabled">Share the child\'s location</string>
     <string name="loc_interval">Update every</string>
     <string name="loc_sharing_help">The child\'s phone shows that its location is shared. More frequent updates use a little more battery.</string>
-    <string name="loc_shared_with_parents">📍 Your location is shared with your parents</string>
-    <string name="loc_permission_off">📍 Location permission is off: ask a parent to turn it on</string>
+    <string name="loc_shared_with_parents">Your location is shared with your parents</string>
+    <string name="loc_permission_off">Location permission is off: ask a parent to turn it on</string>
     <string name="loc_last_sent">Last sent %1$s</string>
     <string name="perm_location">Location</string>
     <string name="perm_location_desc">Lets your parents see where this phone is and get alerts at safe places. It is end-to-end encrypted, and this screen always shows when it is shared.</string>

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -127,6 +128,19 @@ fun ChildHomeScreen(nav: NavHostController) {
             scope.launch { refreshing = true; DeviceSync.get(app).sync(force = true); refreshing = false }
         }, modifier = mod.fillMaxSize()) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Location is never shared silently: the child always sees it, at the top of the screen.
+                val sharing = remember(now / 5_000, s) { com.amanfamily.app.location.Locator.sharing(app) }
+                if (s.policy.location.enabled) Row(verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "location-indicator" }) {
+                    Icon(Icons.Default.LocationOn, null, Modifier.size(18.dp),
+                        tint = if (sharing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+                    Spacer(Modifier.width(6.dp))
+                    val last = com.amanfamily.app.location.Locator.lastSentAt(ctx)
+                    Text(stringResource(if (sharing) R.string.loc_shared_with_parents else R.string.loc_permission_off) +
+                        if (sharing && last > 0) " · " + android.text.format.DateUtils.getRelativeTimeSpanString(last, now, 60_000) else "",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+
                 if (!a11y) SectionCard(container = MaterialTheme.colorScheme.errorContainer) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Warning, null); Spacer(Modifier.width(8.dp))
@@ -160,23 +174,6 @@ fun ChildHomeScreen(nav: NavHostController) {
                     }
                     OutlinedButton(onClick = { askMore = true }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Default.MoreTime, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.ask_more_time))
-                    }
-                }
-
-                // Location is never shared silently: the child sees it here.
-                val sharing = remember(now / 5_000, s) { com.amanfamily.app.location.Locator.sharing(app) }
-                if (s.policy.location.enabled) SectionCard {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics { contentDescription = "location-indicator" }) {
-                        Icon(Icons.Default.LocationOn, null, tint = if (sharing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
-                        Spacer(Modifier.width(8.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(if (sharing) R.string.loc_shared_with_parents else R.string.loc_permission_off),
-                                style = MaterialTheme.typography.bodyMedium)
-                            val last = com.amanfamily.app.location.Locator.lastSentAt(ctx)
-                            if (sharing && last > 0) Text(stringResource(R.string.loc_last_sent,
-                                android.text.format.DateUtils.getRelativeTimeSpanString(last, now, 60_000).toString()),
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
-                        }
                     }
                 }
 

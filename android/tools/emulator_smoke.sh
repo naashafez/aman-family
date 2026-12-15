@@ -349,10 +349,6 @@ for i in 1 2 3 4; do
   grep -q "chat-input\|chat-list\|chat-conv-" "$OUT/loc-ui.xml" || break
   adb shell input keyevent 4; sleep 2
 done
-if ! grep -q "location-indicator" "$OUT/loc-ui.xml"; then
-  scroll_down
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/loc-ui.xml" >/dev/null 2>&1
-fi
 shot 12-location-indicator
 grep -q "location-indicator" "$OUT/loc-ui.xml" || fail "the child's phone does not show that its location is shared"
 grep -q "shared with your parents" "$OUT/loc-ui.xml" || fail "location indicator does not say it is shared"
