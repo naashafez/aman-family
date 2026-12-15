@@ -320,4 +320,7 @@
         <item>Cmt</item>
         <item>Paz</item>
     </string-array>
+    <string name="restricted_title">İzin Android tarafından engellendi mi?</string>
+    <string name="restricted_desc">Android erişimin reddedildiğini söylerse veya seçenek gri ise (\"Kısıtlanmış ayar\"): 1) Aşağıdaki \"Uygulama bilgisini aç\" düğmesine dokunun. 2) Sağ üstteki ⋮ menüsüne dokunun. 3) \"Kısıtlanmış ayarlara izin ver\" seçeneğini seçip onaylayın. 4) Buraya dönüp tekrar \"Aç\" düğmesine dokunun.\n⋮ görünmüyorsa önce izni bir kez açmayı deneyin, sonra uygulama bilgisini yeniden açın.</string>
+    <string name="open_app_info">Uygulama bilgisini aç</string>
 </resources>

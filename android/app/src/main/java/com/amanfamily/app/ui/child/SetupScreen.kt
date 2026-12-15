@@ -114,6 +114,13 @@ fun SetupScreen(nav: NavHostController) {
             Step(Icons.Default.Visibility, R.string.perm_accessibility, R.string.perm_accessibility_desc, a11y, true) {
                 open(Protection.accessibilityIntent())
             }
+            if (Build.VERSION.SDK_INT >= 33 && !required) SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
+                Text(stringResource(R.string.restricted_title), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.restricted_desc), style = MaterialTheme.typography.bodySmall)
+                FilledTonalButton(onClick = { open(Protection.appDetailsIntent(ctx)) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.open_app_info))
+                }
+            }
             Step(Icons.Default.Language, R.string.perm_vpn, R.string.perm_vpn_desc, vpn, false) {
                 val prep = VpnService.prepare(ctx)
                 if (prep != null) vpnLauncher.launch(prep) else { app.prefs.vpnWanted = true; DnsVpnService.start(ctx); tick++ }

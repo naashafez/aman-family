@@ -321,4 +321,7 @@
         <item>Sat</item>
         <item>Sun</item>
     </string-array>
+    <string name="restricted_title">Permission blocked by Android?</string>
+    <string name="restricted_desc">If Android says the access was denied or the option is greyed out (\"Restricted setting\"): 1) Tap \"Open app info\" below. 2) Tap the ⋮ menu at the top right. 3) Choose \"Allow restricted settings\" and confirm. 4) Come back here and tap \"Turn on\" again.\nIf ⋮ is missing, first try to turn the permission on once, then open app info again.</string>
+    <string name="open_app_info">Open app info</string>
 </resources>
