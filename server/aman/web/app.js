@@ -128,7 +128,7 @@ const root = () => document.getElementById("app");
 let ME = null;
 
 function shell(active, ...content) {
-  const nav = [["home", "#/"], ["requests", "#/requests"], ["notifications", "#/notifications"], ["support", "#/support"], ["settings", "#/settings"]];
+  const nav = [["home", "#/"], ["messages", "#/chat"], ["requests", "#/requests"], ["notifications", "#/notifications"], ["support", "#/support"], ["settings", "#/settings"]];
   return h("div", null,
     h("header", null,
       h("div", { class: "brand", onclick: () => go("#/") }, h("img", { src: "icon.svg", alt: "" }), t("app_name")),
@@ -344,6 +344,7 @@ async function viewChild(cid, tab) {
     h("div", { class: "row between" },
       h("h1", null, c.name),
       h("div", { class: "row" },
+        h("button", { onclick: () => go("#/chat/child:" + cid), "data-chat-start": "" }, "💬 " + t("chat_message")),
         h("button", { onclick: () => Call.start(cid, c.name, false), "data-call-start": "voice" }, "📞 " + t("call_voice")),
         h("button", { onclick: () => Call.start(cid, c.name, true), "data-call-start": "video" }, "🎥 " + t("call_video")),
         c.locked ? h("button", { onclick: () => lockChild(cid, 0) }, t("unlock")) : h("button", { onclick: () => lockDialog(cid) }, t("lock_now")),
@@ -935,12 +936,15 @@ async function route() {
   const [page, a, b] = parts;
   if (page === "admin") return viewAdmin(a, b);
   if (store.token) Call.connect(); else Call.close();
+  if (page !== "chat") { Chat.conv = null; Chat.cleanup(); }
   if (!store.token && page !== "register") { if (page !== "login") history.replaceState(null, "", "#/login"); return viewAuth("login"); }
   if (!store.token) return viewAuth("register");
   try {
+    setTimeout(() => Chat.badge(), 0);
     switch (page) {
       case "login": case "register": return go("#/");
       case "child": return await viewChild(a, b);
+      case "chat": return a ? await Chat.view(decodeURIComponent(a)) : await Chat.viewList();
       case "requests": return await viewRequests();
       case "notifications": return await viewNotifications();
       case "settings": return await viewSettings();

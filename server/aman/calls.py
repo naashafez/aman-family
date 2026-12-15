@@ -88,6 +88,12 @@ class CallHub:
     def online(self, key: str) -> set[Peer]:
         return self.peers.get(key, set())
 
+    async def notify(self, keys: list[str], msg: dict) -> None:
+        """Tell every online app of these members about something new (e.g. a chat message)."""
+        for key in set(keys):
+            for p in list(self.online(key)):
+                await p.send(msg)
+
     def busy(self, keys: set[str]) -> bool:
         for c in self.calls.values():
             if c.caller.key in keys or (c.callee and c.callee.key in keys) or (not c.answered and c.targets & keys):

@@ -33,6 +33,8 @@ services:
       AMAN_TURN_SECRET: ${AMAN_TURN_SECRET:-${POSTGRES_PASSWORD}}
     volumes:
       - ./secrets:/run/secrets:ro
+      # end-to-end encrypted chat attachments (the server cannot open them)
+      - chat-files:/app/data/chat-files
 
   caddy:
     image: caddy:2-alpine
@@ -82,3 +84,4 @@ services:
 volumes:
   db-data:
   caddy-data:
+  chat-files:

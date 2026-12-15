@@ -247,6 +247,61 @@ class TicketMessage(Base):
     seq: Mapped[int] = mapped_column(BigInteger, default=lambda: time.time_ns() // 1000)
 
 
+class ChatKey(Base):
+    """Public key of one signed-in app (a parent's login or a child's phone) for end-to-end encrypted chat.
+    The private key never leaves that app; the server only stores and hands out public keys."""
+    __tablename__ = "chat_keys"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    family_id: Mapped[str] = mapped_column(ForeignKey("families.id", ondelete="CASCADE"), index=True)
+    member: Mapped[str] = mapped_column(String(48), index=True)  # acct:<account id> | child:<child id>
+    owner: Mapped[str] = mapped_column(String(80), unique=True)  # sess:<token hash> | dev:<device id>
+    public_key: Mapped[str] = mapped_column(Text)  # P-256 SubjectPublicKeyInfo, base64
+    created: Mapped[int] = mapped_column(Integer, default=now)
+
+
+class ChatMessage(Base):
+    """An encrypted message. The server sees who wrote to which conversation and when, never the content:
+    body is AES-GCM ciphertext, and keys holds the message key wrapped for each recipient key."""
+    __tablename__ = "chat_messages"
+    __table_args__ = (Index("ix_chat_conv_seq", "family_id", "conv", "seq"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    family_id: Mapped[str] = mapped_column(ForeignKey("families.id", ondelete="CASCADE"), index=True)
+    conv: Mapped[str] = mapped_column(String(48))  # family | child:<child id>
+    sender: Mapped[str] = mapped_column(String(48))  # acct:<id> | child:<id>
+    sender_name: Mapped[str] = mapped_column(String(80), default="")
+    sender_key: Mapped[str] = mapped_column(String(36), default="")
+    header: Mapped[str] = mapped_column(Text, default="{}")  # {"v":1,"eph":..,"iv":..}
+    body: Mapped[str] = mapped_column(Text, default="")
+    keys: Mapped[str] = mapped_column(Text, default="{}")  # {key id: wrapped key}
+    files: Mapped[str] = mapped_column(Text, default="[]")  # ids of encrypted attachments
+    deleted: Mapped[int] = mapped_column(Integer, default=0)
+    created: Mapped[int] = mapped_column(Integer, default=now)
+    seq: Mapped[int] = mapped_column(BigInteger, default=lambda: time.time_ns() // 1000)
+
+
+class ChatFile(Base):
+    """An encrypted attachment stored on disk; the key to open it is inside the encrypted message."""
+    __tablename__ = "chat_files"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    family_id: Mapped[str] = mapped_column(ForeignKey("families.id", ondelete="CASCADE"), index=True)
+    conv: Mapped[str] = mapped_column(String(48))
+    uploader: Mapped[str] = mapped_column(String(48))
+    size: Mapped[int] = mapped_column(Integer)
+    message_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    created: Mapped[int] = mapped_column(Integer, default=now)
+
+
+class ChatRead(Base):
+    """How far each member has read in a conversation, for unread badges."""
+    __tablename__ = "chat_reads"
+    __table_args__ = (UniqueConstraint("family_id", "conv", "member"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    family_id: Mapped[str] = mapped_column(ForeignKey("families.id", ondelete="CASCADE"), index=True)
+    conv: Mapped[str] = mapped_column(String(48))
+    member: Mapped[str] = mapped_column(String(48))
+    seq: Mapped[int] = mapped_column(BigInteger, default=0)
+
+
 def make_engine(url: str | None = None) -> Engine:
     url = url or os.environ.get("AMAN_DATABASE_URL") or "sqlite:///data/aman.db"
     parsed = make_url(url)

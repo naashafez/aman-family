@@ -1,38 +1,46 @@
 """AMAN FAMILY API server v2."""
 
 import hmac
+import logging
 import json
 import os
+import re
 import time
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Annotated, Callable
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+import anyio
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession
+from starlette.concurrency import run_in_threadpool
 
 from . import push
 from .calls import CallHub, ice_servers
 from .db import (
-    Account, Child, Device, Event, Family, Grant, Invite, Membership, PairingCode, Payment, Session,
-    Subscription, Task, Ticket, TicketMessage, TimeRequest, UnlockCode, UsageDay, make_engine, make_sessionmaker, now,
+    Account, ChatFile, ChatKey, ChatMessage, ChatRead, Child, Device, Event, Family, Grant, Invite, Membership, PairingCode, Payment, Session,
+    Subscription, Task, Ticket, TicketMessage, TimeRequest, UnlockCode, UsageDay, make_engine, make_sessionmaker, new_id, now,
 )
 from .schemas import (
     PLANS, AdminReply, CheckoutIn, MessageIn, TestPay, TicketIn,
     AppsBody, BonusBody, ChildIn, ChildPatch, Decision, DeviceEventBody, HealthBody, JoinFamily,
     LockBody, Login, PairBody, PinBody, Policy, Profile, PushToken, Register, RequestIn, TaskDecision,
     TaskIn, TaskSubmit, UnlockBody, UsageBody, default_policy,
+    ChatKeyIn, ChatReadIn, ChatSend,
 )
 from .security import (
     RateLimiter, digest, hash_password, hash_pin, new_numeric_code, new_token, verify_password,
 )
 
+log = logging.getLogger("aman")
 VERSION = "2.0.0"
 SESSION_TTL = 60 * 60 * 24 * 60
 PAIRING_TTL = 15 * 60
@@ -91,7 +99,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
             # the parent web dashboard: same-origin only, no inline script, not frameable
             resp.headers["Cache-Control"] = "no-cache"
             resp.headers["Content-Security-Policy"] = (
-                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; "
                 "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
             resp.headers["X-Frame-Options"] = "DENY"
         else:
@@ -310,6 +318,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         """Delete the account. An owner deletion removes the whole family and all its data."""
         if ctx.member.role == "owner":
             fid = ctx.family.id
+            chat_purge(db, fid)
             child_ids = db.scalars(select(Child.id).where(Child.family_id == fid)).all()
             for model in (UsageDay, Grant, TimeRequest, Task, PairingCode, UnlockCode, Device):
                 db.execute(delete(model).where(model.child_id.in_(child_ids)))
@@ -326,6 +335,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
             db.execute(delete(Account).where(Account.id.in_(members)))
             db.execute(delete(Family).where(Family.id == fid))
         else:
+            db.execute(delete(ChatKey).where(ChatKey.member == "acct:" + ctx.account.id))
             db.execute(delete(Session).where(Session.account_id == ctx.account.id))
             db.execute(delete(Membership).where(Membership.account_id == ctx.account.id))
             db.execute(delete(Account).where(Account.id == ctx.account.id))
@@ -442,6 +452,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
     @app.delete("/v1/children/{cid}", status_code=204)
     def delete_child(cid: str, ctx: Parent, db: Db):
         c = child_of(db, ctx, cid)
+        chat_purge(db, ctx.family.id, c.id)
         for model in (UsageDay, Grant, TimeRequest, Task, PairingCode, UnlockCode, Device):
             db.execute(delete(model).where(model.child_id == c.id))
         db.delete(c)
@@ -862,6 +873,309 @@ def create_app(database_url: str | None = None) -> FastAPI:
     @app.get("/v1/calls/ice")
     def calls_ice(ctx: Parent):
         return {"ice_servers": ice_servers("acct:" + ctx.account.id)}
+
+    # ------------------------------------------------------------ chat ----
+    # End-to-end encrypted family messages. Every signed-in app (a parent's login, a child's phone) has
+    # its own key pair and publishes only the public key. A message is encrypted once with a random key,
+    # and that key is wrapped for each recipient app; attachments are encrypted the same way before
+    # upload. The server relays and stores ciphertext it cannot read.
+    # Conversations: "family" (all parents and children) and "child:<id>" (that child and the parents).
+    def files_dir() -> Path:
+        return Path(os.environ.get("AMAN_FILES_DIR", "data/chat-files"))
+
+    def max_file() -> int:
+        return int(os.environ.get("AMAN_MAX_FILE_MB", "50")) * 1024 * 1024
+
+    chat_limiter = RateLimiter(120, 60)
+
+    class Me:
+        def __init__(self, family_id: str, member: str, owner: str, name: str, kind: str,
+                     child_id: str | None, peer: str):
+            self.family_id, self.member, self.owner, self.name = family_id, member, owner, name
+            self.kind, self.child_id, self.peer = kind, child_id, peer
+
+    def chat_me(db: Db, authorization: Annotated[str | None, Header()] = None) -> Me:
+        if authorization and authorization.startswith("Bearer d_"):
+            d = device(db, authorization)
+            c = db.get(Child, d.child_id)
+            return Me(c.family_id, "child:" + c.id, "dev:" + d.id, c.name, "child", c.id, "dev:" + d.id)
+        ctx = parent(db, authorization)
+        return Me(ctx.family.id, "acct:" + ctx.account.id, "sess:" + ctx.session.token_hash, ctx.account.name,
+                  "parent", None, "acct:" + ctx.account.id)
+
+    Member = Annotated[Me, Depends(chat_me)]
+
+    def conv_ok(db: DbSession, me: Me, conv: str) -> str:
+        if conv == "family":
+            return conv
+        if not conv.startswith("child:"):
+            fail("not_found", 404)
+        cid = conv[6:]
+        if me.kind == "child" and cid != me.child_id:
+            fail("not_found", 404)
+        c = db.get(Child, cid)
+        if not c or c.family_id != me.family_id:
+            fail("not_found", 404)
+        return conv
+
+    def conv_members(db: DbSession, family_id: str, conv: str) -> list[str]:
+        out = ["acct:" + a for a in db.scalars(select(Membership.account_id).where(Membership.family_id == family_id))]
+        if conv == "family":
+            out += ["child:" + c for c in db.scalars(select(Child.id).where(Child.family_id == family_id))]
+        else:
+            out.append(conv)
+        return out
+
+    def live_keys(db: DbSession, family_id: str, members: list[str]) -> list[ChatKey]:
+        """Keys of apps that are still signed in: expired logins and unpaired phones drop out."""
+        keys = db.scalars(select(ChatKey).where(ChatKey.family_id == family_id, ChatKey.member.in_(members))).all()
+        out = []
+        for k in keys:
+            if k.owner.startswith("sess:"):
+                s = db.get(Session, k.owner[5:])
+                if s and s.expires > now():
+                    out.append(k)
+            elif k.owner.startswith("dev:"):
+                d = db.get(Device, k.owner[4:])
+                if d and not d.revoked:
+                    out.append(k)
+        return out
+
+    def peers_of(db: DbSession, members: list[str]) -> tuple[list[str], list[str]]:
+        """Hub keys and push tokens for these members."""
+        keys, tokens = [], []
+        accs = [m[5:] for m in members if m.startswith("acct:")]
+        kids = [m[6:] for m in members if m.startswith("child:")]
+        keys += ["acct:" + a for a in accs]
+        tokens += db.scalars(select(Session.push_token).where(Session.account_id.in_(accs),
+                             Session.push_token.is_not(None), Session.expires > now())).all()
+        for d in db.scalars(select(Device).where(Device.child_id.in_(kids), Device.revoked == 0)):
+            keys.append("dev:" + d.id)
+            if d.push_token:
+                tokens.append(d.push_token)
+        return keys, list(set(tokens))
+
+    def conv_title(db: DbSession, conv: str) -> str:
+        if conv == "family":
+            return ""
+        c = db.get(Child, conv[6:])
+        return c.name if c else ""
+
+    def message_json(m: ChatMessage, key_ids: set[str]) -> dict:
+        keys = loads(m.keys, {})
+        mine = next((keys[k] for k in key_ids if k in keys), None)
+        return {"id": m.id, "conv": m.conv, "seq": m.seq, "created": m.created, "sender": m.sender,
+                "sender_name": m.sender_name, "sender_key": m.sender_key, "deleted": bool(m.deleted),
+                "header": loads(m.header, {}) if not m.deleted else None,
+                "body": m.body if not m.deleted and mine else None, "key": mine if not m.deleted else None,
+                "files": loads(m.files, []) if not m.deleted else []}
+
+    def my_key_ids(db: DbSession, me: Me) -> set[str]:
+        k = db.scalar(select(ChatKey).where(ChatKey.owner == me.owner))
+        return {k.id} if k else set()
+
+    def notify(members: list[str], keys: list[str], tokens: list[str], msg: dict) -> None:
+        try:
+            anyio.from_thread.run(hub.notify, keys, msg)
+        except Exception:  # noqa: BLE001 - a live notice is best effort; apps also poll
+            log.warning("chat notice failed", exc_info=True)
+        push.push_async(tokens, {"type": "chat", "conv": msg.get("conv", "")})
+
+    @app.put("/v1/chat/key")
+    def chat_key(body: ChatKeyIn, me: Member, db: Db):
+        k = db.scalar(select(ChatKey).where(ChatKey.owner == me.owner))
+        if k and k.public_key == body.public_key:
+            return {"key_id": k.id}
+        if k:  # a new key for this app (e.g. data cleared): old messages stay unreadable for it
+            db.delete(k)
+            db.flush()
+        k = ChatKey(family_id=me.family_id, member=me.member, owner=me.owner, public_key=body.public_key)
+        db.add(k)
+        db.commit()
+        return {"key_id": k.id}
+
+    @app.get("/v1/chat/conversations")
+    def chat_conversations(me: Member, db: Db):
+        convs = ["family"]
+        if me.kind == "child":
+            convs.append("child:" + me.child_id)
+        else:
+            convs += ["child:" + c for c in db.scalars(select(Child.id).where(Child.family_id == me.family_id)
+                                                     .order_by(Child.created))]
+        out = []
+        for conv in convs:
+            last = db.scalar(select(ChatMessage).where(ChatMessage.family_id == me.family_id, ChatMessage.conv == conv)
+                             .order_by(ChatMessage.seq.desc()).limit(1))
+            r = db.scalar(select(ChatRead).where(ChatRead.family_id == me.family_id, ChatRead.conv == conv,
+                                                 ChatRead.member == me.member))
+            read = r.seq if r else 0
+            unread = db.scalar(select(func.count()).select_from(ChatMessage).where(
+                ChatMessage.family_id == me.family_id, ChatMessage.conv == conv, ChatMessage.seq > read,
+                ChatMessage.sender != me.member, ChatMessage.deleted == 0)) or 0
+            out.append({"id": conv, "title": conv_title(db, conv), "last_seq": last.seq if last else 0,
+                        "last_at": last.created if last else 0, "last_sender": last.sender_name if last else "",
+                        "unread": unread})
+        return {"conversations": out, "me": me.member}
+
+    @app.get("/v1/chat/recipients")
+    def chat_recipients(conv: str, me: Member, db: Db):
+        conv = conv_ok(db, me, conv)
+        keys = live_keys(db, me.family_id, conv_members(db, me.family_id, conv))
+        return {"keys": [{"key_id": k.id, "member": k.member, "public_key": k.public_key} for k in keys]}
+
+    @app.get("/v1/chat/messages")
+    def chat_messages(conv: str, me: Member, db: Db, after: int = 0, before: int = 0, limit: int = 50):
+        conv = conv_ok(db, me, conv)
+        q = select(ChatMessage).where(ChatMessage.family_id == me.family_id, ChatMessage.conv == conv)
+        if after:
+            rows = db.scalars(q.where(ChatMessage.seq > after).order_by(ChatMessage.seq).limit(min(limit, 200))).all()
+        else:
+            if before:
+                q = q.where(ChatMessage.seq < before)
+            rows = list(reversed(db.scalars(q.order_by(ChatMessage.seq.desc()).limit(min(limit, 200))).all()))
+        ids = my_key_ids(db, me)
+        return {"messages": [message_json(m, ids) for m in rows]}
+
+    @app.post("/v1/chat/messages")
+    def chat_send(body: ChatSend, me: Member, db: Db):
+        if not chat_limiter.allow(me.owner):
+            fail("rate_limited", 429)
+        conv = conv_ok(db, me, body.conv)
+        sender = db.scalar(select(ChatKey).where(ChatKey.owner == me.owner))
+        if not sender:
+            fail("no_key", 409)
+        members = conv_members(db, me.family_id, conv)
+        valid = {k.id for k in live_keys(db, me.family_id, members)}
+        keys = {k: w for k, w in body.keys.items() if k in valid}
+        if sender.id not in keys:
+            fail("invalid_input", 422)
+        files = []
+        for fid in body.files:
+            f = db.get(ChatFile, fid)
+            if not f or f.family_id != me.family_id or f.conv != conv or f.uploader != me.member or f.message_id:
+                fail("not_found", 404)
+            files.append(f)
+        m = ChatMessage(family_id=me.family_id, conv=conv, sender=me.member, sender_name=me.name,
+                        sender_key=sender.id, header=body.header.model_dump_json(), body=body.body,
+                        keys=json.dumps(keys), files=json.dumps([f.id for f in files]))
+        db.add(m)
+        db.flush()
+        for f in files:
+            f.message_id = m.id
+        read = db.scalar(select(ChatRead).where(ChatRead.family_id == me.family_id, ChatRead.conv == conv,
+                                                ChatRead.member == me.member))
+        if read:
+            read.seq = max(read.seq, m.seq)
+        else:
+            db.add(ChatRead(family_id=me.family_id, conv=conv, member=me.member, seq=m.seq))
+        db.commit()
+        hub_keys, tokens = peers_of(db, [x for x in members if x != me.member])
+        own, _ = peers_of(db, [me.member])  # the sender's other apps
+        notify(members, hub_keys + own, tokens,
+               {"t": "chat", "conv": conv, "seq": m.seq, "from": me.name, "sender": me.member})
+        return message_json(m, {sender.id})
+
+    @app.delete("/v1/chat/messages/{mid}", status_code=204)
+    def chat_delete(mid: str, me: Member, db: Db):
+        """Delete for everyone: the sender can delete their own messages, a parent any message."""
+        m = db.get(ChatMessage, mid)
+        if not m or m.family_id != me.family_id:
+            fail("not_found", 404)
+        conv_ok(db, me, m.conv)
+        if m.sender != me.member and me.kind != "parent":
+            fail("forbidden", 403)
+        for f in db.scalars(select(ChatFile).where(ChatFile.message_id == m.id)):
+            (files_dir() / f.id).unlink(missing_ok=True)
+            db.delete(f)
+        m.deleted, m.body, m.keys, m.header, m.files = 1, "", "{}", "{}", "[]"
+        db.commit()
+        hub_keys, _ = peers_of(db, conv_members(db, me.family_id, m.conv))
+        notify([], hub_keys, [], {"t": "chat", "conv": m.conv, "seq": m.seq, "deleted": m.id})
+
+    @app.post("/v1/chat/read", status_code=204)
+    def chat_read(body: ChatReadIn, me: Member, db: Db):
+        conv_ok(db, me, body.conv)
+        r = db.scalar(select(ChatRead).where(ChatRead.family_id == me.family_id, ChatRead.conv == body.conv,
+                                             ChatRead.member == me.member))
+        if r:
+            r.seq = max(r.seq, body.seq)
+        else:
+            db.add(ChatRead(family_id=me.family_id, conv=body.conv, member=me.member, seq=body.seq))
+        db.commit()
+
+    @app.post("/v1/chat/files")
+    async def chat_upload(request: Request, conv: str, authorization: Annotated[str | None, Header()] = None):
+        """Upload one encrypted attachment (raw bytes). It is attached when the message is sent."""
+        if not re.match(r"^(family|child:[0-9a-f-]{36})$", conv):
+            fail("invalid_input", 422)
+
+        def check():
+            with Sessions() as db:
+                me = chat_me(db, authorization)
+                conv_ok(db, me, conv)
+                return me
+        me = await run_in_threadpool(check)
+        if not chat_limiter.allow(me.owner):
+            fail("rate_limited", 429)
+        declared = request.headers.get("content-length")
+        if declared and declared.isdigit() and int(declared) > max_file():
+            fail("too_large", 413)
+        files_dir().mkdir(parents=True, exist_ok=True)
+        fid = new_id()
+        tmp = files_dir() / (fid + ".part")
+        size, limit = 0, max_file()
+        try:
+            with open(tmp, "wb") as out:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > limit:
+                        fail("too_large", 413)
+                    out.write(chunk)
+            if size < 28:  # an AES-GCM IV and tag at least
+                fail("invalid_input", 422)
+            tmp.rename(files_dir() / fid)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+        def save():
+            with Sessions() as db:
+                cutoff = now() - 24 * 3600  # uploads never attached to a message are dropped after a day
+                for old in db.scalars(select(ChatFile).where(ChatFile.message_id.is_(None), ChatFile.created < cutoff)):
+                    (files_dir() / old.id).unlink(missing_ok=True)
+                    db.delete(old)
+                db.add(ChatFile(id=fid, family_id=me.family_id, conv=conv, uploader=me.member, size=size))
+                db.commit()
+        await run_in_threadpool(save)
+        return {"id": fid, "size": size}
+
+    @app.get("/v1/chat/files/{fid}")
+    def chat_download(fid: str, me: Member, db: Db):
+        f = db.get(ChatFile, fid)
+        if not f or f.family_id != me.family_id or not (f.message_id or f.uploader == me.member):
+            fail("not_found", 404)
+        conv_ok(db, me, f.conv)
+        path = files_dir() / f.id
+        if not path.exists():
+            fail("not_found", 404)
+        return FileResponse(path, media_type="application/octet-stream")
+
+    def chat_purge(db: DbSession, family_id: str, child_id: str | None = None) -> None:
+        """Remove a family's (or one child's) chat data, files on disk included."""
+        fq = select(ChatFile).where(ChatFile.family_id == family_id)
+        mq = delete(ChatMessage).where(ChatMessage.family_id == family_id)
+        kq = delete(ChatKey).where(ChatKey.family_id == family_id)
+        rq = delete(ChatRead).where(ChatRead.family_id == family_id)
+        if child_id:
+            conv = "child:" + child_id
+            fq = fq.where(ChatFile.conv == conv)
+            mq = mq.where(ChatMessage.conv == conv)
+            kq = kq.where(ChatKey.member == conv)
+            rq = rq.where(or_(ChatRead.conv == conv, ChatRead.member == conv))
+        for f in db.scalars(fq):
+            (files_dir() / f.id).unlink(missing_ok=True)
+            db.delete(f)
+        for q in (mq, kq, rq):
+            db.execute(q)
 
     # --------------------------------------------------------- support ----
     def ticket_json(t: Ticket, messages: list[TicketMessage] | None = None, family_name: str = "") -> dict:

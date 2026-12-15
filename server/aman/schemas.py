@@ -334,3 +334,40 @@ class UnlockBody(Strict):
     @classmethod
     def _code(cls, v):
         return ascii_digits(v) if isinstance(v, str) else v
+
+
+# ------------------------------------------------------------------ chat ----
+# End-to-end encrypted: the server stores ciphertext and wrapped keys it cannot open.
+B64 = r"^[A-Za-z0-9+/=_-]*$"
+CONV = r"^(family|child:[0-9a-f-]{36})$"
+
+
+class ChatKeyIn(Strict):
+    public_key: str = Field(min_length=40, max_length=400, pattern=B64)
+
+
+class ChatHeader(Strict):
+    v: Literal[1] = 1
+    eph: str = Field(min_length=40, max_length=400, pattern=B64)  # sender's one-time public key
+    iv: str = Field(min_length=12, max_length=32, pattern=B64)
+
+
+class ChatSend(Strict):
+    conv: str = Field(pattern=CONV)
+    header: ChatHeader
+    body: str = Field(min_length=16, max_length=256 * 1024, pattern=B64)
+    keys: dict[str, str] = Field(min_length=1, max_length=100)
+    files: list[str] = Field(default_factory=list, max_length=10)
+
+    @field_validator("keys")
+    @classmethod
+    def _keys(cls, v: dict[str, str]) -> dict[str, str]:
+        for k, w in v.items():
+            if len(k) > 36 or not 20 <= len(w) <= 200 or not re.match(B64, w):
+                raise ValueError("bad wrapped key")
+        return v
+
+
+class ChatReadIn(Strict):
+    conv: str = Field(pattern=CONV)
+    seq: int = Field(ge=0)

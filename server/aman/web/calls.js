@@ -32,6 +32,9 @@ const Call = {
         this.ready = true; this.retry = 2000;
         if (this.queued) { this.send(this.queued); this.queued = null; }
         break;
+      case "chat":
+        if (typeof Chat !== "undefined") Chat.onNotice(m);
+        break;
       case "calling":
         if (s && s.phase === "outgoing") { s.id = m.call; this.ice = m.ice || []; }
         break;

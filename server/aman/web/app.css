@@ -77,3 +77,20 @@ select{max-width:150px}
 .call button.pri{background:#1e8e3e}
 .call button.bad{background:#d93025}
 @media (max-width:640px){.call,.call.has-video{inset:0;width:auto;height:auto;max-width:none;border-radius:0}}
+
+/* chat */
+.chat{display:flex;flex-direction:column;gap:8px;padding:0;overflow:hidden}
+.chat-list{height:min(62vh,640px);overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:8px}
+.bubble{max-width:min(78%,520px);align-self:flex-start;background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:8px 12px}
+.bubble.mine{align-self:flex-end;background:var(--pri2)}
+.bubble .who{font-size:12px;font-weight:600;color:var(--pri)}
+.bubble .txt{white-space:pre-wrap;overflow-wrap:anywhere}
+.bubble .when{font-size:11px;color:var(--muted);display:flex;gap:8px;justify-content:flex-end;align-items:center}
+.bubble img,.bubble video{max-width:100%;max-height:340px;border-radius:10px;display:block;margin-top:4px;cursor:pointer}
+.att{margin-top:4px}
+button.link{border:0;background:none;padding:0 4px;color:var(--muted);cursor:pointer}
+.chat-compose{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line);align-items:flex-end}
+.chat-compose textarea{flex:1;resize:vertical;min-height:40px;max-height:160px}
+.chat-status{padding:0 16px}
+.chat-row{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:start}
+.badge{background:var(--pri);color:#fff;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700}

@@ -5,6 +5,9 @@ RUN useradd --system --uid 10001 aman
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY aman ./aman
+# encrypted chat attachments live here (a volume in docker-compose)
+RUN mkdir -p /app/data/chat-files && chown -R aman /app/data
+ENV AMAN_FILES_DIR=/app/data/chat-files
 USER aman
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
