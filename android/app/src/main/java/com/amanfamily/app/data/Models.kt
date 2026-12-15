@@ -50,6 +50,7 @@ data class Policy(
     val schedules: List<Schedule> = emptyList(),
     val web: WebPolicy = WebPolicy(),
     @SerialName("lock_until") val lockUntil: Long? = null,
+    @SerialName("lock_full") val lockFull: Boolean = false,
     val paused: Boolean = false,
     @SerialName("uninstall_protection") val uninstallProtection: Boolean = true,
 )
@@ -176,6 +177,13 @@ data class TimeRequest(
     @SerialName("granted_minutes") val grantedMinutes: Int = 0,
     val day: String = "",
     val created: Long = 0,
+)
+
+@Serializable
+data class DecideResult(
+    val status: String = "",
+    @SerialName("unlock_code") val unlockCode: String? = null,
+    val expires: Long = 0,
 )
 
 @Serializable

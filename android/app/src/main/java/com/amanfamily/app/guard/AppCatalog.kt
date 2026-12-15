@@ -41,6 +41,11 @@ class AppCatalog(private val context: Context) {
 
     fun isEssential(pkg: String): Boolean = pkg in essentialCache || pkg in ALWAYS_ESSENTIAL
     fun isKeyboard(pkg: String): Boolean = pkg in keyboardCache
+
+    /** Phone and in-call screens: they stay open even under a full lock, for emergencies. */
+    fun isCallApp(pkg: String): Boolean = pkg in CALL_APPS || pkg == dialerPackage || pkg.endsWith(".incallui")
+    private val dialerPackage: String? get() =
+        runCatching { context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage }.getOrNull()
     fun isSettings(pkg: String): Boolean = pkg in SETTINGS || pkg in INSTALLERS
     val launchers: Set<String> get() = essentialCache.intersect(homePackages())
 
@@ -92,6 +97,12 @@ class AppCatalog(private val context: Context) {
     }
 
     companion object {
+        val CALL_APPS = setOf(
+            "android", "com.android.phone", "com.android.server.telecom", "com.android.emergency",
+            "com.google.android.apps.safetyhub", "com.android.incallui", "com.google.android.dialer",
+            "com.android.dialer", "com.samsung.android.incallui", "com.samsung.android.dialer",
+            "com.miui.voip", "com.android.contacts",
+        )
         val ALWAYS_ESSENTIAL = setOf(
             "android", "com.android.systemui", "com.android.phone", "com.android.server.telecom",
             "com.android.emergency", "com.google.android.apps.safetyhub", "com.android.incallui",

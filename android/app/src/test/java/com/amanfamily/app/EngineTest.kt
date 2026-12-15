@@ -201,4 +201,15 @@ class EngineTest {
         payload.copyInto(p, 28)
         return p
     }
+
+    @Test fun fullLockCoversHomeScreenButNotCalls() {
+        val p = Policy(dailyLimitMinutes = null, lockUntil = 2_000L, lockFull = true)
+        val launcher = PolicyEngine.decide(input(p), "com.miui.home", "other", essential = true)
+        assertEquals(BlockReason.FULL_LOCK, launcher.reason)
+        assertTrue(PolicyEngine.decide(input(p), "com.android.incallui", "other", true, callApp = true).allowed)
+        // The parent PIN, an expired lock or a normal lock leave the home screen alone.
+        assertTrue(PolicyEngine.decide(input(p, pin = 2_000_000L), "com.miui.home", "other", true).allowed)
+        assertTrue(PolicyEngine.decide(input(p.copy(lockUntil = 999L)), "com.miui.home", "other", true).allowed)
+        assertTrue(PolicyEngine.decide(input(p.copy(lockFull = false)), "com.miui.home", "other", true).allowed)
+    }
 }

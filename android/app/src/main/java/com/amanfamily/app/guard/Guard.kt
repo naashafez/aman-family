@@ -29,7 +29,15 @@ class Guard private constructor(context: Context) {
     fun decide(pkg: String): Decision {
         val input = input() ?: return Decision.ALLOW
         catalog.refreshIfStale()
-        return PolicyEngine.decide(input, pkg, catalog.category(pkg), catalog.isEssential(pkg))
+        return PolicyEngine.decide(input, pkg, catalog.category(pkg), catalog.isEssential(pkg), catalog.isCallApp(pkg))
+    }
+
+    /** True while the parent's full lock covers the whole phone. */
+    fun fullLock(): Boolean {
+        val s = app.prefs.state.value ?: return false
+        val now = System.currentTimeMillis()
+        return PolicyEngine.fullLockActive(EngineInput(s.policy, LocalDateTime.now(), now, 0, emptyMap(), emptyList(),
+            app.prefs.pinUnlockedUntil.value))
     }
 
     /** Remaining minutes today across all apps, or null when unlimited. */

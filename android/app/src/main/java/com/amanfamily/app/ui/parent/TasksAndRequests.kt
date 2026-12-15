@@ -39,6 +39,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.height
 import androidx.navigation.NavHostController
 import com.amanfamily.app.AmanApp
 import com.amanfamily.app.R
@@ -167,6 +170,36 @@ fun RequestsScreen(nav: NavHostController) {
 private fun RequestCard(r: TimeRequest, act: Actions, reload: () -> Unit) {
     val app = AmanApp.get(LocalContext.current)
     var minutes by remember(r.id) { mutableIntStateOf(r.minutes) }
+    var shownCode by remember(r.id) { mutableStateOf<String?>(null) }
+    if (r.kind == "unlock_code") {
+        SectionCard {
+            Text(r.childName, style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.req_unlock_code))
+            Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(r.created * 1000)), style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { act.run { shownCode = app.parentApi.decide(r.id, true, null).unlockCode } },
+                    modifier = Modifier.weight(1f)) { Text(stringResource(R.string.give_unlock_code)) }
+                OutlinedButton(onClick = { act.run(onSuccess = reload) { app.parentApi.decide(r.id, false, null) } },
+                    modifier = Modifier.weight(1f)) { Text(stringResource(R.string.deny)) }
+            }
+        }
+        shownCode?.let { code ->
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text(stringResource(R.string.unlock_code_title)) },
+                text = {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                        Text("\u2066" + code.chunked(3).joinToString(" ") + "\u2069", fontSize = 40.sp,
+                            fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.height(8.dp))
+                        Text(stringResource(R.string.unlock_code_msg, r.childName), style = MaterialTheme.typography.bodyMedium)
+                    }
+                },
+                confirmButton = { TextButton(onClick = { shownCode = null; reload() }) { Text(stringResource(R.string.done)) } },
+            )
+        }
+        return
+    }
     SectionCard {
         Text(r.childName, style = MaterialTheme.typography.titleLarge)
         Text(if (r.kind == "unblock_app") stringResource(R.string.req_unblock, r.`package` ?: "")

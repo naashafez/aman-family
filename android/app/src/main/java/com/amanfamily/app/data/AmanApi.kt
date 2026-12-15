@@ -34,7 +34,8 @@ class AmanApi(val client: ApiClient) {
 
     suspend fun deleteChild(id: String) = client.send("DELETE", "/v1/children/$id")
     suspend fun savePolicy(id: String, policy: Policy): PolicyResponse = client.put("/v1/children/$id/policy", policy)
-    suspend fun lock(id: String, minutes: Int) = client.send("POST", "/v1/children/$id/lock", mapOf("minutes" to minutes))
+    suspend fun lock(id: String, minutes: Int, full: Boolean = false) =
+        client.send("POST", "/v1/children/$id/lock", mapOf("minutes" to minutes, "full" to full))
     suspend fun bonus(id: String, minutes: Int) = client.send("POST", "/v1/children/$id/bonus", mapOf("minutes" to minutes))
     suspend fun pairingCode(id: String): CodeResponse = client.post("/v1/children/$id/pairing-code")
     suspend fun usage(id: String, days: Int = 7): UsageReport = client.get("/v1/children/$id/usage?days=$days")
@@ -42,8 +43,8 @@ class AmanApi(val client: ApiClient) {
 
     // ---- parent: requests, tasks, notifications
     suspend fun requests(status: String = "pending"): RequestsResponse = client.get("/v1/requests?status=$status")
-    suspend fun decide(id: String, approve: Boolean, minutes: Int?) =
-        client.send("POST", "/v1/requests/$id/decide", mapOf("approve" to approve, "minutes" to minutes))
+    suspend fun decide(id: String, approve: Boolean, minutes: Int?): DecideResult =
+        client.post("/v1/requests/$id/decide", mapOf("approve" to approve, "minutes" to minutes))
 
     suspend fun tasks(childId: String): TasksResponse = client.get("/v1/children/$childId/tasks")
     suspend fun addTask(childId: String, title: String, rewardMinutes: Int, rewardPoints: Int) =
@@ -72,6 +73,9 @@ class AmanApi(val client: ApiClient) {
 
     suspend fun requestTime(kind: String, minutes: Int, pkg: String?, reason: String) =
         client.send("POST", "/v1/device/requests", mapOf("kind" to kind, "minutes" to minutes, "package" to pkg, "reason" to reason))
+
+    /** Opens a locked phone with the one-time code the parent created on request. */
+    suspend fun unlockWithCode(code: String) = client.send("POST", "/v1/device/unlock", mapOf("code" to code))
 
     suspend fun withdrawRequest(id: String) = client.send("DELETE", "/v1/device/requests/$id")
     suspend fun submitTask(id: String, note: String) = client.send("POST", "/v1/device/tasks/$id/submit", mapOf("note" to note))

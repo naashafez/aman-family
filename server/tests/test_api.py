@@ -360,3 +360,44 @@ def test_pairing_accepts_arabic_indic_digits(client):
     arabic = "".join("٠١٢٣٤٥٦٧٨٩"[int(c)] for c in code)
     r = client.post("/v1/device/pair", json={"code": arabic, "name": "Phone"})
     assert r.status_code == 201, r.text
+
+
+def test_full_lock_and_unlock_code_on_request(client):
+    tok = register(client)
+    cid = add_child(client, tok)
+    dtok = pair(client, tok, cid)["token"]
+    client.post(f"/v1/children/{cid}/lock", json={"minutes": 60, "full": True}, headers=H(tok))
+    pol = client.get("/v1/device/state", headers=H(dtok)).json()["policy"]
+    assert pol["lock_full"] is True and pol["lock_until"]
+    # No code exists until the child asks for one.
+    assert client.post("/v1/device/unlock", json={"code": "123456"}, headers=H(dtok)).status_code == 404
+    rid = client.post("/v1/device/requests", json={"kind": "unlock_code"}, headers=H(dtok)).json()["id"]
+    rid = client.post("/v1/device/requests", json={"kind": "unlock_code"}, headers=H(dtok)).json()["id"]
+    pend = client.get("/v1/requests", headers=H(tok)).json()["requests"]
+    assert [r["kind"] for r in pend] == ["unlock_code"]  # asking twice keeps one request
+    r = client.post(f"/v1/requests/{rid}/decide", json={"approve": True}, headers=H(tok)).json()
+    code = r["unlock_code"]
+    assert len(code) == 6 and r["status"] == "approved"
+    wrong = "%06d" % ((int(code) + 1) % 1_000_000)
+    assert client.post("/v1/device/unlock", json={"code": wrong}, headers=H(dtok)).status_code == 404
+    arabic = "".join("٠١٢٣٤٥٦٧٨٩"[int(ch)] for ch in code)
+    r = client.post("/v1/device/unlock", json={"code": arabic}, headers=H(dtok))
+    assert r.status_code == 200, r.text
+    assert r.json()["policy"]["lock_until"] is None and r.json()["policy"]["lock_full"] is False
+    assert client.get(f"/v1/children/{cid}", headers=H(tok)).json()["locked"] is False
+    # Single use.
+    assert client.post("/v1/device/unlock", json={"code": code}, headers=H(dtok)).status_code == 404
+
+
+def test_unlock_code_dies_after_five_wrong_guesses(client):
+    tok = register(client)
+    cid = add_child(client, tok)
+    dtok = pair(client, tok, cid)["token"]
+    client.post(f"/v1/children/{cid}/lock", json={"minutes": 60, "full": True}, headers=H(tok))
+    rid = client.post("/v1/device/requests", json={"kind": "unlock_code"}, headers=H(dtok)).json()["id"]
+    code = client.post(f"/v1/requests/{rid}/decide", json={"approve": True}, headers=H(tok)).json()["unlock_code"]
+    wrong = "%06d" % ((int(code) + 1) % 1_000_000)
+    for _ in range(5):
+        client.post("/v1/device/unlock", json={"code": wrong}, headers=H(dtok))
+    assert client.post("/v1/device/unlock", json={"code": code}, headers=H(dtok)).status_code == 404
+    assert client.get(f"/v1/children/{cid}", headers=H(tok)).json()["locked"] is True

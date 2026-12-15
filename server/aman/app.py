@@ -20,13 +20,13 @@ from sqlalchemy.orm import Session as DbSession
 from . import push
 from .db import (
     Account, Child, Device, Event, Family, Grant, Invite, Membership, PairingCode, Payment, Session,
-    Subscription, Task, Ticket, TicketMessage, TimeRequest, UsageDay, make_engine, make_sessionmaker, now,
+    Subscription, Task, Ticket, TicketMessage, TimeRequest, UnlockCode, UsageDay, make_engine, make_sessionmaker, now,
 )
 from .schemas import (
     PLANS, AdminReply, CheckoutIn, MessageIn, TestPay, TicketIn,
     AppsBody, BonusBody, ChildIn, ChildPatch, Decision, DeviceEventBody, HealthBody, JoinFamily,
     LockBody, Login, PairBody, PinBody, Policy, Profile, PushToken, Register, RequestIn, TaskDecision,
-    TaskIn, TaskSubmit, UsageBody, default_policy,
+    TaskIn, TaskSubmit, UnlockBody, UsageBody, default_policy,
 )
 from .security import (
     RateLimiter, digest, hash_password, hash_pin, new_numeric_code, new_token, verify_password,
@@ -66,6 +66,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
     Sessions = make_sessionmaker(engine)
     login_limiter = RateLimiter(10, 300)
     code_limiter = RateLimiter(10, 300)
+    UNLOCK_CODE_TTL = 10 * 60
 
     app = FastAPI(title="AMAN FAMILY API", version=VERSION, docs_url="/docs", redoc_url=None)
     app.state.engine = engine
@@ -309,7 +310,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         if ctx.member.role == "owner":
             fid = ctx.family.id
             child_ids = db.scalars(select(Child.id).where(Child.family_id == fid)).all()
-            for model in (UsageDay, Grant, TimeRequest, Task, PairingCode, Device):
+            for model in (UsageDay, Grant, TimeRequest, Task, PairingCode, UnlockCode, Device):
                 db.execute(delete(model).where(model.child_id.in_(child_ids)))
             db.execute(delete(Child).where(Child.family_id == fid))
             db.execute(delete(Event).where(Event.family_id == fid))
@@ -440,7 +441,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
     @app.delete("/v1/children/{cid}", status_code=204)
     def delete_child(cid: str, ctx: Parent, db: Db):
         c = child_of(db, ctx, cid)
-        for model in (UsageDay, Grant, TimeRequest, Task, PairingCode, Device):
+        for model in (UsageDay, Grant, TimeRequest, Task, PairingCode, UnlockCode, Device):
             db.execute(delete(model).where(model.child_id == c.id))
         db.delete(c)
         emit(db, ctx.family.id, "child_removed", cid, {"name": c.name}, ctx.account.id)
@@ -465,9 +466,12 @@ def create_app(database_url: str | None = None) -> FastAPI:
         c = child_of(db, ctx, cid)
         p = Policy.model_validate(loads(c.policy, {}))
         p.lock_until = now() + body.minutes * 60 if body.minutes else None
+        p.lock_full = bool(body.minutes and body.full)
         save_policy(db, c, p)
+        if not body.minutes:
+            db.execute(delete(UnlockCode).where(UnlockCode.child_id == c.id))
         emit(db, ctx.family.id, "locked" if body.minutes else "unlocked", c.id,
-             {"minutes": body.minutes}, ctx.account.id)
+             {"minutes": body.minutes, "full": p.lock_full}, ctx.account.id)
         db.commit()
         poke(db, c.id)
         return {"lock_until": p.lock_until, "version": c.policy_version}
@@ -560,14 +564,24 @@ def create_app(database_url: str | None = None) -> FastAPI:
             fail("already_decided", 409)
         r.status = "approved" if body.approve else "denied"
         r.decided, r.decided_by = now(), ctx.account.id
-        if body.approve:
+        out_code = None
+        if body.approve and r.kind == "unlock_code":
+            # The code exists only because the child asked; the parent reads it out to the child.
+            out_code = new_numeric_code(6)
+            db.execute(delete(UnlockCode).where(UnlockCode.child_id == c.id))
+            db.add(UnlockCode(child_id=c.id, code_hash=digest(f"unlock:{c.id}:{out_code}"),
+                              expires=now() + UNLOCK_CODE_TTL))
+        elif body.approve:
             r.granted_minutes = body.minutes or r.minutes
             grant(db, c, r.granted_minutes, "request", r.package if r.kind == "unblock_app" else None)
         emit(db, ctx.family.id, "request_" + r.status, c.id,
-             {"minutes": r.granted_minutes, "package": r.package}, ctx.account.id)
+             {"minutes": r.granted_minutes, "package": r.package, "kind": r.kind}, ctx.account.id)
         db.commit()
         poke(db, c.id)
-        return request_json(r, c.name)
+        out = request_json(r, c.name)
+        if out_code:
+            out["unlock_code"], out["expires"] = out_code, now() + UNLOCK_CODE_TTL
+        return out
 
     @app.get("/v1/children/{cid}/tasks")
     def list_tasks(cid: str, ctx: Parent, db: Db):
@@ -715,14 +729,43 @@ def create_app(database_url: str | None = None) -> FastAPI:
             fail("too_many_pending", 429)
         if body.kind == "unblock_app" and not body.package:
             fail("package_required", 422)
+        if body.kind == "unlock_code":
+            # One open unlock request at a time; asking again just reminds the parent.
+            db.execute(delete(TimeRequest).where(TimeRequest.child_id == c.id, TimeRequest.kind == "unlock_code",
+                                                 TimeRequest.status == "pending"))
         r = TimeRequest(child_id=c.id, device_id=d.id, kind=body.kind, minutes=body.minutes,
                         package=body.package, reason=body.reason, day=local_day(d.timezone))
         db.add(r)
         emit(db, c.family_id, "time_request", c.id, {"minutes": r.minutes, "reason": r.reason,
-                                                       "package": r.package}, "device:" + d.id,
-             alert=True, title="AMAN", body=f"{c.name}: +{r.minutes}")
+                                                       "package": r.package, "kind": r.kind}, "device:" + d.id,
+             alert=True, title="AMAN",
+             body=f"{c.name}: 🔑" if r.kind == "unlock_code" else f"{c.name}: +{r.minutes}")
         db.commit()
         return request_json(r, c.name)
+
+    @app.post("/v1/device/unlock")
+    def device_unlock(body: UnlockBody, d: Dev, db: Db, request: Request):
+        if not code_limiter.allow("unlock:" + d.id):
+            fail("rate_limited", 429)
+        c = db.get(Child, d.child_id)
+        uc = db.get(UnlockCode, c.id)
+        if not uc or uc.expires < now():
+            fail("invalid_code", 404)
+        if not hmac.compare_digest(uc.code_hash, digest(f"unlock:{c.id}:{body.code}")):
+            uc.attempts += 1
+            if uc.attempts >= 5:
+                db.delete(uc)  # too many guesses: the parent has to create a new code
+            db.commit()
+            fail("invalid_code", 404)
+        db.delete(uc)
+        p = Policy.model_validate(loads(c.policy, {}))
+        p.lock_until, p.lock_full = None, False
+        save_policy(db, c, p)
+        emit(db, c.family_id, "unlocked_by_code", c.id, {"device": d.name}, "device:" + d.id,
+             alert=True, title="AMAN", body=f"{c.name}: 🔓")
+        db.commit()
+        poke(db, c.id)
+        return {"version": c.policy_version, "policy": loads(c.policy, {})}
 
     @app.delete("/v1/device/requests/{rid}", status_code=204)
     def withdraw_request(rid: str, d: Dev, db: Db):

@@ -313,12 +313,15 @@ async function lockDialog(cid) {
   const r = await prompt2(t("lock_now"), [{
     name: "minutes", label: t("lock_for"), value: "60",
     options: [["15", fmtMin(15)], ["30", fmtMin(30)], ["60", fmtMin(60)], ["120", fmtMin(120)], ["240", fmtMin(240)], ["1440", t("until_tomorrow")]],
+  }, {
+    name: "mode", label: t("lock_mode"), value: "full",
+    options: [["full", t("lock_mode_full")], ["apps", t("lock_mode_apps")]],
   }], t("lock"));
-  if (r) await lockChild(cid, Number(r.minutes));
+  if (r) await lockChild(cid, Number(r.minutes), r.mode === "full");
 }
 
-async function lockChild(cid, minutes) {
-  await act(() => api("POST", `/children/${cid}/lock`, { minutes }), minutes ? t("locked_ok") : t("unlocked_ok"));
+async function lockChild(cid, minutes, full = false) {
+  await act(() => api("POST", `/children/${cid}/lock`, { minutes, full }), minutes ? t("locked_ok") : t("unlocked_ok"));
   route();
 }
 
@@ -614,11 +617,23 @@ async function viewRequests() {
   render(shell("requests", loading()));
   const [pending, all] = await Promise.all([api("GET", "/requests"), api("GET", "/requests?status=all")]);
   const history = all.requests.filter(r => r.status !== "pending").slice(0, 30);
-  const describe = r => r.kind === "unblock_app" ? t("req_unblock", { app: r.package || "?", m: fmtMin(r.minutes) }) : t("req_extra", { m: fmtMin(r.minutes) });
+  const describe = r => r.kind === "unlock_code" ? t("req_unlock_code") : r.kind === "unblock_app" ? t("req_unblock", { app: r.package || "?", m: fmtMin(r.minutes) }) : t("req_extra", { m: fmtMin(r.minutes) });
   render(shell("requests",
     h("h1", null, t("nav_requests")),
     h("div", { class: "card" }, h("h2", null, t("pending")),
       pending.requests.length ? h("div", { class: "list" }, pending.requests.map(r => {
+        if (r.kind === "unlock_code") return h("div", { "data-request": r.id },
+          h("div", { class: "row between" }, h("strong", null, r.child_name), h("span", { class: "muted" }, ago(r.created))),
+          h("div", null, describe(r)),
+          h("div", { class: "row", style: "margin-top:6px" },
+            h("button", { class: "pri", onclick: async () => {
+              const res = await act(() => api("POST", `/requests/${r.id}/decide`, { approve: true }));
+              modal(t("unlock_code_title"), h("div", null,
+                h("div", { class: "code", dir: "ltr", "data-unlock-code": res.unlock_code }, res.unlock_code.slice(0, 3) + " " + res.unlock_code.slice(3)),
+                h("p", { class: "muted" }, t("unlock_code_msg", { child: r.child_name }))),
+                close => [h("button", { class: "pri", onclick: () => { close(); route(); } }, t("ok"))]);
+            } }, t("give_unlock_code")),
+            h("button", { onclick: async () => { await act(() => api("POST", `/requests/${r.id}/decide`, { approve: false }), t("denied")); route(); } }, t("deny"))));
         const mins = h("input", { type: "number", min: 1, max: 600, value: r.minutes, style: "width:90px" });
         return h("div", { "data-request": r.id },
           h("div", { class: "row between" }, h("strong", null, r.child_name), h("span", { class: "muted" }, ago(r.created))),
@@ -638,7 +653,7 @@ async function viewRequests() {
 /* -------------------------------------------------------- notifications -- */
 function describeEvent(e) {
   const d = e.data || {};
-  const key = "ev_" + e.kind;
+  const key = "ev_" + e.kind + (d.kind === "unlock_code" ? "_unlock" : "");
   const vars = { child: e.child_name || "", m: d.minutes != null ? fmtMin(d.minutes) : "", app: d.package || d.label || "", title: d.title || "", name: d.name || "", detail: d.detail || "" };
   return I18N.en[key] ? t(key, vars) : e.kind;
 }

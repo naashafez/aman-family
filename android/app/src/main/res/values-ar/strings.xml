@@ -323,4 +323,21 @@
     <string name="restricted_title">هل منع أندرويد الإذن؟</string>
     <string name="restricted_desc">إذا قال أندرويد إن الوصول مرفوض أو كان الخيار رماديًا (\"إعداد مقيّد\"): ١) اضغط \"فتح معلومات التطبيق\" بالأسفل. ٢) اضغط قائمة ⋮ أعلى الشاشة. ٣) اختر \"السماح بالإعدادات المقيّدة\" وأكّد. ٤) ارجع هنا واضغط \"تفعيل\" مرة أخرى.\nإذا لم تظهر ⋮، حاول تفعيل الإذن مرة واحدة أولًا ثم افتح معلومات التطبيق من جديد.</string>
     <string name="open_app_info">فتح معلومات التطبيق</string>
+    <string name="block_full_title">الهاتف مقفل</string>
+    <string name="block_full_body">قفل والدك هذا الهاتف. لفتحه اطلب رمز الفتح من والدك. المكالمات تعمل.</string>
+    <string name="block_call">اتصال هاتفي</string>
+    <string name="unlock_ask">اطلب رمز الفتح من والدي</string>
+    <string name="unlock_ask_again">اطلب مرة أخرى</string>
+    <string name="unlock_asked">تم إرسال الطلب. سيخبرك والدك برمز من ٦ أرقام.</string>
+    <string name="unlock_code">رمز الفتح</string>
+    <string name="unlock_open">فتح</string>
+    <string name="lock_full_option">قفل الشاشة بالكامل</string>
+    <string name="lock_full_desc">يغطي الشاشة الرئيسية وكل التطبيقات، وتبقى المكالمات فقط. يمكن لطفلك أن يطلب منك رمزًا لمرة واحدة لفتحه.</string>
+    <string name="req_unlock_code">يطلب رمزًا لفتح الهاتف</string>
+    <string name="give_unlock_code">إنشاء رمز</string>
+    <string name="unlock_code_title">رمز الفتح</string>
+    <string name="unlock_code_msg">أخبر %1$s بهذا الرمز. يعمل مرة واحدة خلال ١٠ دقائق.</string>
+    <string name="ev_unlock_request">يطلب رمز فتح الهاتف</string>
+    <string name="ev_unlocked_by_code">تم فتح الهاتف برمزك</string>
+    <string name="ev_unlock_code_given">تم إنشاء رمز فتح</string>
 </resources>

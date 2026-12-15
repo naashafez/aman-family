@@ -37,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -149,9 +150,9 @@ fun ParentHomeScreen(nav: NavHostController) {
         }
     }
     lockFor?.let { c ->
-        LockDialog(c.name, onDismiss = { lockFor = null }) { minutes ->
+        LockDialog(c.name, onDismiss = { lockFor = null }) { minutes, full ->
             lockFor = null
-            act.run(app.getString(R.string.locked_now), family::reload) { app.parentApi.lock(c.id, minutes) }
+            act.run(app.getString(R.string.locked_now), family::reload) { app.parentApi.lock(c.id, minutes, full) }
         }
     }
 }
@@ -238,14 +239,22 @@ fun AddChildDialog(
 }
 
 @Composable
-fun LockDialog(name: String, onDismiss: () -> Unit, onLock: (Int) -> Unit) {
+fun LockDialog(name: String, onDismiss: () -> Unit, onLock: (Int, Boolean) -> Unit) {
+    var full by remember { mutableStateOf(true) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.lock_title, name)) },
         text = {
             Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.lock_full_option), style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.lock_full_desc), style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(full, { full = it })
+                }
                 listOf(30, 60, 120, 24 * 60).forEach { m ->
-                    TextButton(onClick = { onLock(m) }, modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = { onLock(m, full) }, modifier = Modifier.fillMaxWidth()) {
                         Text(if (m == 24 * 60) stringResource(R.string.lock_until_tomorrow) else minutesText(m))
                     }
                 }

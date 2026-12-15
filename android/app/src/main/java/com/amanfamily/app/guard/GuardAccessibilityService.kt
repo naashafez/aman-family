@@ -70,6 +70,12 @@ class GuardAccessibilityService : AccessibilityService() {
         }
         // Our own screens (including the block screen) are never re-checked.
         if (pkg == packageName) return
+        if (guard.fullLock()) {
+            // Full lock: every window except calls (and the shade or keyboard) is covered.
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+                pkg != "com.android.systemui" && !guard.catalog.isKeyboard(pkg)) check(pkg)
+            return
+        }
         if (guard.catalog.isSettings(pkg)) {
             if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || pkg in AppCatalog.INSTALLERS) protectSettings(pkg)
             return
@@ -83,7 +89,8 @@ class GuardAccessibilityService : AccessibilityService() {
     }
 
     private fun recheck(pkg: String) {
-        if (pkg == packageName || guard.catalog.isEssential(pkg) || guard.catalog.isSettings(pkg)) return
+        if (pkg == packageName) return
+        if (guard.catalog.isSettings(pkg) && !guard.fullLock()) return
         check(pkg)
     }
 
@@ -115,17 +122,23 @@ class GuardAccessibilityService : AccessibilityService() {
 
     private fun block(pkg: String, reason: BlockReason, scheduleName: String?) {
         val now = System.currentTimeMillis()
-        if (pkg == lastBlockedPkg && now - lastBlockAt < 1_500) return
+        val full = reason == BlockReason.FULL_LOCK
+        if (pkg == lastBlockedPkg && now - lastBlockAt < (if (full) 400 else 1_500)) return
         lastBlockAt = now
         lastBlockedPkg = pkg
         Log.i(TAG, "block $pkg reason=$reason")
-        performGlobalAction(GLOBAL_ACTION_HOME)
-        app.prefs.incrementBlocked(LocalDate.now().toString())
         val intent = Intent(this, BlockActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION)
             .putExtra(BlockActivity.EXTRA_PACKAGE, pkg)
             .putExtra(BlockActivity.EXTRA_REASON, reason.name)
             .putExtra(BlockActivity.EXTRA_SCHEDULE, scheduleName)
+        if (full) {
+            // The home screen is covered too, so there is nowhere to send the child first.
+            mainHandler.post { runCatching { startActivity(intent) } }
+            return
+        }
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        app.prefs.incrementBlocked(LocalDate.now().toString())
         // The HOME action is carried out asynchronously by the system; opening the block screen at
         // once lets the launcher land on top of it. Open it once the launcher is in front.
         mainHandler.postDelayed({ runCatching { startActivity(intent) } }, BLOCK_SCREEN_DELAY_MS)

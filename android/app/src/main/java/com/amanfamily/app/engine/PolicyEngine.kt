@@ -6,7 +6,7 @@ import com.amanfamily.app.data.Schedule
 import java.time.LocalDateTime
 import java.time.LocalTime
 
-enum class BlockReason { LOCKED, SCHEDULE, APP_BLOCKED, CATEGORY_BLOCKED, APP_LIMIT, DAILY_LIMIT, FOCUS, PROTECTED_SETTINGS }
+enum class BlockReason { FULL_LOCK, LOCKED, SCHEDULE, APP_BLOCKED, CATEGORY_BLOCKED, APP_LIMIT, DAILY_LIMIT, FOCUS, PROTECTED_SETTINGS }
 
 data class Decision(
     val allowed: Boolean,
@@ -36,13 +36,20 @@ object PolicyEngine {
 
     fun isUnlocked(input: EngineInput) = input.pinUnlockedUntilMs > input.nowEpochMs || input.policy.paused
 
+    fun fullLockActive(input: EngineInput): Boolean {
+        val until = input.policy.lockUntil ?: return false
+        return input.policy.lockFull && until * 1000 > input.nowEpochMs && !isUnlocked(input)
+    }
+
     /**
      * Decide whether [pkg] may be in the foreground.
      * [essential] packages (phone, SMS, launcher, this app, keyboard…) are never blocked.
      */
-    fun decide(input: EngineInput, pkg: String, category: String, essential: Boolean): Decision {
-        if (essential) return Decision.ALLOW
+    fun decide(input: EngineInput, pkg: String, category: String, essential: Boolean, callApp: Boolean = false): Decision {
         val p = input.policy
+        // Full lock covers everything, the home screen included; only calls stay reachable.
+        if (fullLockActive(input)) return if (callApp) Decision.ALLOW else Decision(false, BlockReason.FULL_LOCK)
+        if (essential) return Decision.ALLOW
         if (isUnlocked(input)) return Decision.ALLOW
         if (pkg in p.alwaysAllowed) return Decision.ALLOW
 

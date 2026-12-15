@@ -103,6 +103,7 @@ class Policy(Strict):
     schedules: list[Schedule] = Field(default_factory=list, max_length=30)
     web: WebPolicy = Field(default_factory=WebPolicy)
     lock_until: int | None = None  # epoch seconds; instant "lock now"
+    lock_full: bool = False  # while locked, cover the whole phone (only calls stay open)
     paused: bool = False  # parent temporarily disabled all restrictions
     uninstall_protection: bool = True
 
@@ -195,6 +196,7 @@ class ChildPatch(Strict):
 
 class LockBody(Strict):
     minutes: int = Field(ge=0, le=24 * 60)  # 0 = unlock
+    full: bool = False  # cover the whole phone, not only apps
 
 
 class BonusBody(Strict):
@@ -265,7 +267,7 @@ class DeviceEventBody(Strict):
 
 
 class RequestIn(Strict):
-    kind: Literal["extra_time", "unblock_app"] = "extra_time"
+    kind: Literal["extra_time", "unblock_app", "unlock_code"] = "extra_time"
     minutes: int = Field(default=15, ge=5, le=240)
     package: str | None = Field(default=None, max_length=200)
     reason: str = Field(default="", max_length=300)
@@ -321,3 +323,12 @@ class CheckoutIn(Strict):
 class TestPay(Strict):
     checkout_id: str = Field(min_length=1, max_length=36)
     card_number: str = Field(pattern=r"^\d{12,19}$")
+
+
+class UnlockBody(Strict):
+    code: str = Field(pattern=r"^[0-9]{6}$")
+
+    @field_validator("code", mode="before")
+    @classmethod
+    def _code(cls, v):
+        return ascii_digits(v) if isinstance(v, str) else v

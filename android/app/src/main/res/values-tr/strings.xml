@@ -323,4 +323,21 @@
     <string name="restricted_title">İzin Android tarafından engellendi mi?</string>
     <string name="restricted_desc">Android erişimin reddedildiğini söylerse veya seçenek gri ise (\"Kısıtlanmış ayar\"): 1) Aşağıdaki \"Uygulama bilgisini aç\" düğmesine dokunun. 2) Sağ üstteki ⋮ menüsüne dokunun. 3) \"Kısıtlanmış ayarlara izin ver\" seçeneğini seçip onaylayın. 4) Buraya dönüp tekrar \"Aç\" düğmesine dokunun.\n⋮ görünmüyorsa önce izni bir kez açmayı deneyin, sonra uygulama bilgisini yeniden açın.</string>
     <string name="open_app_info">Uygulama bilgisini aç</string>
+    <string name="block_full_title">Telefon kilitli</string>
+    <string name="block_full_body">Ebeveynin bu telefonu kilitledi. Açmak için ebeveyninden kilit açma kodu iste. Aramalar çalışır.</string>
+    <string name="block_call">Telefon araması</string>
+    <string name="unlock_ask">Ebeveynimden kilit açma kodu iste</string>
+    <string name="unlock_ask_again">Tekrar iste</string>
+    <string name="unlock_asked">İstek gönderildi. Ebeveynin sana 6 haneli bir kod söyleyecek.</string>
+    <string name="unlock_code">Kilit açma kodu</string>
+    <string name="unlock_open">Kilidi aç</string>
+    <string name="lock_full_option">Tüm ekranı kilitle</string>
+    <string name="lock_full_desc">Ana ekranı ve tüm uygulamaları kapatır; yalnızca aramalar çalışır. Çocuğunuz açmak için sizden tek kullanımlık kod isteyebilir.</string>
+    <string name="req_unlock_code">Telefonu açmak için kod istiyor</string>
+    <string name="give_unlock_code">Kod oluştur</string>
+    <string name="unlock_code_title">Kilit açma kodu</string>
+    <string name="unlock_code_msg">Bu kodu %1$s adlı çocuğa söyleyin. 10 dakika içinde bir kez çalışır.</string>
+    <string name="ev_unlock_request">Kilit açma kodu istiyor</string>
+    <string name="ev_unlocked_by_code">Telefon kodunuzla açıldı</string>
+    <string name="ev_unlock_code_given">Kilit açma kodu oluşturuldu</string>
 </resources>

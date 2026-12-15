@@ -89,7 +89,9 @@ object Notifier {
     fun describe(c: Context, kind: String, data: Map<String, kotlinx.serialization.json.JsonElement>): String {
         fun s(k: String) = (data[k] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
         return when (kind) {
-            "time_request" -> c.getString(R.string.ev_time_request, s("minutes"), s("reason"))
+            "time_request" -> if (s("kind") == "unlock_code") c.getString(R.string.ev_unlock_request)
+                else c.getString(R.string.ev_time_request, s("minutes"), s("reason"))
+            "unlocked_by_code" -> c.getString(R.string.ev_unlocked_by_code)
             "task_submitted" -> c.getString(R.string.ev_task_submitted, s("title"))
             "protection_off" -> c.getString(R.string.ev_protection_off)
             "tamper_attempt" -> c.getString(R.string.ev_tamper)
@@ -98,7 +100,8 @@ object Notifier {
             "device_unlinked" -> c.getString(R.string.ev_device_unlinked, s("name"))
             "guardian_joined" -> c.getString(R.string.ev_guardian_joined, s("name"))
             "sos" -> c.getString(R.string.ev_sos)
-            "request_approved" -> c.getString(R.string.ev_request_approved, s("minutes"))
+            "request_approved" -> if (s("kind") == "unlock_code") c.getString(R.string.ev_unlock_code_given)
+                else c.getString(R.string.ev_request_approved, s("minutes"))
             "request_denied" -> c.getString(R.string.ev_request_denied)
             "policy_updated" -> c.getString(R.string.ev_policy_updated)
             "locked" -> c.getString(R.string.ev_locked, s("minutes"))

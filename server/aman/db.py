@@ -98,6 +98,15 @@ class PairingCode(Base):
     used: Mapped[int] = mapped_column(Integer, default=0)
 
 
+class UnlockCode(Base):
+    """One-time code a parent creates when the child asks to open a locked phone."""
+    __tablename__ = "unlock_codes"
+    child_id: Mapped[str] = mapped_column(ForeignKey("children.id", ondelete="CASCADE"), primary_key=True)
+    code_hash: Mapped[str] = mapped_column(String(64))
+    expires: Mapped[int] = mapped_column(Integer)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class Device(Base):
     __tablename__ = "devices"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
@@ -134,7 +143,7 @@ class TimeRequest(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     child_id: Mapped[str] = mapped_column(ForeignKey("children.id", ondelete="CASCADE"), index=True)
     device_id: Mapped[str | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), nullable=True)
-    kind: Mapped[str] = mapped_column(String(16))  # extra_time | unblock_app
+    kind: Mapped[str] = mapped_column(String(16))  # extra_time | unblock_app | unlock_code
     minutes: Mapped[int] = mapped_column(Integer, default=0)
     package: Mapped[str | None] = mapped_column(String(200), nullable=True)
     reason: Mapped[str] = mapped_column(String(300), default="")

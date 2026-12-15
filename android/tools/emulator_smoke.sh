@@ -193,6 +193,50 @@ shot 06-unlocked
 adb shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -2 | grep -q "BlockActivity" \
   && fail "still blocked after unlock"
 
+echo "== full lock covers the home screen; the child opens it with a code the parent creates on request"
+api POST /v1/children/$CHILD/lock '{"minutes":30,"full":true}' "$TOKEN" >/dev/null
+adb shell am start -n $PKG/com.amanfamily.app.MainActivity >/dev/null
+FULL=no
+for i in $(seq 1 45); do
+  if adb shell run-as $PKG cat shared_prefs/aman.xml 2>/dev/null | grep -q 'lock_full&quot;:true'; then FULL=yes; break; fi
+  sleep 2
+done
+[ "$FULL" = yes ] || fail "the full lock never reached the phone"
+adb shell input keyevent 3
+sleep 4
+shot 07-full-lock
+TOP=$(adb shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -2)
+echo "$TOP"
+echo "$TOP" | grep -q "BlockActivity" || fail "full lock did not cover the home screen"
+tap_text "Ask my parent for an unlock code" exact
+RID=""
+for i in $(seq 1 15); do
+  RID=$(api GET /v1/requests '' "$TOKEN" | jq_ "next((r['id'] for r in d['requests'] if r['kind']=='unlock_code'), '')")
+  [ -n "$RID" ] && break
+  sleep 2
+done
+[ -n "$RID" ] || fail "unlock-code request never reached the parent"
+UCODE=$(api POST /v1/requests/$RID/decide '{"approve":true}' "$TOKEN" | jq_ "d['unlock_code']")
+echo "parent created unlock code"
+sleep 2
+tap_text "Unlock code" exact
+adb shell input text "$UCODE"
+hide_keyboard
+sleep 1
+tap_text "Unlock" exact
+UNLOCKED=no
+for i in $(seq 1 20); do
+  if [ "$(api GET /v1/children/$CHILD '' "$TOKEN" | jq_ "d['locked']")" = "False" ]; then UNLOCKED=yes; break; fi
+  sleep 2
+done
+shot 08-unlocked-by-code
+[ "$UNLOCKED" = yes ] || fail "entering the code did not unlock the phone"
+sleep 4
+adb shell input keyevent 3
+sleep 3
+adb shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -2 | grep -q "BlockActivity" \
+  && fail "home screen still covered after unlocking with the code"
+
 echo "== no crashes"
 adb logcat -d > "$OUT/logcat.txt"
 if grep -E "FATAL EXCEPTION" -A3 "$OUT/logcat.txt" | grep -q "$PKG"; then fail "app crashed"; fi
