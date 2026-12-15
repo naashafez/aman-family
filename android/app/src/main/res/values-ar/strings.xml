@@ -311,15 +311,6 @@
     <string name="vpn_session">فلتر مواقع أمان</string>
     <string name="vpn_notification_title">فلتر المواقع يعمل</string>
     <string name="vpn_notification_text">تتم التصفية على هذا الهاتف فقط.</string>
-    <string-array name="weekday_short">
-        <item>الإثنين</item>
-        <item>الثلاثاء</item>
-        <item>الأربعاء</item>
-        <item>الخميس</item>
-        <item>الجمعة</item>
-        <item>السبت</item>
-        <item>الأحد</item>
-    </string-array>
     <string name="restricted_title">هل منع أندرويد الإذن؟</string>
     <string name="restricted_desc">إذا قال أندرويد إن الوصول مرفوض أو كان الخيار رماديًا (\"إعداد مقيّد\"): ١) اضغط \"فتح معلومات التطبيق\" بالأسفل. ٢) اضغط قائمة ⋮ أعلى الشاشة. ٣) اختر \"السماح بالإعدادات المقيّدة\" وأكّد. ٤) ارجع هنا واضغط \"تفعيل\" مرة أخرى.\nإذا لم تظهر ⋮، حاول تفعيل الإذن مرة واحدة أولًا ثم افتح معلومات التطبيق من جديد.</string>
     <string name="open_app_info">فتح معلومات التطبيق</string>
@@ -340,4 +331,13 @@
     <string name="ev_unlock_request">يطلب رمز فتح الهاتف</string>
     <string name="ev_unlocked_by_code">تم فتح الهاتف برمزك</string>
     <string name="ev_unlock_code_given">تم إنشاء رمز فتح</string>
+    <string-array name="weekday_short">
+        <item>الإثنين</item>
+        <item>الثلاثاء</item>
+        <item>الأربعاء</item>
+        <item>الخميس</item>
+        <item>الجمعة</item>
+        <item>السبت</item>
+        <item>الأحد</item>
+    </string-array>
 </resources>

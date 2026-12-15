@@ -311,15 +311,6 @@
     <string name="vpn_session">AMAN web filtresi</string>
     <string name="vpn_notification_title">Web filtresi açık</string>
     <string name="vpn_notification_text">Filtreleme yalnızca bu telefonda yapılır.</string>
-    <string-array name="weekday_short">
-        <item>Pzt</item>
-        <item>Sal</item>
-        <item>Çar</item>
-        <item>Per</item>
-        <item>Cum</item>
-        <item>Cmt</item>
-        <item>Paz</item>
-    </string-array>
     <string name="restricted_title">İzin Android tarafından engellendi mi?</string>
     <string name="restricted_desc">Android erişimin reddedildiğini söylerse veya seçenek gri ise (\"Kısıtlanmış ayar\"): 1) Aşağıdaki \"Uygulama bilgisini aç\" düğmesine dokunun. 2) Sağ üstteki ⋮ menüsüne dokunun. 3) \"Kısıtlanmış ayarlara izin ver\" seçeneğini seçip onaylayın. 4) Buraya dönüp tekrar \"Aç\" düğmesine dokunun.\n⋮ görünmüyorsa önce izni bir kez açmayı deneyin, sonra uygulama bilgisini yeniden açın.</string>
     <string name="open_app_info">Uygulama bilgisini aç</string>
@@ -340,4 +331,13 @@
     <string name="ev_unlock_request">Kilit açma kodu istiyor</string>
     <string name="ev_unlocked_by_code">Telefon kodunuzla açıldı</string>
     <string name="ev_unlock_code_given">Kilit açma kodu oluşturuldu</string>
+    <string-array name="weekday_short">
+        <item>Pzt</item>
+        <item>Sal</item>
+        <item>Çar</item>
+        <item>Per</item>
+        <item>Cum</item>
+        <item>Cmt</item>
+        <item>Paz</item>
+    </string-array>
 </resources>

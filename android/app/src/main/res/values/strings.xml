@@ -312,15 +312,6 @@
     <string name="vpn_session">AMAN website filter</string>
     <string name="vpn_notification_title">Website filter is on</string>
     <string name="vpn_notification_text">Filtering happens on this phone only.</string>
-    <string-array name="weekday_short">
-        <item>Mon</item>
-        <item>Tue</item>
-        <item>Wed</item>
-        <item>Thu</item>
-        <item>Fri</item>
-        <item>Sat</item>
-        <item>Sun</item>
-    </string-array>
     <string name="restricted_title">Permission blocked by Android?</string>
     <string name="restricted_desc">If Android says the access was denied or the option is greyed out (\"Restricted setting\"): 1) Tap \"Open app info\" below. 2) Tap the ⋮ menu at the top right. 3) Choose \"Allow restricted settings\" and confirm. 4) Come back here and tap \"Turn on\" again.\nIf ⋮ is missing, first try to turn the permission on once, then open app info again.</string>
     <string name="open_app_info">Open app info</string>
@@ -341,4 +332,13 @@
     <string name="ev_unlock_request">Asks for an unlock code</string>
     <string name="ev_unlocked_by_code">Phone unlocked with your code</string>
     <string name="ev_unlock_code_given">Unlock code created</string>
+    <string-array name="weekday_short">
+        <item>Mon</item>
+        <item>Tue</item>
+        <item>Wed</item>
+        <item>Thu</item>
+        <item>Fri</item>
+        <item>Sat</item>
+        <item>Sun</item>
+    </string-array>
 </resources>
