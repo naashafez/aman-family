@@ -71,7 +71,8 @@ fi
 
 # Ports 80/443 must be free for Caddy. A fresh VPS image often ships Apache or Nginx with only the
 # default page; stop and disable those. Anything else is reported instead of being touched.
-port_users() { ss -ltnpH "( sport = :80 or sport = :443 )" 2>/dev/null | grep -v docker-proxy || true; }
+port_users() { ss -ltnpH "( sport = :80 or sport = :443 )" 2>/dev/null || true; }
+docker compose stop caddy >/dev/null 2>&1 || true  # on a re-run our own Caddy must not count
 if [ -n "$(port_users)" ]; then
   for svc in apache2 nginx lighttpd httpd caddy; do
     if systemctl is-active --quiet "$svc" 2>/dev/null; then
@@ -82,6 +83,7 @@ if [ -n "$(port_users)" ]; then
   sleep 2
   if [ -n "$(port_users)" ]; then
     echo; echo "Ports 80/443 are still used by:"; port_users
+    docker ps --format '{{.Names}}  {{.Ports}}' | grep -E ':(80|443)->' || true
     die "free ports 80 and 443 (or tell the developer what is listed above), then run this again"
   fi
 fi
