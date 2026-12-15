@@ -40,6 +40,8 @@ services:
       AMAN_DOMAIN: ${AMAN_DOMAIN:?set AMAN_DOMAIN in .env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./sites:/etc/caddy/sites:ro
+      - ./www:/srv:ro
       - caddy-data:/data
 
 volumes:

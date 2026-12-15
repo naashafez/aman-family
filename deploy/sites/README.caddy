@@ -1,0 +1,12 @@
+# Example: a second website served by the same Caddy (automatic HTTPS for its domain too).
+# Copy this file to e.g. mysite.caddy, remove the leading "# ", and restart Caddy.
+#
+# mysite.example.com {
+# 	root * /srv/mysite
+# 	file_server
+# }
+#
+# Or a site running in another Docker container on the "aman" network:
+# shop.example.com {
+# 	reverse_proxy shop-container:3000
+# }

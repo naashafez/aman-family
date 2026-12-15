@@ -6,3 +6,7 @@
 	}
 	reverse_proxy api:8000
 }
+
+# Other websites on the same server: add one file per site in deploy/sites/ (see sites/README.caddy),
+# then run: docker compose restart caddy
+import sites/*.caddy

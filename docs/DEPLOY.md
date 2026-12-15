@@ -91,3 +91,11 @@ cd /opt/aman && git pull && cd deploy && docker compose up -d --build
 ```
 
 تُنشأ الجداول الجديدة تلقائيًا عند التشغيل. أي تغيير في أعمدة الجداول الموجودة سيحتاج لاحقًا إلى أداة ترحيل مثل Alembic.
+
+## مواقع أخرى على نفس الخادم
+
+Caddy في هذا الإعداد يستقبل كل الطلبات على المنفذين 80 و443، ويستطيع خدمة مواقع أخرى بجانب أمان العائلة، وكل موقع يحصل على HTTPS تلقائيًا:
+
+1. وجّه نطاق الموقع الجديد (سجل A) إلى عنوان IP للخادم.
+2. انسخ `deploy/sites/README.caddy` إلى ملف جديد مثل `deploy/sites/mysite.caddy` وعدّله. ضع ملفات الموقع الثابت في `deploy/www/mysite`.
+3. نفّذ: `cd /opt/aman-family/deploy && docker compose restart caddy`
