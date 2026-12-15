@@ -331,6 +331,31 @@
     <string name="ev_unlock_request">Kilit açma kodu istiyor</string>
     <string name="ev_unlocked_by_code">Telefon kodunuzla açıldı</string>
     <string name="ev_unlock_code_given">Kilit açma kodu oluşturuldu</string>
+    <string name="channel_calls">Aramalar</string>
+    <string name="call_incoming">Gelen arama</string>
+    <string name="call_incoming_video">Gelen görüntülü arama</string>
+    <string name="call_ongoing">Arama sürüyor</string>
+    <string name="call_calling">Aranıyor…</string>
+    <string name="call_connecting">Bağlanıyor…</string>
+    <string name="call_busy">Başka bir görüşmede</string>
+    <string name="call_no_device">Aranacak bağlı telefon yok</string>
+    <string name="call_no_answer">Cevap yok</string>
+    <string name="call_declined">Arama reddedildi</string>
+    <string name="call_failed">Bağlantı kesildi</string>
+    <string name="call_ended">Arama bitti</string>
+    <string name="call_accept">Cevapla</string>
+    <string name="call_decline">Reddet</string>
+    <string name="call_hang_up">Bitir</string>
+    <string name="call_mute">Sessiz</string>
+    <string name="call_speaker">Hoparlör</string>
+    <string name="call_camera">Kamera</string>
+    <string name="call_switch_camera">Çevir</string>
+    <string name="call_voice">Ara</string>
+    <string name="call_video">Görüntülü ara</string>
+    <string name="call_my_parents">Ailemi ara</string>
+    <string name="ev_call_missed">%1$s cevapsız arama</string>
+    <string name="ev_call_answered">%1$s ile arama</string>
+    <string name="ev_call_declined">%1$s araması reddedildi</string>
     <string-array name="weekday_short">
         <item>Pzt</item>
         <item>Sal</item>

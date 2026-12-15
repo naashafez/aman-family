@@ -10,7 +10,7 @@ async function api(m, p, body, tok) {
   return r.status === 204 ? null : r.json();
 }
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const errors = [];
   // the declined test card answers 402 on purpose; every other console error fails the test
@@ -139,6 +139,32 @@ async function api(m, p, body, tok) {
   await page.click('dialog button.pri');
   const un = await api('POST', '/v1/device/unlock', { code: unlockCode }, dt);
   if (!un.policy || un.policy.lock_until !== null || un.policy.lock_full) throw new Error('unlock failed ' + JSON.stringify(un));
+  step('call the child from the browser; the phone (simulated) answers and hangs up');
+  const phone = new WebSocket(B.replace('http', 'ws') + '/v1/calls/ws');
+  const inbox = [];
+  phone.onmessage = e => inbox.push(JSON.parse(e.data));
+  await new Promise(r => { phone.onopen = r; });
+  phone.send(JSON.stringify({ t: 'auth', token: dt }));
+  const waitMsg = async (t, ms = 15000) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) { const i = inbox.findIndex(m => m.t === t); if (i >= 0) return inbox.splice(i, 1)[0]; await new Promise(r => setTimeout(r, 100)); }
+    throw new Error('no ' + t + ' message; got ' + JSON.stringify(inbox));
+  };
+  await waitMsg('ready');
+  await page.goto(B + `/app/#/child/${cid}/overview`);
+  await page.click('[data-call-start=voice]');
+  const ring = await waitMsg('ring');
+  if (ring.from.kind !== 'parent' || ring.video) throw new Error('bad ring ' + JSON.stringify(ring));
+  await page.waitForSelector('[data-call-status=outgoing]');
+  phone.send(JSON.stringify({ t: 'accept', call: ring.call }));
+  await page.waitForSelector('[data-call-status=connecting]');
+  const offer = await waitMsg('signal');
+  if (offer.data.type !== 'offer' || !offer.data.sdp.includes('m=audio')) throw new Error('no audio offer from the browser');
+  await page.screenshot({ path: out + '/05c-call.png' });
+  phone.send(JSON.stringify({ t: 'hangup', call: ring.call }));
+  await page.waitForSelector('[data-call-status=ended]');
+  await page.waitForSelector('.call', { state: 'detached', timeout: 6000 });
+  phone.close();
   step('notifications');
   await page.goto(B + '/app/#/notifications');
   await page.waitForSelector('text=Device Omar phone paired to Omar');

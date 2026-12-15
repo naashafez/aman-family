@@ -344,6 +344,8 @@ async function viewChild(cid, tab) {
     h("div", { class: "row between" },
       h("h1", null, c.name),
       h("div", { class: "row" },
+        h("button", { onclick: () => Call.start(cid, c.name, false), "data-call-start": "voice" }, "📞 " + t("call_voice")),
+        h("button", { onclick: () => Call.start(cid, c.name, true), "data-call-start": "video" }, "🎥 " + t("call_video")),
         c.locked ? h("button", { onclick: () => lockChild(cid, 0) }, t("unlock")) : h("button", { onclick: () => lockDialog(cid) }, t("lock_now")),
         h("button", { onclick: () => bonusDialog(cid) }, t("give_time")))),
     h("div", { class: "tabs", role: "tablist" }, TABS.map(k =>
@@ -654,7 +656,7 @@ async function viewRequests() {
 function describeEvent(e) {
   const d = e.data || {};
   const key = "ev_" + e.kind + (d.kind === "unlock_code" ? "_unlock" : "");
-  const vars = { child: e.child_name || "", m: d.minutes != null ? fmtMin(d.minutes) : "", app: d.package || d.label || "", title: d.title || "", name: d.name || "", detail: d.detail || "" };
+  const vars = { child: e.child_name || "", m: d.minutes != null ? fmtMin(d.minutes) : "", app: d.package || d.label || "", title: d.title || "", name: d.name || "", from: d.from || "", detail: d.detail || "" };
   return I18N.en[key] ? t(key, vars) : e.kind;
 }
 
@@ -932,6 +934,7 @@ async function route() {
   const parts = (location.hash.replace(/^#\/?/, "") || "").split("/");
   const [page, a, b] = parts;
   if (page === "admin") return viewAdmin(a, b);
+  if (store.token) Call.connect(); else Call.close();
   if (!store.token && page !== "register") { if (page !== "login") history.replaceState(null, "", "#/login"); return viewAuth("login"); }
   if (!store.token) return viewAuth("register");
   try {

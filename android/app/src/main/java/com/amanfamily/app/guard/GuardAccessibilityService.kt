@@ -49,6 +49,7 @@ class GuardAccessibilityService : AccessibilityService() {
             while (isActive) {
                 if (app.prefs.role == Role.CHILD) {
                     if (tick % 2 == 0) DeviceSync.get(app).sync()
+                    com.amanfamily.app.call.Calls.ensureConnected(app)
                     guard.usage.invalidate()
                     foreground?.let { recheck(it) }
                     if (app.prefs.vpnWanted && !DnsVpnService.running && Protection.vpnPrepared(app)) DnsVpnService.start(app)

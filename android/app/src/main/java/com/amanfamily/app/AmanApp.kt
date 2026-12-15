@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import com.amanfamily.app.call.Calls
 import com.amanfamily.app.data.AmanApi
 import com.amanfamily.app.data.ApiClient
 import com.amanfamily.app.data.Prefs
@@ -39,6 +40,8 @@ class AmanApp : Application() {
         }))
         deviceApi = AmanApi(ApiClient(url, { prefs.deviceToken }))
         createChannels()
+        Calls.createChannel(this)
+        if (prefs.role != Role.NONE) Calls.ensureConnected(this)
         if (prefs.role != Role.NONE) SyncWorker.schedule(this)
         Push.init(this)
     }

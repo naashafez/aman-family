@@ -18,6 +18,8 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.Sos
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -204,6 +206,18 @@ fun ChildHomeScreen(nav: NavHostController) {
                     }
                 }
 
+                val callCtx = androidx.compose.ui.platform.LocalContext.current
+                val parentsLabel = stringResource(R.string.call_my_parents)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(onClick = { com.amanfamily.app.call.CallActivity.start(callCtx, "parents", parentsLabel, false) },
+                        modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.Call, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.call_voice))
+                    }
+                    FilledTonalButton(onClick = { com.amanfamily.app.call.CallActivity.start(callCtx, "parents", parentsLabel, true) },
+                        modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.Videocam, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.call_video))
+                    }
+                }
                 Button(onClick = { sos = true }, modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) {
                     Icon(Icons.Default.Sos, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.need_help))

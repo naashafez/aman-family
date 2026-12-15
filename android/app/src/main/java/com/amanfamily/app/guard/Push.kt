@@ -43,6 +43,7 @@ object Push {
 
     /** Fetch the current token and send it to the server for the signed-in role. */
     fun register(app: AmanApp) {
+        com.amanfamily.app.call.Calls.ensureConnected(app)
         if (!configured || FirebaseApp.getApps(app).isEmpty() || app.prefs.role == Role.NONE) return
         runCatching {
             FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
@@ -69,6 +70,8 @@ object Push {
                 GuardAccessibilityService.recheckNow()
             }
             data["type"] == "alert" && app.prefs.role == Role.PARENT -> SyncWorker.pollParentAlerts(app)
+            // An incoming call: connect to the call hub, which rings this phone as soon as it is there.
+            data["type"] == "call" -> com.amanfamily.app.call.Calls.ensureConnected(app)
         }
     }
 }

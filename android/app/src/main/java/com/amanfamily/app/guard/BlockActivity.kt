@@ -135,6 +135,14 @@ class BlockActivity : ComponentActivity() {
                     UnlockWithCode(onUnlocked = { goHome() })
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(onClick = {
+                        com.amanfamily.app.call.CallActivity.start(this@BlockActivity, "parents", getString(R.string.call_my_parents), false)
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Call, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.call_my_parents))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = {
                         runCatching { startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                     }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Default.Call, null)

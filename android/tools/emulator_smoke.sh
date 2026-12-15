@@ -237,6 +237,59 @@ sleep 3
 adb shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -2 | grep -q "BlockActivity" \
   && fail "home screen still covered after unlocking with the code"
 
+echo "== calls: the parent rings the phone, the child answers on the call screen"
+for perm in RECORD_AUDIO CAMERA POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$perm 2>/dev/null || true; done
+WS=${API/http/ws}/v1/calls/ws
+# With Playwright available (CI) the parent calls from a real browser, so audio really connects.
+if [ -n "${AMAN_PW_NODE_PATH:-}" ]; then
+  NODE_PATH="$AMAN_PW_NODE_PATH" node "$(dirname "$0")/web_caller.js" "$API" "$TOKEN" "$CHILD" > "$OUT/call1.log" 2>&1 &
+else
+  python3 "$(dirname "$0")/call_peer.py" "$WS" "$TOKEN" call "$CHILD" > "$OUT/call1.log" 2>&1 &
+fi
+PEER=$!
+RANG=no
+for i in $(seq 1 45); do
+  if adb shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -2 | grep -q "CallActivity"; then RANG=yes; break; fi
+  sleep 2
+done
+shot 09-incoming-call
+cat "$OUT/call1.log"
+[ "$RANG" = yes ] || fail "the incoming call screen never opened"
+tap_text "Answer" exact
+for i in $(seq 1 60); do grep -qE "ACTIVE|DONE|FAIL" "$OUT/call1.log" && break; sleep 1; done
+if [ -n "${AMAN_PW_NODE_PATH:-}" ]; then
+  grep -q ACTIVE "$OUT/call1.log" || { cat "$OUT/call1.log"; adb logcat -d | grep -E "AmanCall|org.webrtc" | tail -40; fail "the call never connected (WebRTC)"; }
+  sleep 1
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/call-ui.xml" >/dev/null 2>&1
+  shot 09b-call-active
+  grep -q "call-status-active" "$OUT/call-ui.xml" || fail "the phone does not show the call as connected"
+  echo "audio call connected between the browser and the phone"
+fi
+for i in $(seq 1 30); do grep -qE "DONE|FAIL" "$OUT/call1.log" && break; sleep 1; done
+cat "$OUT/call1.log"
+grep -q ACCEPTED "$OUT/call1.log" || fail "answering on the phone did not reach the caller"
+wait $PEER || true
+sleep 4
+adb shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -2 | grep -q "CallActivity" \
+  && fail "call screen still open after the parent hung up"
+
+echo "== calls: the child calls the parents from the home screen, the parent declines"
+python3 "$(dirname "$0")/call_peer.py" "$WS" "$TOKEN" decline > "$OUT/call2.log" 2>&1 &
+PEER=$!
+sleep 2
+adb shell am start -n $PKG/com.amanfamily.app.MainActivity >/dev/null
+sleep 3
+tap_text "Call" exact
+for i in $(seq 1 30); do grep -q DONE "$OUT/call2.log" && break; sleep 1; done
+shot 10-outgoing-call
+cat "$OUT/call2.log"
+grep -q "RING child" "$OUT/call2.log" || fail "the child's call never rang the parent"
+wait $PEER || true
+EVENTS=$(api GET "/v1/notifications?limit=50" '' "$TOKEN" | jq_ "[e['kind'] for e in d['events'] if e['kind'].startswith('call_')]")
+echo "call events: $EVENTS"
+echo "$EVENTS" | grep -q call_answered || fail "answered call not logged"
+echo "$EVENTS" | grep -q call_declined || fail "declined call not logged"
+
 echo "== no crashes"
 adb logcat -d > "$OUT/logcat.txt"
 if grep -E "FATAL EXCEPTION" -A3 "$OUT/logcat.txt" | grep -q "$PKG"; then fail "app crashed"; fi

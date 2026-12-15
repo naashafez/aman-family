@@ -36,6 +36,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent { AmanTheme { AmanNav() } }
     }
+
+    override fun onResume() {
+        super.onResume()
+        com.amanfamily.app.call.Calls.ensureConnected(this)
+    }
 }
 
 object Routes {

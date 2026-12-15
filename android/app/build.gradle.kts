@@ -24,6 +24,8 @@ android {
         versionCode = 2000
         versionName = "2.0.0"
         buildConfigField("String", "API_URL", "\"$apiUrl\"")
+        // WebRTC ships native code per CPU type; 32-bit x86 phones do not exist in practice.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         buildConfigField("String", "FCM_PROJECT_ID", "\"${fcm("AMAN_FCM_PROJECT_ID")}\"")
         buildConfigField("String", "FCM_APP_ID", "\"${fcm("AMAN_FCM_APP_ID")}\"")
         buildConfigField("String", "FCM_API_KEY", "\"${fcm("AMAN_FCM_API_KEY")}\"")
@@ -96,6 +98,8 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
+    implementation(libs.webrtc)
+    implementation(libs.androidx.fragment)
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(libs.junit)

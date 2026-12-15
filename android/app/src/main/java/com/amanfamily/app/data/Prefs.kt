@@ -94,7 +94,10 @@ class Prefs(context: Context) {
 
     fun blockedCount(day: String) = sp.getInt("blocked_$day", 0)
 
-    fun clearParent() = sp.edit { remove("parent_token"); remove("parent_name"); remove("last_seen_event") }
+    fun clearParent() {
+        sp.edit { remove("parent_token"); remove("parent_name"); remove("last_seen_event") }
+        com.amanfamily.app.call.Calls.disconnect()
+    }
 
     fun clearChild() {
         sp.edit {
@@ -102,5 +105,6 @@ class Prefs(context: Context) {
             remove("apps_hash"); remove("last_health"); remove("vpn_wanted")
         }
         _state.value = null
+        com.amanfamily.app.call.Calls.disconnect()
     }
 }

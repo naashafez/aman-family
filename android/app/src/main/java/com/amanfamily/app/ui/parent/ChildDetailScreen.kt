@@ -13,6 +13,8 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.QrCode
@@ -95,6 +97,15 @@ fun ChildDetailScreen(nav: NavHostController, childId: String) {
         onBack = { nav.popBackStack() },
         snackbar = snack,
         actions = {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            child.data?.let { c ->
+                IconButton(onClick = { com.amanfamily.app.call.CallActivity.start(ctx, c.id, c.name, false) }) {
+                    Icon(Icons.Default.Call, stringResource(R.string.call_voice))
+                }
+                IconButton(onClick = { com.amanfamily.app.call.CallActivity.start(ctx, c.id, c.name, true) }) {
+                    Icon(Icons.Default.Videocam, stringResource(R.string.call_video))
+                }
+            }
             IconButton(onClick = { menu = true }) { Icon(Icons.Default.Edit, stringResource(R.string.edit)) }
             DropdownMenu(menu, { menu = false }) {
                 DropdownMenuItem({ Text(stringResource(R.string.edit_profile)) }, { menu = false; edit = true })

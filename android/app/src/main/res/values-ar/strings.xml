@@ -331,6 +331,31 @@
     <string name="ev_unlock_request">يطلب رمز فتح الهاتف</string>
     <string name="ev_unlocked_by_code">تم فتح الهاتف برمزك</string>
     <string name="ev_unlock_code_given">تم إنشاء رمز فتح</string>
+    <string name="channel_calls">المكالمات</string>
+    <string name="call_incoming">مكالمة واردة</string>
+    <string name="call_incoming_video">مكالمة فيديو واردة</string>
+    <string name="call_ongoing">مكالمة جارية</string>
+    <string name="call_calling">جارٍ الاتصال…</string>
+    <string name="call_connecting">جارٍ الربط…</string>
+    <string name="call_busy">مشغول في مكالمة أخرى</string>
+    <string name="call_no_device">لا يوجد هاتف مرتبط للاتصال به</string>
+    <string name="call_no_answer">لا يوجد رد</string>
+    <string name="call_declined">تم رفض المكالمة</string>
+    <string name="call_failed">انقطع الاتصال</string>
+    <string name="call_ended">انتهت المكالمة</string>
+    <string name="call_accept">رد</string>
+    <string name="call_decline">رفض</string>
+    <string name="call_hang_up">إنهاء</string>
+    <string name="call_mute">كتم</string>
+    <string name="call_speaker">مكبر الصوت</string>
+    <string name="call_camera">الكاميرا</string>
+    <string name="call_switch_camera">تبديل</string>
+    <string name="call_voice">اتصال</string>
+    <string name="call_video">مكالمة فيديو</string>
+    <string name="call_my_parents">اتصل بوالديّ</string>
+    <string name="ev_call_missed">مكالمة فائتة من %1$s</string>
+    <string name="ev_call_answered">مكالمة مع %1$s</string>
+    <string name="ev_call_declined">رُفضت مكالمة %1$s</string>
     <string-array name="weekday_short">
         <item>الإثنين</item>
         <item>الثلاثاء</item>
