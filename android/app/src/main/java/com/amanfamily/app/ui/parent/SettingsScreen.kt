@@ -139,7 +139,7 @@ fun SettingsScreen(nav: NavHostController) {
         }, onDismiss = { joinDialog = false })
     invite?.let { c ->
         val shareText = stringResource(R.string.invite_share_text, c.code)
-        ConfirmDialog(stringResource(R.string.invite_guardian), stringResource(R.string.invite_code_msg, c.code.chunked(4).joinToString(" ")),
+        ConfirmDialog(stringResource(R.string.invite_guardian), stringResource(R.string.invite_code_msg, "\u2066" + c.code.chunked(4).joinToString(" ") + "\u2069"),
             stringResource(R.string.share), {
                 ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(Intent.EXTRA_TEXT, shareText), null))

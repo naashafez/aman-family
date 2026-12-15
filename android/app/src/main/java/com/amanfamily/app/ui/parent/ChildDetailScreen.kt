@@ -258,7 +258,7 @@ private fun PairingCodeDialog(code: CodeResponse, name: String, onDismiss: () ->
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.pair_instructions))
-                Text(code.code.chunked(4).joinToString(" "), fontSize = 40.sp, fontFamily = FontFamily.Monospace,
+                Text("\u2066" + code.code.chunked(4).joinToString(" ") + "\u2069", fontSize = 40.sp, fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 Text(if (left > 0) stringResource(R.string.code_expires_in, "%d:%02d".format(left / 60, left % 60))
                 else stringResource(R.string.code_expired), style = MaterialTheme.typography.bodySmall)

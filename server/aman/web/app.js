@@ -585,7 +585,7 @@ async function tabDevices(c, body) {
       h("button", { class: "pri", "data-test": "pair-code", onclick: async () => {
         const r = await act(() => api("POST", `/children/${c.id}/pairing-code`));
         const left = h("p", { class: "muted" });
-        codeBox.replaceChildren(h("div", { class: "code", "data-code": r.code }, r.code.slice(0, 4) + " " + r.code.slice(4)), left);
+        codeBox.replaceChildren(h("div", { class: "code", dir: "ltr", "data-code": r.code }, r.code.slice(0, 4) + " " + r.code.slice(4)), left);
         const tick = () => {
           const s = r.expires - Math.floor(Date.now() / 1000);
           if (!left.isConnected) return;
@@ -693,7 +693,7 @@ async function viewSettings() {
           } }, t("remove"))))),
         owner && h("div", null, inviteBox, h("button", { onclick: async () => {
           const r = await act(() => api("POST", "/family/invites"));
-          inviteBox.replaceChildren(h("div", { class: "code" }, r.code), h("p", { class: "muted" }, t("invite_hint")));
+          inviteBox.replaceChildren(h("div", { class: "code", dir: "ltr" }, r.code), h("p", { class: "muted" }, t("invite_hint")));
         } }, t("invite_guardian")))),
       h("div", { class: "card" }, h("h2", null, t("join_family")),
         h("p", { class: "muted" }, t("join_hint")),
