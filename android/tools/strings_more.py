@@ -267,6 +267,18 @@ M.update({
 })
 
 M.update({
+    "rewards": ("Premios", "Récompenses", "Награды"),
+    "rewards_hint": ("El niño gana puntos con tareas o de ti, y los cambia por tiempo extra.", "L'enfant gagne des points avec les tâches ou de votre part, et les échange contre du temps en plus.", "Ребёнок получает баллы за задания или от вас и меняет их на доп. время."),
+    "rewards_enabled": ("Permitir cambiar puntos por tiempo", "Autoriser l'échange de points contre du temps", "Разрешить обмен баллов на время"),
+    "rewards_cost": ("Puntos por 15 minutos", "Points pour 15 minutes", "Баллов за 15 минут"),
+    "rewards_max": ("Máximo de tiempo con puntos al día", "Temps max. avec des points par jour", "Максимум времени за баллы в день"),
+    "give_points": ("Dar puntos", "Donner des points", "Дать баллы"),
+    "give_now": ("Dar", "Donner", "Дать"),
+    "my_points": ("Mis puntos: %1$d", "Mes points : %1$d", "Мои баллы: %1$d"),
+    "swap_points_hint": ("Cambia tus puntos por tiempo extra: 15 min = %1$d puntos", "Échange tes points contre du temps en plus : 15 min = %1$d points", "Обменяй баллы на доп. время: 15 мин = %1$d баллов"),
+    "points_swapped": ("¡Disfruta! +%1$s", "Profite bien ! +%1$s", "Приятного! +%1$s"),
+    "err_not_enough_points": ("No hay puntos suficientes", "Pas assez de points", "Недостаточно баллов"),
+    "err_redeem_limit": ("Se alcanzó el límite de hoy de tiempo con puntos", "Limite du jour de temps avec des points atteinte", "Дневной лимит времени за баллы исчерпан"),
     "ev_battery_low": ("Batería baja en el teléfono (%1$s%%)", "Batterie faible sur le téléphone (%1$s %%)", "Низкий заряд телефона (%1$s%%)"),
     "ev_power_off": ("Se apagó el teléfono (batería %1$s%%)", "Le téléphone a été éteint (batterie %1$s %%)", "Телефон выключен (заряд %1$s%%)"),
     "ev_device_offline": ("Sin contacto con el teléfono desde hace %1$d h. Última batería %2$s%%. Su última ubicación está en el mapa.", "Aucun contact avec le téléphone depuis %1$d h. Dernière batterie %2$s %%. Sa dernière position est sur la carte.", "Нет связи с телефоном %1$d ч. Последний заряд %2$s%%. Последнее место — на карте."),

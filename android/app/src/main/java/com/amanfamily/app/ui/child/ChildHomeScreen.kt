@@ -217,6 +217,28 @@ fun ChildHomeScreen(nav: NavHostController) {
                     app.prefs.setFocusUntil(if (minutes == 0) 0 else System.currentTimeMillis() + minutes * 60_000L)
                 }
 
+                val rw = s.policy.rewards
+                if (rw.enabled && rw.dailyMaxMinutes > 0 && (s.child.points > 0 || s.tasks.isNotEmpty())) {
+                    val fromPoints = s.grants.filter { it.source == "points" }.sumOf { it.minutes }
+                    SectionCard(title = "★ " + stringResource(R.string.my_points, s.child.points)) {
+                        Text(stringResource(R.string.swap_points_hint, rw.cost(15)), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(15, 30).forEach { m ->
+                                val swapped = stringResource(R.string.points_swapped, minutesText(m))
+                                FilledTonalButton(onClick = {
+                                    act.run(swapped) {
+                                        app.deviceApi.redeem(m); DeviceSync.get(app).sync(force = true)
+                                    }
+                                }, enabled = s.child.points >= rw.cost(m) && fromPoints + m <= rw.dailyMaxMinutes,
+                                    modifier = Modifier.weight(1f).semantics { contentDescription = "redeem-$m" }) {
+                                    Text("+${minutesText(m)} · ★${rw.cost(m)}")
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if (s.tasks.isNotEmpty()) SectionCard(title = stringResource(R.string.my_tasks)) {
                     s.tasks.forEach { t ->
                         Row(verticalAlignment = Alignment.CenterVertically) {

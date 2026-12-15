@@ -65,10 +65,11 @@ import java.util.Date
 
 // -------------------------------------------------------------------- tasks --
 @Composable
-fun TasksTab(childId: String, act: Actions) {
+fun TasksTab(childId: String, act: Actions, policy: com.amanfamily.app.data.Policy, onPolicy: (com.amanfamily.app.data.Policy) -> Unit) {
     val app = AmanApp.get(LocalContext.current)
     val tasks = rememberRemote(childId, pollMs = 60_000) { app.parentApi.tasks(childId) }
     var adding by remember { mutableStateOf(false) }
+    var giving by remember { mutableStateOf(false) }
     val data = tasks.data
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -78,6 +79,7 @@ fun TasksTab(childId: String, act: Actions) {
                 Button(onClick = { adding = true }) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.new_task)) }
             }
         }
+        item { RewardsCard(policy.rewards, { onPolicy(policy.copy(rewards = it)) }) { giving = true } }
         when {
             data == null && tasks.loading -> item { Loading() }
             data == null -> item { Text(errorText(tasks.error!!)) }
@@ -85,10 +87,42 @@ fun TasksTab(childId: String, act: Actions) {
             else -> items(data.tasks, key = { it.id }) { t -> TaskCard(t, act, tasks::reload) }
         }
     }
+    if (giving) GivePointsDialog({ giving = false }) { n ->
+        giving = false
+        act.run(app.getString(R.string.saved), tasks::reload) { app.parentApi.givePoints(childId, n) }
+    }
     if (adding) NewTaskDialog({ adding = false }) { title, minutes, points ->
         adding = false
         act.run(onSuccess = tasks::reload) { app.parentApi.addTask(childId, title, minutes, points) }
     }
+}
+
+@Composable
+private fun RewardsCard(r: com.amanfamily.app.data.RewardsPolicy, onChange: (com.amanfamily.app.data.RewardsPolicy) -> Unit, onGive: () -> Unit) {
+    SectionCard(title = "★ " + stringResource(R.string.rewards)) {
+        Text(stringResource(R.string.rewards_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.rewards_enabled), Modifier.weight(1f))
+            androidx.compose.material3.Switch(r.enabled, { onChange(r.copy(enabled = it)) })
+        }
+        if (r.enabled) {
+            Text(stringResource(R.string.rewards_cost), style = MaterialTheme.typography.labelLarge)
+            Stepper(r.cost15, { onChange(r.copy(cost15 = it)) }, step = 5, min = 5, max = 500, format = { "★ $it" })
+            Text(stringResource(R.string.rewards_max), style = MaterialTheme.typography.labelLarge)
+            Stepper(r.dailyMaxMinutes, { onChange(r.copy(dailyMaxMinutes = it)) }, step = 15, min = 0, max = 240)
+        }
+        FilledTonalButton(onClick = onGive, modifier = Modifier.fillMaxWidth()) { Text("★ " + stringResource(R.string.give_points)) }
+    }
+}
+
+@Composable
+private fun GivePointsDialog(onDismiss: () -> Unit, onGive: (Int) -> Unit) {
+    var n by remember { mutableIntStateOf(10) }
+    AlertDialog(onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.give_points)) },
+        text = { Stepper(n, { n = if (it == 0) (if (n > 0) -5 else 5) else it }, step = 5, min = -100, max = 100, format = { if (it > 0) "+$it ★" else "$it ★" }) },
+        confirmButton = { TextButton(onClick = { onGive(n) }) { Text(stringResource(R.string.give_now)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } })
 }
 
 @Composable

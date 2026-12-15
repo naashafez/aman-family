@@ -46,6 +46,16 @@ data class LocationPolicy(
 )
 
 @Serializable
+data class RewardsPolicy(
+    val enabled: Boolean = true,
+    @SerialName("cost_15") val cost15: Int = 20,
+    @SerialName("daily_max_minutes") val dailyMaxMinutes: Int = 60,
+) {
+    /** Points needed for this many minutes (rounded up, like the server). */
+    fun cost(minutes: Int) = (minutes * cost15 + 14) / 15
+}
+
+@Serializable
 data class Policy(
     @SerialName("daily_limit_minutes") val dailyLimitMinutes: Int? = null,
     @SerialName("weekend_limit_minutes") val weekendLimitMinutes: Int? = null,
@@ -61,6 +71,7 @@ data class Policy(
     @SerialName("shared_limit") val sharedLimit: Boolean = true,
     val location: LocationPolicy = LocationPolicy(),
     @SerialName("uninstall_protection") val uninstallProtection: Boolean = true,
+    val rewards: RewardsPolicy = RewardsPolicy(),
 )
 
 // ------------------------------------------------------------------ family --

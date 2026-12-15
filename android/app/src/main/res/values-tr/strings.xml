@@ -241,6 +241,18 @@
     <string name="ev_device_paired">Telefon bağlandı: %1$s</string>
     <string name="ev_device_unlinked">Telefon bağlantısı kaldırıldı: %1$s</string>
     <string name="ev_guardian_joined">%1$s aileye katıldı</string>
+    <string name="rewards">Ödüller</string>
+    <string name="rewards_hint">Çocuk görevlerden veya sizden puan kazanır ve bunları ek süreyle değiştirir.</string>
+    <string name="rewards_enabled">Puanların süreyle değiştirilmesine izin ver</string>
+    <string name="rewards_cost">15 dakika için puan</string>
+    <string name="rewards_max">Günlük puanla en fazla süre</string>
+    <string name="give_points">Puan ver</string>
+    <string name="give_now">Ver</string>
+    <string name="my_points">Puanlarım: %1$d</string>
+    <string name="swap_points_hint">Puanlarını ek süreyle değiştir: 15 dk = %1$d puan</string>
+    <string name="points_swapped">Keyfini çıkar! +%1$s</string>
+    <string name="err_not_enough_points">Yeterli puan yok</string>
+    <string name="err_redeem_limit">Bugünkü puanla süre sınırına ulaşıldı</string>
     <string name="ev_battery_low">Telefonun pili azaldı (%%%1$s)</string>
     <string name="ev_power_off">Telefon kapatıldı (pil %%%1$s)</string>
     <string name="ev_device_offline">%1$d saattir telefonla bağlantı yok. Son pil %%%2$s. Son konum haritada.</string>

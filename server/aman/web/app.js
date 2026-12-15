@@ -654,10 +654,31 @@ async function tabTasks(c, body) {
         { name: "reward_points", label: t("reward_points"), type: "number", value: 10, min: 0, max: 1000 }], t("add"));
       if (r) { await act(() => api("POST", `/children/${c.id}/tasks`, { title: r.title, reward_minutes: r.reward_minutes || 0, reward_points: r.reward_points || 0 }), t("saved")); draw(); }
     } }, "+ " + t("new_task"))), box);
+  const rw = Object.assign({ enabled: true, cost_15: 20, daily_max_minutes: 60 }, c.policy.rewards || {});
+  const rwOn = h("input", { type: "checkbox", checked: rw.enabled, "data-rewards-on": "" });
+  const rwCost = h("input", { type: "number", min: 1, max: 1000, value: rw.cost_15, "data-rewards-cost": "" });
+  const rwMax = h("input", { type: "number", min: 0, max: 240, step: 15, value: rw.daily_max_minutes });
+  body.append(h("div", { class: "card" }, h("h2", null, "★ " + t("rewards")),
+    h("p", { class: "muted" }, t("rewards_hint")),
+    h("label", { class: "chk" }, rwOn, t("rewards_enabled")),
+    h("div", { class: "row" },
+      h("label", { class: "f" }, t("rewards_cost"), rwCost),
+      h("label", { class: "f" }, t("rewards_max"), rwMax)),
+    h("button", { class: "pri", "data-rewards-save": "", onclick: async () => {
+      const p = structuredClone(c.policy);
+      p.rewards = { enabled: rwOn.checked, cost_15: Math.max(1, +rwCost.value || 20), daily_max_minutes: Math.max(0, +rwMax.value || 0) };
+      await savePolicy(c, p);
+    } }, t("save"))));
   async function draw() {
     const r = await api("GET", `/children/${c.id}/tasks`);
     box.replaceChildren(h("div", { class: "card" },
-      h("p", { class: "muted" }, t("points_n", { n: r.points })),
+      h("div", { class: "row between" }, h("p", { class: "muted" }, t("points_n", { n: r.points })),
+        h("button", { "data-give-points": "", onclick: async () => {
+          const g = await prompt2(t("give_points"), [
+            { name: "delta", label: t("points"), type: "number", value: 10, min: -1000, max: 1000 },
+            { name: "reason", label: t("points_reason"), maxLength: 100, required: false }], t("give"));
+          if (g && +g.delta) { await act(() => api("POST", `/children/${c.id}/points`, { delta: +g.delta, reason: g.reason || "" }), t("saved")); draw(); }
+        } }, "★ " + t("give_points"))),
       r.tasks.length ? h("div", { class: "list" }, r.tasks.map(tk => h("div", null,
         h("div", { class: "row between" }, h("strong", null, tk.title), h("span", { class: "pill" + (tk.status === "submitted" ? " warn" : "") }, t("task_" + tk.status))),
         h("div", { class: "muted" }, t("reward", { m: fmtMin(tk.reward_minutes), p: tk.reward_points }), tk.note ? " · " + tk.note : ""),
@@ -748,7 +769,7 @@ async function viewRequests() {
 function describeEvent(e) {
   const d = e.data || {};
   const key = "ev_" + e.kind + (d.kind === "unlock_code" ? "_unlock" : "");
-  const vars = { child: e.child_name || "", m: d.minutes != null ? fmtMin(d.minutes) : "", app: d.package || d.label || "", title: d.title || "", name: d.name || "", from: d.from || "", detail: d.detail || "", b: d.battery != null ? d.battery : "?" };
+  const vars = { child: e.child_name || "", m: d.minutes != null ? fmtMin(d.minutes) : "", app: d.package || d.label || "", title: d.title || "", name: d.name || "", from: d.from || "", detail: d.detail || "", b: d.battery != null ? d.battery : "?", p: d.points != null ? d.points : "" };
   return I18N.en[key] ? t(key, vars) : e.kind;
 }
 

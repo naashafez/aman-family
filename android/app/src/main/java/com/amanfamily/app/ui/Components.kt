@@ -157,6 +157,8 @@ fun errorText(e: Throwable): String {
         "too_many_pending" -> R.string.err_too_many_pending
         "family_not_empty" -> R.string.err_family_not_empty
         "forbidden" -> R.string.err_forbidden
+        "not_enough_points" -> R.string.err_not_enough_points
+        "redeem_limit" -> R.string.err_redeem_limit
         "unauthorized", "device_unlinked" -> R.string.err_session
         else -> R.string.err_unknown
     }

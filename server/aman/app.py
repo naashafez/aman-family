@@ -35,7 +35,7 @@ from .schemas import (
     AppsBody, BonusBody, ChildIn, ChildPatch, Decision, DeviceEventBody, HealthBody, JoinFamily,
     LockBody, Login, PairBody, PinBody, Policy, Profile, PushToken, Register, RequestIn, TaskDecision,
     TaskIn, TaskSubmit, UnlockBody, UsageBody, default_policy,
-    ChatKeyIn, ChatReadIn, ChatSend, LocateIn, LocationIn, ZonesIn,
+    ChatKeyIn, ChatReadIn, ChatSend, LocateIn, LocationIn, ZonesIn, PointsBody, RedeemBody,
 )
 from .security import (
     RateLimiter, digest, hash_password, hash_pin, new_numeric_code, new_token, verify_password,
@@ -584,6 +584,38 @@ def create_app(database_url: str | None = None) -> FastAPI:
         db.commit()
         poke(db, c.id)
         return child_summary(db, c)
+
+    @app.post("/v1/children/{cid}/points")
+    def give_points(cid: str, body: PointsBody, ctx: Parent, db: Db):
+        """A parent adds points for good behaviour (or takes some back)."""
+        c = child_of(db, ctx, cid)
+        c.points = max(0, c.points + body.delta)
+        emit(db, ctx.family.id, "points_given", c.id, {"points": body.delta, "reason": body.reason}, ctx.account.id)
+        db.commit()
+        poke(db, c.id)
+        return {"points": c.points}
+
+    @app.post("/v1/device/redeem")
+    def redeem_points(body: RedeemBody, d: Dev, db: Db):
+        """The child swaps points for extra time today, within the limits the parents set."""
+        c = db.get(Child, d.child_id)
+        rw = device_policy(c, d).get("rewards") or {}
+        if not rw.get("enabled", True):
+            fail("forbidden", 403)
+        cost = -(-body.minutes * int(rw.get("cost_15", 20)) // 15)
+        day = local_day(child_tz(db, c))
+        used = db.scalar(select(func.coalesce(func.sum(Grant.minutes), 0)).where(
+            Grant.child_id == c.id, Grant.day == day, Grant.source == "points")) or 0
+        if used + body.minutes > int(rw.get("daily_max_minutes", 60)):
+            fail("redeem_limit", 409)
+        if c.points < cost:
+            fail("not_enough_points", 409)
+        c.points -= cost
+        grant(db, c, body.minutes, "points")
+        emit(db, c.family_id, "points_redeemed", c.id, {"minutes": body.minutes, "points": cost}, "device:" + d.id)
+        db.commit()
+        poke(db, c.id)
+        return {"points": c.points, "minutes": body.minutes, "cost": cost}
 
     @app.post("/v1/children/{cid}/pairing-code")
     def pairing_code(cid: str, ctx: Parent, db: Db):

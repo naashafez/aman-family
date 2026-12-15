@@ -241,6 +241,18 @@
     <string name="ev_device_paired">Teléfono vinculado: %1$s</string>
     <string name="ev_device_unlinked">Teléfono desvinculado: %1$s</string>
     <string name="ev_guardian_joined">%1$s se unió a la familia</string>
+    <string name="rewards">Premios</string>
+    <string name="rewards_hint">El niño gana puntos con tareas o de ti, y los cambia por tiempo extra.</string>
+    <string name="rewards_enabled">Permitir cambiar puntos por tiempo</string>
+    <string name="rewards_cost">Puntos por 15 minutos</string>
+    <string name="rewards_max">Máximo de tiempo con puntos al día</string>
+    <string name="give_points">Dar puntos</string>
+    <string name="give_now">Dar</string>
+    <string name="my_points">Mis puntos: %1$d</string>
+    <string name="swap_points_hint">Cambia tus puntos por tiempo extra: 15 min = %1$d puntos</string>
+    <string name="points_swapped">¡Disfruta! +%1$s</string>
+    <string name="err_not_enough_points">No hay puntos suficientes</string>
+    <string name="err_redeem_limit">Se alcanzó el límite de hoy de tiempo con puntos</string>
     <string name="ev_battery_low">Batería baja en el teléfono (%1$s%%)</string>
     <string name="ev_power_off">Se apagó el teléfono (batería %1$s%%)</string>
     <string name="ev_device_offline">Sin contacto con el teléfono desde hace %1$d h. Última batería %2$s%%. Su última ubicación está en el mapa.</string>

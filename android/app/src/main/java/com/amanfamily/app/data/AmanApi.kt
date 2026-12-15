@@ -39,6 +39,9 @@ class AmanApi(val client: ApiClient) {
         client.send("POST", "/v1/children/$id/lock",
             if (deviceId == null) mapOf("minutes" to minutes, "full" to full)
             else mapOf("minutes" to minutes, "full" to full, "device_id" to deviceId))
+    suspend fun givePoints(id: String, delta: Int, reason: String = "") =
+        client.send("POST", "/v1/children/$id/points", mapOf("delta" to delta, "reason" to reason))
+
     suspend fun bonus(id: String, minutes: Int) = client.send("POST", "/v1/children/$id/bonus", mapOf("minutes" to minutes))
     suspend fun pairingCode(id: String): CodeResponse = client.post("/v1/children/$id/pairing-code")
     suspend fun usage(id: String, days: Int = 7): UsageReport = client.get("/v1/children/$id/usage?days=$days")
@@ -67,6 +70,8 @@ class AmanApi(val client: ApiClient) {
             "app_version" to appVersion, "timezone" to tz), auth = false)
 
     suspend fun deviceState(): DeviceState = client.get("/v1/device/state")
+
+    suspend fun redeem(minutes: Int) = client.send("POST", "/v1/device/redeem", mapOf("minutes" to minutes))
     suspend fun setDevicePushToken(token: String) = client.send("PUT", "/v1/device/push-token", mapOf("token" to token))
     suspend fun uploadApps(apps: List<InstalledApp>) = client.send("PUT", "/v1/device/apps", AppsUpload(apps))
     suspend fun uploadUsage(u: UsageUpload) = client.send("PUT", "/v1/device/usage", u)

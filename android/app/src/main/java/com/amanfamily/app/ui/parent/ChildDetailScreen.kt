@@ -158,7 +158,7 @@ fun ChildDetailScreen(nav: NavHostController, childId: String) {
                     tabs.forEachIndexed { i, t -> Tab(tab == i, { tab = i }, text = { Text(stringResource(t)) }) }
                 }
                 if (tab == 5) {
-                    TasksTab(childId, act)
+                    TasksTab(childId, act, p) { draft = it }
                 } else {
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 12.dp, 16.dp, 96.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {

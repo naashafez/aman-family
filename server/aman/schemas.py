@@ -98,6 +98,29 @@ class LocationPolicy(Strict):
     interval_minutes: int = Field(default=15, ge=5, le=60)
 
 
+class RewardsPolicy(Strict):
+    """Points from tasks (or given by a parent) can be swapped by the child for extra screen time."""
+    enabled: bool = True
+    cost_15: int = Field(default=20, ge=1, le=1000)  # points for 15 minutes
+    daily_max_minutes: int = Field(default=60, ge=0, le=240)  # most minutes bought with points in one day
+
+
+class RedeemBody(Strict):
+    minutes: Literal[15, 30, 45, 60]
+
+
+class PointsBody(Strict):
+    delta: int = Field(ge=-1000, le=1000)
+    reason: str = Field(default="", max_length=100)
+
+    @field_validator("delta")
+    @classmethod
+    def _nz(cls, v: int) -> int:
+        if v == 0:
+            raise ValueError("delta must not be 0")
+        return v
+
+
 class Policy(Strict):
     daily_limit_minutes: int | None = Field(default=None, ge=0, le=1440)
     weekend_limit_minutes: int | None = Field(default=None, ge=0, le=1440)
@@ -113,6 +136,7 @@ class Policy(Strict):
     location: LocationPolicy = Field(default_factory=LocationPolicy)
     shared_limit: bool = True  # one daily allowance for all of the child's devices (else one per device)
     uninstall_protection: bool = True
+    rewards: RewardsPolicy = Field(default_factory=RewardsPolicy)
 
     @field_validator("weekend_days")
     @classmethod

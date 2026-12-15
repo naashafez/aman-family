@@ -111,6 +111,18 @@ async function api(m, p, body, tok) {
   await page.fill('dialog input[name=title]', 'Clean your room');
   await page.click('dialog button.pri');
   await page.waitForSelector('text=Clean your room');
+  step('rewards: give points, set the price, child swaps them');
+  await page.click('[data-give-points]');
+  await page.fill('dialog input[name=delta]', '50');
+  await page.click('dialog button.pri');
+  await page.waitForSelector('text=50 points');
+  await page.fill('[data-rewards-cost]', '10');
+  await Promise.all([
+    page.waitForResponse(r => r.url().endsWith('/policy') && r.request().method() === 'PUT'),
+    page.click('[data-rewards-save]'),
+  ]);
+  const red = await api('POST', '/v1/device/redeem', { minutes: 30 }, dt);
+  if (red.cost !== 20 || red.points !== 30) throw new Error('redeem: ' + JSON.stringify(red));
   step('device tab shows health');
   await page.goto(B + `/app/#/child/${cid}/devices`);
   await page.waitForSelector('text=Omar phone');

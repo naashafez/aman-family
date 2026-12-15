@@ -242,6 +242,18 @@
     <string name="ev_device_paired">Phone linked: %1$s</string>
     <string name="ev_device_unlinked">Phone unlinked: %1$s</string>
     <string name="ev_guardian_joined">%1$s joined the family</string>
+    <string name="rewards">Rewards</string>
+    <string name="rewards_hint">The child earns points from tasks or from you, and swaps them for extra time.</string>
+    <string name="rewards_enabled">Allow swapping points for time</string>
+    <string name="rewards_cost">Points for 15 minutes</string>
+    <string name="rewards_max">Most time from points per day</string>
+    <string name="give_points">Give points</string>
+    <string name="give_now">Give</string>
+    <string name="my_points">My points: %1$d</string>
+    <string name="swap_points_hint">Swap your points for extra time: 15 min = %1$d points</string>
+    <string name="points_swapped">Enjoy! +%1$s</string>
+    <string name="err_not_enough_points">Not enough points</string>
+    <string name="err_redeem_limit">Today\'s limit for time from points is reached</string>
     <string name="ev_battery_low">Phone battery is low (%1$s%%)</string>
     <string name="ev_power_off">The phone was switched off (battery %1$s%%)</string>
     <string name="ev_device_offline">No contact with the phone for %1$d h. Last battery %2$s%%. Its last location is on the map.</string>

@@ -241,6 +241,18 @@
     <string name="ev_device_paired">تم ربط الهاتف: %1$s</string>
     <string name="ev_device_unlinked">تم فصل الهاتف: %1$s</string>
     <string name="ev_guardian_joined">انضم %1$s إلى العائلة</string>
+    <string name="rewards">المكافآت</string>
+    <string name="rewards_hint">يكسب الطفل نقاطًا من المهام أو منك، ويستبدلها بوقت إضافي.</string>
+    <string name="rewards_enabled">السماح باستبدال النقاط بوقت</string>
+    <string name="rewards_cost">النقاط مقابل 15 دقيقة</string>
+    <string name="rewards_max">أقصى وقت بالنقاط يوميًا</string>
+    <string name="give_points">إعطاء نقاط</string>
+    <string name="give_now">إعطاء</string>
+    <string name="my_points">نقاطي: %1$d</string>
+    <string name="swap_points_hint">استبدل نقاطك بوقت إضافي: 15 دقيقة = %1$d نقطة</string>
+    <string name="points_swapped">استمتع! +%1$s</string>
+    <string name="err_not_enough_points">النقاط غير كافية</string>
+    <string name="err_redeem_limit">وصلت لحد الوقت من النقاط اليوم</string>
     <string name="ev_battery_low">بطارية الهاتف منخفضة (%1$s%%)</string>
     <string name="ev_power_off">تم إطفاء الهاتف (البطارية %1$s%%)</string>
     <string name="ev_device_offline">لا يوجد اتصال بالهاتف منذ %1$d ساعة. آخر بطارية %2$s%%. آخر موقع على الخريطة.</string>

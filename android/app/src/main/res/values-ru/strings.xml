@@ -241,6 +241,18 @@
     <string name="ev_device_paired">Телефон привязан: %1$s</string>
     <string name="ev_device_unlinked">Телефон отвязан: %1$s</string>
     <string name="ev_guardian_joined">%1$s присоединился к семье</string>
+    <string name="rewards">Награды</string>
+    <string name="rewards_hint">Ребёнок получает баллы за задания или от вас и меняет их на доп. время.</string>
+    <string name="rewards_enabled">Разрешить обмен баллов на время</string>
+    <string name="rewards_cost">Баллов за 15 минут</string>
+    <string name="rewards_max">Максимум времени за баллы в день</string>
+    <string name="give_points">Дать баллы</string>
+    <string name="give_now">Дать</string>
+    <string name="my_points">Мои баллы: %1$d</string>
+    <string name="swap_points_hint">Обменяй баллы на доп. время: 15 мин = %1$d баллов</string>
+    <string name="points_swapped">Приятного! +%1$s</string>
+    <string name="err_not_enough_points">Недостаточно баллов</string>
+    <string name="err_redeem_limit">Дневной лимит времени за баллы исчерпан</string>
     <string name="ev_battery_low">Низкий заряд телефона (%1$s%%)</string>
     <string name="ev_power_off">Телефон выключен (заряд %1$s%%)</string>
     <string name="ev_device_offline">Нет связи с телефоном %1$d ч. Последний заряд %2$s%%. Последнее место — на карте.</string>

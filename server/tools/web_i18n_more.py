@@ -427,3 +427,18 @@ M.update({
                           "📵 Aucun contact avec le téléphone de {child} depuis {m}. Dernière batterie {b} %. Sa dernière position connue est sur la carte.",
                           "📵 Нет связи с телефоном {child} уже {m}. Последний заряд {b}%. Последнее известное место — на карте."),
 })
+
+M.update({
+    "rewards": ("Premios", "Récompenses", "Награды"),
+    "rewards_hint": ("El niño gana puntos con tareas o de ti, y los cambia por tiempo extra.", "L'enfant gagne des points avec les tâches ou de votre part, et les échange contre du temps en plus.", "Ребёнок получает баллы за задания или от вас и меняет их на доп. время."),
+    "rewards_enabled": ("Permitir cambiar puntos por tiempo", "Autoriser l'échange de points contre du temps", "Разрешить обмен баллов на время"),
+    "rewards_cost": ("Puntos por 15 minutos", "Points pour 15 minutes", "Баллов за 15 минут"),
+    "rewards_max": ("Máximo de minutos con puntos al día", "Minutes max. avec des points par jour", "Максимум минут за баллы в день"),
+    "give_points": ("Dar puntos", "Donner des points", "Дать баллы"),
+    "points": ("Puntos", "Points", "Баллы"),
+    "points_reason": ("Motivo (opcional)", "Raison (facultatif)", "Причина (необязательно)"),
+    "ev_points_given": ("⭐ {child} recibió {p} puntos", "⭐ {child} a reçu {p} points", "⭐ {child} получил(а) {p} баллов"),
+    "ev_points_redeemed": ("⭐ {child} cambió {p} puntos por {m}", "⭐ {child} a échangé {p} points contre {m}", "⭐ {child} обменял(а) {p} баллов на {m}"),
+    "err_not_enough_points": ("No hay puntos suficientes", "Pas assez de points", "Недостаточно баллов"),
+    "err_redeem_limit": ("Se alcanzó el límite de hoy de tiempo con puntos", "Limite du jour de temps avec des points atteinte", "Дневной лимит времени за баллы исчерпан"),
+})
