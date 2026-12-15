@@ -8,6 +8,7 @@
 #
 # Without a domain it uses <your-ip>.sslip.io, a free name that points to your IP, so HTTPS works
 # immediately. Running it again updates the server to the latest version and keeps all data.
+# It also installs a systemd timer that applies new versions of the branch every 15 minutes.
 set -euo pipefail
 
 REPO=https://github.com/naashafez/aman-family.git
@@ -91,6 +92,48 @@ fi
 say "Building and starting (first time takes a few minutes)"
 docker compose up -d --build
 
+say "Turning on automatic updates (checks for a new version every 15 minutes)"
+cat > /usr/local/bin/aman-update <<'EOF'
+#!/usr/bin/env bash
+# Installed by deploy/install.sh: rebuilds the server when the branch has a new version. Data is kept.
+set -euo pipefail
+exec 9>/run/aman-update.lock
+flock -n 9 || exit 0
+DIR=/opt/aman-family
+BRANCH=$(git -C "$DIR" rev-parse --abbrev-ref HEAD)
+git -C "$DIR" fetch -q origin "$BRANCH"
+[ "$(git -C "$DIR" rev-parse HEAD)" = "$(git -C "$DIR" rev-parse "origin/$BRANCH")" ] && exit 0
+echo "updating to $(git -C "$DIR" rev-parse --short "origin/$BRANCH")"
+git -C "$DIR" checkout -q -B "$BRANCH" "origin/$BRANCH"
+cd "$DIR/deploy" && docker compose up -d --build
+docker image prune -f >/dev/null 2>&1 || true
+EOF
+chmod 755 /usr/local/bin/aman-update
+cat > /etc/systemd/system/aman-update.service <<'EOF'
+[Unit]
+Description=Update the AMAN FAMILY server to the latest version
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/aman-update
+EOF
+cat > /etc/systemd/system/aman-update.timer <<'EOF'
+[Unit]
+Description=Check for AMAN FAMILY server updates every 15 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=15min
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target
+EOF
+systemctl daemon-reload
+systemctl enable --now aman-update.timer >/dev/null 2>&1 || true
+
 say "Waiting for https://$DOMAIN (certificate is issued automatically)"
 ok=no
 for _ in $(seq 1 60); do
@@ -111,7 +154,8 @@ if [ "$ok" = yes ]; then
  Admin token (keep it secret):  $ADMIN
 
  Settings and passwords are in $DIR/deploy/.env
- To update later, run the same install command again.
+ Updates install automatically (checked every 15 minutes).
+ Turn that off:  systemctl disable --now aman-update.timer
 ========================================================
 EOF
 else

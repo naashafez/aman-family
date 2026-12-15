@@ -86,9 +86,11 @@ export AMAN_KEYSTORE_FILE=$PWD/aman-release.jks AMAN_KEYSTORE_PASSWORD=... AMAN_
 
 ## التحديث
 
-```bash
-cd /opt/aman && git pull && cd deploy && docker compose up -d --build
-```
+التحديث تلقائي: أمر التثبيت يُفعّل مؤقّتًا (`aman-update.timer`) يفحص كل ١٥ دقيقة إن كانت هناك نسخة جديدة، فيبنيها ويشغّلها مع الحفاظ على البيانات. لا حاجة للدخول إلى الخادم.
+
+- تحديث فوري يدويًا: `sudo /usr/local/bin/aman-update`
+- سجل التحديثات: `journalctl -u aman-update --since today`
+- إيقاف التحديث التلقائي: `sudo systemctl disable --now aman-update.timer`
 
 تُنشأ الجداول الجديدة تلقائيًا عند التشغيل. أي تغيير في أعمدة الجداول الموجودة سيحتاج لاحقًا إلى أداة ترحيل مثل Alembic.
 
