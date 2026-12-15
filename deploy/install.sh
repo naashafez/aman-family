@@ -69,6 +69,23 @@ if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
   ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null
 fi
 
+# Ports 80/443 must be free for Caddy. A fresh VPS image often ships Apache or Nginx with only the
+# default page; stop and disable those. Anything else is reported instead of being touched.
+port_users() { ss -ltnpH "( sport = :80 or sport = :443 )" 2>/dev/null | grep -v docker-proxy || true; }
+if [ -n "$(port_users)" ]; then
+  for svc in apache2 nginx lighttpd httpd caddy; do
+    if systemctl is-active --quiet "$svc" 2>/dev/null; then
+      say "Stopping $svc (it was holding port 80/443; Caddy will serve all websites from now on)"
+      systemctl disable --now "$svc" >/dev/null 2>&1 || true
+    fi
+  done
+  sleep 2
+  if [ -n "$(port_users)" ]; then
+    echo; echo "Ports 80/443 are still used by:"; port_users
+    die "free ports 80 and 443 (or tell the developer what is listed above), then run this again"
+  fi
+fi
+
 say "Building and starting (first time takes a few minutes)"
 docker compose up -d --build
 
