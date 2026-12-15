@@ -9,7 +9,7 @@ const store = {
   get lang() { return localStorage.getItem("aman.lang") || (navigator.language || "ar").slice(0, 2); },
   set lang(v) { localStorage.setItem("aman.lang", v); },
 };
-let LANG = ["ar", "en", "tr"].includes(store.lang) ? store.lang : "ar";
+let LANG = ["ar", "en", "tr", "es", "fr", "ru"].includes(store.lang) ? store.lang : "ar";
 
 function t(key, vars) {
   let s = (I18N[LANG] && I18N[LANG][key]) || I18N.en[key] || key;
@@ -104,7 +104,7 @@ function fmtMin(m) {
   if (!hh) return t("min_n", { n: mm });
   return mm ? t("h_m", { h: hh, m: mm }) : t("h_n", { n: hh });
 }
-const locale = () => ({ ar: "ar", tr: "tr-TR", en: "en-GB" })[LANG];
+const locale = () => ({ ar: "ar", tr: "tr-TR", en: "en-GB", es: "es-ES", fr: "fr-FR", ru: "ru-RU" })[LANG];
 function fmtTime(ts) {
   if (!ts) return "—";
   return new Date(ts * 1000).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" });
@@ -141,7 +141,7 @@ function shell(active, ...content) {
 
 function langPicker() {
   return h("select", { "aria-label": t("language"), onchange: e => setLang(e.target.value) },
-    [["ar", "العربية"], ["en", "English"], ["tr", "Türkçe"]].map(([v, n]) => h("option", { value: v, selected: v === LANG }, n)));
+    [["ar", "العربية"], ["en", "English"], ["tr", "Türkçe"], ["es", "Español"], ["fr", "Français"], ["ru", "Русский"]].map(([v, n]) => h("option", { value: v, selected: v === LANG }, n)));
 }
 
 function setLang(v) {
@@ -264,10 +264,14 @@ async function viewHome() {
   render(shell("home", loading()));
   const fam = await api("GET", "/family");
   const cards = fam.children.map(childCard);
+  const protectedN = fam.children.filter(c => c.devices.length && c.devices.every(d => !d.health || (d.health.accessibility && d.health.usage_access))).length;
   render(shell("home",
-    h("div", { class: "row between" },
-      h("h1", null, fam.name || t("my_family")),
-      h("button", { class: "pri", onclick: addChild, "data-test": "add-child" }, "+ " + t("add_child"))),
+    h("div", { class: "hero" },
+      h("div", { class: "row between" },
+        h("div", null,
+          h("h1", null, fam.name || t("my_family")),
+          h("div", null, fam.children.length ? t("children_protected", { n: protectedN, total: fam.children.length }) : t("no_children"))),
+        h("button", { class: "pri", onclick: addChild, "data-test": "add-child" }, "+ " + t("add_child")))),
     !fam.has_pin && h("div", { class: "card", style: "border-color:var(--warn)" },
       h("div", { class: "row between" }, h("span", null, t("pin_missing")), h("button", { onclick: () => go("#/settings") }, t("set_pin")))),
     fam.unread_alerts > 0 && h("div", { class: "card" },
@@ -276,22 +280,79 @@ async function viewHome() {
       : h("div", { class: "card" }, h("h2", null, t("no_children")), h("p", { class: "muted" }, t("no_children_hint")))));
 }
 
+const AVATAR_EMOJI = { star: "⭐", rocket: "🚀", cat: "🐱", lion: "🦁", flower: "🌸", ball: "⚽", book: "📘", rainbow: "🌈", panda: "🐼", car: "🚗" };
+const photoCache = new Map();
+
+/* The child's photo (fetched with the parent's login, kept per version), or the emoji / initial. */
+function photoEl(c, size) {
+  const el = h("span", { class: "ph", style: `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.45)}px`, "data-photo": c.id },
+    AVATAR_EMOJI[c.avatar] || (c.name || "?").slice(0, 1).toUpperCase());
+  if (c.photo > 0) {
+    const key = c.id + "_" + c.photo;
+    const show = url => { el.textContent = ""; el.append(h("img", { src: url, alt: c.name || "" })); };
+    if (photoCache.has(key)) show(photoCache.get(key));
+    else fetch(API + "/children/" + c.id + "/photo", { headers: { Authorization: "Bearer " + store.token } })
+      .then(r => r.ok ? r.blob() : null).then(b => { if (b) { const u = URL.createObjectURL(b); photoCache.set(key, u); show(u); } })
+      .catch(() => {});
+  }
+  return el;
+}
+
+/* Pick a picture, crop it to a square on this computer, and upload a small JPEG. */
+function changePhoto(c) {
+  const input = h("input", { type: "file", accept: "image/*", hidden: true });
+  input.addEventListener("change", async () => {
+    const f = input.files[0];
+    if (!f) return;
+    try {
+      const bmp = await createImageBitmap(f);
+      const side = Math.min(bmp.width, bmp.height);
+      const cv = h("canvas", { width: 512, height: 512 });
+      cv.getContext("2d").drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 512, 512);
+      const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.86));
+      const res = await fetch(API + "/children/" + c.id + "/photo", { method: "PUT",
+        headers: { Authorization: "Bearer " + store.token, "Content-Type": "image/jpeg" }, body: blob });
+      if (!res.ok) throw new ApiError(res.status, "error");
+      toast(t("photo_saved"));
+      route();
+    } catch (e) { toast(errText(e)); }
+  });
+  document.body.append(input);
+  input.click();
+  setTimeout(() => input.remove(), 60000);
+}
+
+function quickActions(c) {
+  return h("div", { class: "qa-row" },
+    h("button", { class: "qa", onclick: () => go("#/chat/child:" + c.id), "data-chat-start": "" },
+      h("i", { style: "background:var(--grad)" }, "💬"), t("chat_message")),
+    h("button", { class: "qa", onclick: () => Call.start(c.id, c.name, false), "data-call-start": "voice" },
+      h("i", { style: "background:var(--grad-fresh)" }, "📞"), t("call_voice")),
+    h("button", { class: "qa", onclick: () => Call.start(c.id, c.name, true), "data-call-start": "video" },
+      h("i", { style: "background:var(--grad-cool)" }, "🎥"), t("call_video")),
+    h("button", { class: "qa", onclick: () => go("#/map/" + c.id), "data-loc-start": "" },
+      h("i", { style: "background:var(--grad-warm)" }, "📍"), t("loc_location")));
+}
+
 function childCard(c) {
   const used = c.today.used_minutes, limit = c.today.limit_minutes, bonus = c.today.bonus_minutes;
   const total = limit === null || limit === undefined ? null : limit + bonus;
   const pct = total ? Math.min(100, Math.round(used / Math.max(1, total) * 100)) : 0;
   const online = c.devices.some(d => d.last_seen && Date.now() / 1000 - d.last_seen < 3600);
-  return h("div", { class: "card", "data-child": c.id },
-    h("div", { class: "row between" },
-      h("h2", null, c.name),
-      c.locked ? h("span", { class: "pill bad" }, t("locked")) : h("span", { class: "pill" }, t("points_n", { n: c.points }))),
-    h("div", { class: "big" }, fmtMin(used)),
-    h("div", { class: "muted" }, total === null ? t("no_daily_limit") : t("of_limit", { limit: fmtMin(total) })),
+  return h("div", { class: "card child-card", "data-child": c.id },
+    h("div", { class: "row", style: "cursor:pointer", onclick: () => go("#/child/" + c.id) },
+      photoEl(c, 56),
+      h("div", { style: "flex:1;min-width:0" },
+        h("h2", { style: "margin:0" }, c.name),
+        h("div", { class: "row", style: "gap:6px;margin-top:4px" },
+          c.locked ? h("span", { class: "pill bad" }, t("locked")) : h("span", { class: "pill" }, t("points_n", { n: c.points })),
+          h("span", { class: "muted" }, h("span", { class: "dot" + (online ? "" : " off") }),
+            c.devices.length ? t("devices_n", { n: c.devices.length }) : t("no_devices")))),
+      h("div", { style: "text-align:end" }, h("div", { class: "big" }, fmtMin(used)),
+        h("div", { class: "muted" }, total === null ? t("no_daily_limit") : t("of_limit", { limit: fmtMin(total) })))),
     total !== null && h("div", { class: "bar" + (used >= total ? " over" : "") }, h("i", { style: "width:" + pct + "%" })),
-    h("p", { class: "muted" },
-      h("span", { class: "dot" + (online ? "" : " off") }),
-      c.devices.length ? t("devices_n", { n: c.devices.length }) + " · " + ago(Math.max(...c.devices.map(d => d.last_seen || 0))) : t("no_devices")),
     c.pending_requests > 0 && h("p", null, h("span", { class: "pill warn" }, t("pending_n", { n: c.pending_requests }))),
+    quickActions(c),
     h("div", { class: "row" },
       h("button", { class: "pri", onclick: () => go("#/child/" + c.id) }, t("manage")),
       lockButton(c),
@@ -358,15 +419,20 @@ async function viewChild(cid, tab) {
   const c = await api("GET", "/children/" + cid);
   const body = h("div");
   render(shell("home",
-    h("div", { class: "row between" },
-      h("h1", null, c.name),
+    h("div", { class: "hero" },
       h("div", { class: "row" },
-        h("button", { onclick: () => go("#/chat/child:" + cid), "data-chat-start": "" }, "💬 " + t("chat_message")),
-        h("button", { onclick: () => go("#/map/" + cid), "data-loc-start": "" }, "📍 " + t("loc_location")),
-        h("button", { onclick: () => Call.start(cid, c.name, false), "data-call-start": "voice" }, "📞 " + t("call_voice")),
-        h("button", { onclick: () => Call.start(cid, c.name, true), "data-call-start": "video" }, "🎥 " + t("call_video")),
-        lockButton(c),
-        h("button", { onclick: () => bonusDialog(cid) }, t("give_time")))),
+        h("button", { class: "ph-edit", title: t("choose_photo"), "aria-label": t("choose_photo"), onclick: () => changePhoto(c), "data-photo-edit": "" },
+          photoEl(c, 76), h("b", null, "📷")),
+        h("div", { style: "flex:1;min-width:0" },
+          h("h1", null, c.name),
+          h("div", null, c.today.limit_minutes === null || c.today.limit_minutes === undefined ? t("no_daily_limit")
+            : fmtMin(c.today.used_minutes) + " · " + t("of_limit", { limit: fmtMin(c.today.limit_minutes + c.today.bonus_minutes) }))),
+        h("div", { class: "row" },
+          lockButton(c),
+          h("button", { onclick: () => bonusDialog(cid) }, t("give_time")),
+          c.photo > 0 && h("button", { class: "ghost", onclick: async () => { await act(() => api("DELETE", `/children/${cid}/photo`), t("saved")); route(); } },
+            t("remove_photo"))))),
+    h("div", { class: "card" }, quickActions(c)),
     h("div", { class: "tabs", role: "tablist" }, TABS.map(k =>
       h("button", { class: k === tab ? "on" : "", role: "tab", "aria-selected": String(k === tab), onclick: () => go(`#/child/${cid}/${k}`) }, t("tab_" + k)))),
     body));

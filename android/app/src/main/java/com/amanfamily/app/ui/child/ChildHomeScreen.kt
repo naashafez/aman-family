@@ -1,6 +1,19 @@
 package com.amanfamily.app.ui.child
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import com.amanfamily.app.ui.BrandGradient
+import com.amanfamily.app.ui.ChildPhoto
+import com.amanfamily.app.ui.CoolGradient
+import com.amanfamily.app.ui.FreshGradient
+import com.amanfamily.app.ui.HeroCard
+import com.amanfamily.app.ui.QuickAction
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -131,7 +144,9 @@ fun ChildHomeScreen(nav: NavHostController) {
                 // Location is never shared silently: the child always sees it, at the top of the screen.
                 val sharing = remember(now / 5_000, s) { com.amanfamily.app.location.Locator.sharing(app) }
                 if (s.policy.location.enabled) Row(verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "location-indicator" }) {
+                    modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
+                        .background(MaterialTheme.colorScheme.surface).padding(horizontal = 12.dp, vertical = 8.dp)
+                        .semantics { contentDescription = "location-indicator" }) {
                     Icon(Icons.Default.LocationOn, null, Modifier.size(18.dp),
                         tint = if (sharing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
                     Spacer(Modifier.width(6.dp))
@@ -151,31 +166,50 @@ fun ChildHomeScreen(nav: NavHostController) {
                     Button(onClick = { nav.navigate(Routes.PARENT_ACCESS) }) { Text(stringResource(R.string.ask_parent_fix)) }
                 }
 
-                SectionCard {
+                // Hero: the child's picture and what is left of today's screen time.
+                HeroCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(s.child.name, s.child.avatar, 56.dp)
-                        Spacer(Modifier.width(12.dp))
+                        ChildPhoto(s.child.id, s.child.photo, s.child.name, s.child.avatar, 64.dp, ring = Color.White)
+                        Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.time_left_today), style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.time_left_today), style = MaterialTheme.typography.bodyMedium,
+                                color = Color.White.copy(alpha = 0.85f))
                             Text(remaining?.let { minutesText(it) } ?: stringResource(R.string.no_daily_limit),
-                                style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-                            if (s.child.points > 0) Pill("★ ${s.child.points}", MaterialTheme.colorScheme.tertiary)
+                                style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
                         }
                         val limit = remaining?.let { it + usage.totalMinutes }
-                        UsageRing(usage.totalMinutes, limit, 88.dp, 10.dp) {
-                            Text(minutesText(usage.totalMinutes), style = MaterialTheme.typography.labelMedium)
+                        WhiteRing(usage.totalMinutes, limit) {
+                            Text(minutesText(usage.totalMinutes), style = MaterialTheme.typography.labelMedium, color = Color.White)
                         }
                     }
-                    when {
-                        locked -> Pill("🔒 " + stringResource(R.string.status_locked), MaterialTheme.colorScheme.error)
-                        active != null -> Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(if (active.kind == "bedtime") Icons.Default.Bedtime else Icons.Default.Lock, null, tint = MaterialTheme.colorScheme.secondary)
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.mode_active_until, scheduleTitle(active), active.end))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (s.child.points > 0) GlassPill("★ ${s.child.points}")
+                        when {
+                            locked -> GlassPill("🔒 " + stringResource(R.string.status_locked))
+                            active != null -> GlassPill((if (active.kind == "bedtime") "🌙 " else "📚 ") +
+                                stringResource(R.string.mode_active_until, scheduleTitle(active), active.end))
                         }
                     }
-                    OutlinedButton(onClick = { askMore = true }, modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = { askMore = true }, modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = MaterialTheme.colorScheme.primary)) {
                         Icon(Icons.Default.MoreTime, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.ask_more_time))
+                    }
+                }
+
+                // Family: messages, voice and video calls, side by side like a messenger contact.
+                val callCtx = androidx.compose.ui.platform.LocalContext.current
+                val parentsLabel = stringResource(R.string.call_my_parents)
+                val unreadChat by com.amanfamily.app.chat.Chat.unread.collectAsState()
+                SectionCard(title = stringResource(R.string.my_family)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        QuickAction(Icons.AutoMirrored.Filled.Chat, stringResource(R.string.chat_title), BrandGradient,
+                            Modifier.weight(1f), badge = unreadChat, tag = "open-messages") { nav.navigate(com.amanfamily.app.Routes.CHATS) }
+                        QuickAction(Icons.Default.Call, stringResource(R.string.call_voice), FreshGradient, Modifier.weight(1f)) {
+                            com.amanfamily.app.call.CallActivity.start(callCtx, "parents", parentsLabel, false)
+                        }
+                        QuickAction(Icons.Default.Videocam, stringResource(R.string.call_video), CoolGradient, Modifier.weight(1f)) {
+                            com.amanfamily.app.call.CallActivity.start(callCtx, "parents", parentsLabel, true)
+                        }
                     }
                 }
 
@@ -226,27 +260,11 @@ fun ChildHomeScreen(nav: NavHostController) {
                     }
                 }
 
-                val callCtx = androidx.compose.ui.platform.LocalContext.current
-                val parentsLabel = stringResource(R.string.call_my_parents)
-                val unreadChat by com.amanfamily.app.chat.Chat.unread.collectAsState()
-                FilledTonalButton(onClick = { nav.navigate(com.amanfamily.app.Routes.CHATS) },
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "open-messages" }) {
-                    Icon(Icons.AutoMirrored.Filled.Chat, null); Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.chat_title) + if (unreadChat > 0) " ($unreadChat)" else "")
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = { com.amanfamily.app.call.CallActivity.start(callCtx, "parents", parentsLabel, false) },
-                        modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Default.Call, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.call_voice))
-                    }
-                    FilledTonalButton(onClick = { com.amanfamily.app.call.CallActivity.start(callCtx, "parents", parentsLabel, true) },
-                        modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Default.Videocam, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.call_video))
-                    }
-                }
-                Button(onClick = { sos = true }, modifier = Modifier.fillMaxWidth(),
+                Button(onClick = { sos = true }, modifier = Modifier.fillMaxWidth().height(56.dp),
+                    shape = MaterialTheme.shapes.large,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) {
-                    Icon(Icons.Default.Sos, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.need_help))
+                    Icon(Icons.Default.Sos, null); Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.need_help), style = MaterialTheme.typography.titleMedium)
                 }
             }
         }
@@ -289,6 +307,30 @@ fun ChildHomeScreen(nav: NavHostController) {
         },
         dismissButton = { TextButton(onClick = { sos = false }) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+@Composable
+private fun GlassPill(text: String) {
+    Box(Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.2f)).padding(horizontal = 12.dp, vertical = 5.dp)) {
+        Text(text, color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+    }
+}
+
+/** Usage ring drawn in white on the hero card. */
+@Composable
+private fun WhiteRing(used: Int, limit: Int?, label: @Composable () -> Unit) {
+    val fraction = if (limit == null || limit == 0) 0f else (used.toFloat() / limit).coerceIn(0f, 1f)
+    Box(Modifier.size(78.dp), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val st = 9.dp.toPx(); val d = size.minDimension - st
+            val tl = androidx.compose.ui.geometry.Offset(st / 2, st / 2)
+            val sz = androidx.compose.ui.geometry.Size(d, d)
+            val cap = androidx.compose.ui.graphics.drawscope.Stroke(st, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawArc(Color.White.copy(alpha = 0.25f), 0f, 360f, false, tl, sz, style = cap)
+            if (limit != null) drawArc(if (fraction >= 1f) Color(0xFFFFD1D1) else Color.White, -90f, 360f * fraction, false, tl, sz, style = cap)
+        }
+        label()
+    }
 }
 
 @Composable

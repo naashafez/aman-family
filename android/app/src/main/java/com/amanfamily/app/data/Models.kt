@@ -126,6 +126,7 @@ data class ChildSummary(
     val name: String,
     @SerialName("birth_year") val birthYear: Int? = null,
     val avatar: String = "star",
+    val photo: Int = 0,
     val points: Int = 0,
     @SerialName("policy_version") val policyVersion: Int = 1,
     val today: Today,
@@ -237,7 +238,7 @@ data class EventsResponse(val events: List<FamilyEvent>)
 data class Grant(val minutes: Int, val `package`: String? = null, val source: String = "")
 
 @Serializable
-data class ChildRef(val id: String, val name: String, val avatar: String = "star", val points: Int = 0)
+data class ChildRef(val id: String, val name: String, val avatar: String = "star", val photo: Int = 0, val points: Int = 0)
 
 @Serializable
 data class DeviceState(

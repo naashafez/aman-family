@@ -1,5 +1,21 @@
 package com.amanfamily.app.ui.parent
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import com.amanfamily.app.ui.BrandGradient
+import com.amanfamily.app.ui.ChildPhoto
+import com.amanfamily.app.ui.CoolGradient
+import com.amanfamily.app.ui.FreshGradient
+import com.amanfamily.app.ui.Grass
+import com.amanfamily.app.ui.HeroCard
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.Button
 import androidx.compose.foundation.rememberScrollState
@@ -104,15 +120,6 @@ fun ParentHomeScreen(nav: NavHostController) {
         snackbar = snack,
         actions = {
             val f = family.data
-            val unreadChat by com.amanfamily.app.chat.Chat.unread.collectAsState()
-            IconButton(onClick = { nav.navigate(Routes.CHATS) }, modifier = Modifier.semantics { contentDescription = "open-messages" }) {
-                BadgedBox(badge = { if (unreadChat > 0) Badge { Text("$unreadChat") } }) {
-                    Icon(Icons.AutoMirrored.Filled.Chat, stringResource(R.string.chat_title))
-                }
-            }
-            IconButton(onClick = { nav.navigate(Routes.MAP) }, modifier = Modifier.semantics { contentDescription = "open-map" }) {
-                Icon(Icons.Default.LocationOn, stringResource(R.string.loc_title))
-            }
             IconButton(onClick = { nav.navigate(Routes.NOTIFICATIONS) }) {
                 BadgedBox(badge = { if ((f?.unreadAlerts ?: 0) > 0) Badge { Text("${f!!.unreadAlerts}") } }) {
                     Icon(Icons.Default.Notifications, stringResource(R.string.notifications))
@@ -132,6 +139,7 @@ fun ParentHomeScreen(nav: NavHostController) {
             else -> PullToRefreshBox(isRefreshing = family.loading, onRefresh = family::reload, modifier = mod.fillMaxSize()) {
                 LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item { FamilyHero(f.children, nav) }
                     item { com.amanfamily.app.ui.UpdateBanner() }
                     val pending = f.children.sumOf { it.pendingRequests }
                     if (pending > 0) item {
@@ -157,7 +165,7 @@ fun ParentHomeScreen(nav: NavHostController) {
                         EmptyState(Icons.Default.Groups, stringResource(R.string.no_children))
                     }
                     items(f.children, key = { it.id }) { c ->
-                        ChildCard(c, onOpen = { nav.navigate(Routes.child(c.id)) },
+                        ChildCard(c, nav, onOpen = { nav.navigate(Routes.child(c.id)) },
                             onLock = {
                                 // One device: the button simply locks or opens it. Several: choose which.
                                 if (c.locked && c.devices.size <= 1) act.run(onSuccess = family::reload) { app.parentApi.lock(c.id, 0) }
@@ -188,55 +196,103 @@ fun ParentHomeScreen(nav: NavHostController) {
     }
 }
 
+/** Top of the parent's home: the family at a glance, with messages and the map one tap away. */
 @Composable
-private fun ChildCard(c: ChildSummary, onOpen: () -> Unit, onLock: () -> Unit, onBonus: () -> Unit) {
+private fun FamilyHero(children: List<ChildSummary>, nav: NavHostController) {
+    val unreadChat by com.amanfamily.app.chat.Chat.unread.collectAsState()
+    val protectedCount = children.count { c -> c.devices.isNotEmpty() && c.devices.all { d -> d.health?.let { it.accessibility && it.usageAccess } ?: true } }
+    HeroCard {
+        Text(stringResource(R.string.family_overview), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(if (children.isEmpty()) stringResource(R.string.no_children_short)
+            else stringResource(R.string.children_protected, protectedCount, children.size),
+            style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.9f))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            HeroButton(Icons.AutoMirrored.Filled.Chat, stringResource(R.string.chat_title), unreadChat, "open-messages", Modifier.weight(1f)) {
+                nav.navigate(Routes.CHATS)
+            }
+            HeroButton(Icons.Default.LocationOn, stringResource(R.string.loc_title), 0, "open-map", Modifier.weight(1f)) {
+                nav.navigate(Routes.MAP)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, badge: Int, tag: String,
+                       modifier: Modifier, onClick: () -> Unit) {
+    Row(modifier.clip(MaterialTheme.shapes.medium).background(Color.White.copy(alpha = 0.18f)).clickable(onClick = onClick)
+        .semantics { contentDescription = tag }.padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = Color.White)
+        Spacer(Modifier.width(8.dp))
+        Text(label, color = Color.White, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f), maxLines = 1)
+        if (badge > 0) Box(Modifier.clip(CircleShape).background(Color.White).padding(horizontal = 7.dp, vertical = 1.dp)) {
+            Text("$badge", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun ChildCard(c: ChildSummary, nav: NavHostController, onOpen: () -> Unit, onLock: () -> Unit, onBonus: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val limit = c.today.limitMinutes?.plus(c.today.bonusMinutes)
     val offline = c.devices.isEmpty()
     val unhealthy = c.devices.any { d -> d.health?.let { !it.accessibility || !it.usageAccess } ?: false }
+    val (statusText, statusColor) = when {
+        c.locked -> R.string.status_locked to MaterialTheme.colorScheme.error
+        offline -> R.string.status_no_device to MaterialTheme.colorScheme.outline
+        unhealthy -> R.string.status_protection_off to MaterialTheme.colorScheme.error
+        else -> R.string.status_protected to Grass
+    }
     SectionCard(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Card(onClick = onOpen, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(c.name, c.avatar)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(c.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            when {
-                                c.locked -> Pill(stringResource(R.string.status_locked), MaterialTheme.colorScheme.error)
-                                offline -> Pill(stringResource(R.string.status_no_device), MaterialTheme.colorScheme.outline)
-                                unhealthy -> Pill(stringResource(R.string.status_protection_off), MaterialTheme.colorScheme.error)
-                                else -> Pill(stringResource(R.string.status_protected), MaterialTheme.colorScheme.primary)
-                            }
-                            if (c.points > 0) Pill("★ ${c.points}", MaterialTheme.colorScheme.tertiary)
-                        }
-                    }
+        Row(Modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
+            ChildPhoto(c.id, c.photo, c.name, c.avatar, 60.dp, ring = statusColor)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(c.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Pill(stringResource(statusText), statusColor)
+                    if (c.points > 0) Pill("★ ${c.points}", MaterialTheme.colorScheme.tertiary)
                 }
+                Text(if (limit == null) stringResource(R.string.no_daily_limit)
+                    else stringResource(R.string.used_of_limit, minutesText(c.today.usedMinutes), minutesText(limit)),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            UsageRing(c.today.usedMinutes, limit, size = 76.dp, stroke = 8.dp) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(minutesText(c.today.usedMinutes), style = MaterialTheme.typography.labelMedium)
-                }
+            UsageRing(c.today.usedMinutes, limit, size = 64.dp, stroke = 7.dp) {
+                Text(minutesText(c.today.usedMinutes), style = MaterialTheme.typography.labelSmall)
             }
         }
-        Text(
-            if (limit == null) stringResource(R.string.no_daily_limit)
-            else stringResource(R.string.used_of_limit, minutesText(c.today.usedMinutes), minutesText(limit)),
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton(onClick = onLock, modifier = Modifier.weight(1f)) {
-                Icon(if (c.locked) Icons.Default.LockOpen else Icons.Default.Lock, null)
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(if (c.locked) R.string.unlock else R.string.lock_now))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SmallRound(Icons.AutoMirrored.Filled.Chat, stringResource(R.string.chat_message), BrandGradient) {
+                nav.navigate(com.amanfamily.app.ui.chat.chatRoute("child:" + c.id))
             }
-            FilledTonalButton(onClick = onBonus, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Default.MoreTime, null)
-                Spacer(Modifier.width(6.dp))
+            SmallRound(Icons.Default.Call, stringResource(R.string.call_voice), FreshGradient) {
+                com.amanfamily.app.call.CallActivity.start(ctx, c.id, c.name, false)
+            }
+            SmallRound(Icons.Default.Videocam, stringResource(R.string.call_video), CoolGradient) {
+                com.amanfamily.app.call.CallActivity.start(ctx, c.id, c.name, true)
+            }
+            Spacer(Modifier.weight(1f))
+            FilledTonalButton(onClick = onBonus, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)) {
                 Text(stringResource(R.string.plus_15))
             }
+            Button(onClick = onLock, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp),
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                    containerColor = if (c.locked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)) {
+                Icon(if (c.locked) Icons.Default.LockOpen else Icons.Default.Lock, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(if (c.locked) R.string.unlock else R.string.lock_now))
+            }
         }
+    }
+}
+
+@Composable
+private fun SmallRound(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String,
+                       brush: androidx.compose.ui.graphics.Brush, onClick: () -> Unit) {
+    Box(Modifier.size(40.dp).clip(CircleShape).background(brush).clickable(onClick = onClick)
+        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        Icon(icon, null, Modifier.size(20.dp), tint = Color.White)
     }
 }
 

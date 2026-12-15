@@ -1,5 +1,10 @@
 package com.amanfamily.app.ui.chat
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.FamilyRestroom
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.Call
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.BitmapFactory
@@ -107,9 +112,15 @@ fun ChatListScreen(nav: NavHostController, isChild: Boolean) {
                         else -> c.title
                     }
                     val sub = if (family) stringResource(R.string.chat_family_sub) else stringResource(R.string.chat_with_sub, c.title)
-                    Card(Modifier.fillMaxWidth().clickable { nav.navigate(chatRoute(c.id)) }.semantics { contentDescription = "chat-conv-${c.id}" }) {
+                    Card(Modifier.fillMaxWidth().clickable { nav.navigate(chatRoute(c.id)) }.semantics { contentDescription = "chat-conv-${c.id}" },
+                        shape = MaterialTheme.shapes.large,
+                        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(if (family) Icons.Default.Groups else Icons.Default.ChildCare, null, tint = MaterialTheme.colorScheme.primary)
+                            if (family || isChild) Box(Modifier.size(48.dp).clip(CircleShape).background(com.amanfamily.app.ui.BrandGradient),
+                                contentAlignment = Alignment.Center) {
+                                Icon(if (family) Icons.Default.Groups else Icons.Default.FamilyRestroom, null, tint = Color.White)
+                            }
+                            else com.amanfamily.app.ui.ChildPhoto(c.id.removePrefix("child:"), c.photo, c.title, c.avatar.ifEmpty { "star" }, 48.dp)
                             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                 Text(title, style = MaterialTheme.typography.titleMedium)
                                 Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -213,7 +224,24 @@ fun ChatScreen(nav: NavHostController, conv: String, isChild: Boolean, isParent:
         if (uris.isNotEmpty()) sendNow(uris.take(10))
     }
 
-    AmanScaffold(title = title, onBack = { nav.popBackStack() }, snackbar = snack) { mod ->
+    // Like a messenger: call the other side straight from the conversation.
+    val callTarget: Pair<String, String>? = when {
+        isChild -> "parents" to stringResource(R.string.call_my_parents)
+        conv.startsWith("child:") && title.isNotEmpty() -> conv.removePrefix("child:") to title
+        else -> null
+    }
+    AmanScaffold(title = title, onBack = { nav.popBackStack() }, snackbar = snack, actions = {
+        callTarget?.let { (id, name) ->
+            IconButton(onClick = { com.amanfamily.app.call.CallActivity.start(ctx, id, name, false) },
+                modifier = Modifier.semantics { contentDescription = "chat-call" }) {
+                Icon(Icons.Default.Call, stringResource(R.string.call_voice), tint = MaterialTheme.colorScheme.primary)
+            }
+            IconButton(onClick = { com.amanfamily.app.call.CallActivity.start(ctx, id, name, true) },
+                modifier = Modifier.semantics { contentDescription = "chat-video" }) {
+                Icon(Icons.Default.Videocam, stringResource(R.string.call_video), tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }) { mod ->
         Column(mod.fillMaxSize().imePadding()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
@@ -282,10 +310,12 @@ private fun errorTextPlain(ctx: android.content.Context, e: Throwable): String =
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Bubble(m: ChatMsg, o: Opened, mine: Boolean, onLongPress: () -> Unit) {
-    val color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+    val color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+    // a small "tail" corner on the sender's side, like modern messengers
+    val shape = if (mine) RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp) else RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
         Column(
-            Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(16.dp)).background(color)
+            Modifier.widthIn(max = 300.dp).clip(shape).background(color)
                 .combinedClickable(onClick = {}, onLongClick = onLongPress)
                 .padding(horizontal = 12.dp, vertical = 8.dp)
                 .semantics { contentDescription = "chat-msg-${o.state.name.lowercase()}" },

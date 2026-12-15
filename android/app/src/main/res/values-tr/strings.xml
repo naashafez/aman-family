@@ -28,6 +28,16 @@
     <string name="fmt_minutes">%1$d dk</string>
     <string name="fmt_hours">%1$d sa</string>
     <string name="fmt_hours_minutes">%1$d sa %2$d dk</string>
+    <string name="my_family">Ailem</string>
+    <string name="child_photo">Fotoğraf</string>
+    <string name="choose_photo">Fotoğraf seç</string>
+    <string name="remove_photo">Fotoğrafı kaldır</string>
+    <string name="photo_saved">Fotoğraf kaydedildi</string>
+    <string name="photo_private">Bu fotoğrafı yalnızca ailen görür.</string>
+    <string name="loc_short">Konum</string>
+    <string name="family_overview">Bugün ailen</string>
+    <string name="children_protected">%2$d çocuktan %1$d korumada</string>
+    <string name="no_children_short">Başlamak için ilk çocuğunu ekle.</string>
     <string name="update_available">Yeni sürüm %1$s</string>
     <string name="update_keeps_settings">Şimdi güncelle. Her şey olduğu gibi kalır: kurallar, mesajlar ve bağlı telefonlar.</string>
     <string name="update_now">Şimdi güncelle</string>
@@ -46,7 +56,7 @@
     <string name="role_parent_desc">Çocukları, kuralları ve istekleri yönet</string>
     <string name="role_child">Çocuğun telefonu</string>
     <string name="role_child_desc">Bu telefonu ailene bağla</string>
-    <string name="welcome_privacy">Reklam yok. Konum takibi yok. Mesaj okuma yok. Ailenin verileri istendiğinde dışa aktarılabilir veya silinebilir.</string>
+    <string name="welcome_privacy">Reklam yok. Mesajlar, aramalar ve konumlar uçtan uca şifreli: yalnızca ailen görebilir.</string>
     <string name="change_role">Telefonu kullanan kişiyi değiştir</string>
     <string name="parent_account">Ebeveyn hesabı</string>
     <string name="sign_in">Giriş yap</string>

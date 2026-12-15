@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
-Locale = Literal["ar", "tr", "en"]
+Locale = Literal["ar", "tr", "en", "es", "fr", "ru"]
 HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 PACKAGE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$")
 DOMAIN = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")

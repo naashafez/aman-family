@@ -59,6 +59,22 @@ import com.amanfamily.app.data.CodeResponse
 import com.amanfamily.app.data.DeviceInfo
 import com.amanfamily.app.data.Policy
 import com.amanfamily.app.data.UsageReport
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import com.amanfamily.app.ui.BrandGradient
+import com.amanfamily.app.ui.ChildPhoto
+import com.amanfamily.app.ui.CoolGradient
+import com.amanfamily.app.ui.FreshGradient
+import com.amanfamily.app.ui.HeroCard
+import com.amanfamily.app.ui.QuickAction
+import com.amanfamily.app.ui.WarmGradient
 import com.amanfamily.app.ui.AmanScaffold
 import com.amanfamily.app.ui.Avatar
 import com.amanfamily.app.ui.BarChart
@@ -91,6 +107,19 @@ fun ChildDetailScreen(nav: NavHostController, childId: String) {
     var menu by remember { mutableStateOf(false) }
     var edit by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    val photoSaved = stringResource(R.string.photo_saved)
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) act.run(photoSaved, child::reload) {
+            val jpeg = com.amanfamily.app.ui.Photos.prepare(ctx, uri) ?: throw com.amanfamily.app.data.ApiException(0, "invalid_input")
+            com.amanfamily.app.ui.Photos.upload(app, childId, jpeg)
+        }
+    }
+    val pickPhoto = {
+        picker.launch(androidx.activity.result.PickVisualMediaRequest(
+            androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
     val saved = child.data?.policy
     val dirty = draft != null && draft != saved
     LaunchedEffect(saved) { if (saved != null && !dirty) draft = saved }
@@ -100,24 +129,13 @@ fun ChildDetailScreen(nav: NavHostController, childId: String) {
         onBack = { nav.popBackStack() },
         snackbar = snack,
         actions = {
-            val ctx = androidx.compose.ui.platform.LocalContext.current
-            child.data?.let { c ->
-                IconButton(onClick = { nav.navigate(com.amanfamily.app.Routes.map(c.id)) }) {
-                    Icon(Icons.Default.LocationOn, stringResource(R.string.loc_title))
-                }
-                IconButton(onClick = { nav.navigate(com.amanfamily.app.ui.chat.chatRoute("child:" + c.id)) }) {
-                    Icon(Icons.AutoMirrored.Filled.Chat, stringResource(R.string.chat_message))
-                }
-                IconButton(onClick = { com.amanfamily.app.call.CallActivity.start(ctx, c.id, c.name, false) }) {
-                    Icon(Icons.Default.Call, stringResource(R.string.call_voice))
-                }
-                IconButton(onClick = { com.amanfamily.app.call.CallActivity.start(ctx, c.id, c.name, true) }) {
-                    Icon(Icons.Default.Videocam, stringResource(R.string.call_video))
-                }
-            }
             IconButton(onClick = { menu = true }) { Icon(Icons.Default.Edit, stringResource(R.string.edit)) }
             DropdownMenu(menu, { menu = false }) {
                 DropdownMenuItem({ Text(stringResource(R.string.edit_profile)) }, { menu = false; edit = true })
+                DropdownMenuItem({ Text(stringResource(R.string.choose_photo)) }, { menu = false; pickPhoto() })
+                if ((child.data?.photo ?: 0) > 0) DropdownMenuItem({ Text(stringResource(R.string.remove_photo)) }, {
+                    menu = false; act.run(onSuccess = child::reload) { com.amanfamily.app.ui.Photos.remove(app, childId) }
+                })
                 DropdownMenuItem({ Text(stringResource(R.string.delete_child), color = MaterialTheme.colorScheme.error) },
                     { menu = false; confirmDelete = true })
             }
@@ -146,7 +164,7 @@ fun ChildDetailScreen(nav: NavHostController, childId: String) {
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         val update: (Policy) -> Unit = { draft = it }
                         when (tab) {
-                            0 -> overview(c, usage.data, act, child::reload)
+                            0 -> overview(c, usage.data, act, child::reload, nav, pickPhoto)
                             1 -> rulesTab(p, update)
                             2 -> appsTab(p, c.apps, update)
                             3 -> schedulesTab(p, c.apps, update)
@@ -168,22 +186,48 @@ fun ChildDetailScreen(nav: NavHostController, childId: String) {
         { confirmDelete = false }, danger = true)
 }
 
-private fun LazyListScope.overview(c: ChildSummary, usage: UsageReport?, act: com.amanfamily.app.ui.Actions, reload: () -> Unit) {
+private fun LazyListScope.overview(c: ChildSummary, usage: UsageReport?, act: com.amanfamily.app.ui.Actions, reload: () -> Unit,
+                                   nav: NavHostController, pickPhoto: () -> Unit) {
     item {
-        SectionCard {
+        HeroCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(c.name, c.avatar, 56.dp)
-                Spacer(Modifier.width(16.dp))
+                Box(Modifier.clip(CircleShape).clickable(onClick = pickPhoto)) {
+                    ChildPhoto(c.id, c.photo, c.name, c.avatar, 72.dp, ring = Color.White)
+                    if (c.photo == 0) Box(Modifier.align(Alignment.BottomEnd).size(24.dp).clip(CircleShape).background(Color.White),
+                        contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.PhotoCamera, stringResource(R.string.choose_photo), Modifier.size(15.dp),
+                            tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.today), style = MaterialTheme.typography.titleMedium)
+                    Text(c.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                     val limit = c.today.limitMinutes?.plus(c.today.bonusMinutes)
                     Text(if (limit == null) stringResource(R.string.no_daily_limit)
-                    else stringResource(R.string.used_of_limit, minutesText(c.today.usedMinutes), minutesText(limit)))
+                    else stringResource(R.string.used_of_limit, minutesText(c.today.usedMinutes), minutesText(limit)),
+                        style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.9f))
                     if (c.today.bonusMinutes > 0) Text(stringResource(R.string.bonus_today, c.today.bonusMinutes),
-                        color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
+                        style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
+                    if (c.locked) Text("🔒 " + stringResource(R.string.status_locked), style = MaterialTheme.typography.labelLarge)
                 }
-                UsageRing(c.today.usedMinutes, c.today.limitMinutes?.plus(c.today.bonusMinutes), 84.dp, 9.dp) {
-                    Text(minutesText(c.today.usedMinutes), style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+    item {
+        val ctx = LocalContext.current
+        SectionCard {
+            Row(Modifier.fillMaxWidth()) {
+                QuickAction(Icons.AutoMirrored.Filled.Chat, stringResource(R.string.chat_message), BrandGradient, Modifier.weight(1f)) {
+                    nav.navigate(com.amanfamily.app.ui.chat.chatRoute("child:" + c.id))
+                }
+                QuickAction(Icons.Default.Call, stringResource(R.string.call_voice), FreshGradient, Modifier.weight(1f)) {
+                    com.amanfamily.app.call.CallActivity.start(ctx, c.id, c.name, false)
+                }
+                QuickAction(Icons.Default.Videocam, stringResource(R.string.call_video), CoolGradient, Modifier.weight(1f)) {
+                    com.amanfamily.app.call.CallActivity.start(ctx, c.id, c.name, true)
+                }
+                QuickAction(Icons.Default.LocationOn, stringResource(R.string.loc_short), WarmGradient, Modifier.weight(1f)) {
+                    nav.navigate(com.amanfamily.app.Routes.map(c.id))
                 }
             }
         }

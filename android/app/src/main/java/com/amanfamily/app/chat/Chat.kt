@@ -79,6 +79,8 @@ data class ChatFileRef(val id: String, val key: String, val name: String = "", v
 data class ChatConv(
     val id: String,
     val title: String = "",
+    val photo: Int = 0,
+    val avatar: String = "",
     @SerialName("last_seq") val lastSeq: Long = 0,
     @SerialName("last_at") val lastAt: Long = 0,
     @SerialName("last_sender") val lastSender: String = "",

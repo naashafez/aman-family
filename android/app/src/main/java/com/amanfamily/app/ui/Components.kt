@@ -3,6 +3,9 @@ package com.amanfamily.app.ui
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,7 +80,7 @@ fun AmanScaffold(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(title, maxLines = 1) },
+                title = { Text(title, maxLines = 1, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     if (onBack != null) IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
@@ -102,11 +105,12 @@ fun SectionCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = container),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (title != null) Text(title, style = MaterialTheme.typography.titleMedium)
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (title != null) Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             content()
         }
     }
@@ -213,7 +217,7 @@ fun BarChart(values: List<Int>, labels: List<String>, limit: Int?, modifier: Mod
 
 @Composable
 fun Avatar(name: String, avatar: String, size: Dp = 48.dp) {
-    val colors = listOf(Teal, Color(0xFF7C3AED), Amber, Sky, Coral, Grass)
+    val colors = listOf(Indigo, Violet, Amber, Sky, Coral, Grass, Teal)
     val color = colors[(avatar.hashCode() and 0x7fffffff) % colors.size]
     Box(Modifier.size(size).clip(CircleShape).background(color.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
         Text(AVATARS[avatar] ?: name.take(1).uppercase(), style = MaterialTheme.typography.titleLarge,
@@ -319,5 +323,43 @@ fun TextInputDialog(
 fun Pill(text: String, color: Color) {
     Box(Modifier.clip(CircleShape).background(color.copy(alpha = 0.15f)).padding(horizontal = 10.dp, vertical = 4.dp)) {
         Text(text, color = color, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+
+/** A big rounded card painted with the brand gradient; content is white. */
+@Composable
+fun HeroCard(modifier: Modifier = Modifier, brush: androidx.compose.ui.graphics.Brush = BrandGradient,
+             content: @Composable ColumnScope.() -> Unit) {
+    Box(modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).background(brush)) {
+        // soft light circles give the gradient some depth
+        Canvas(Modifier.matchParentSize()) {
+            drawCircle(Color.White.copy(alpha = 0.10f), radius = size.height * 0.9f, center = Offset(size.width * 1.05f, -size.height * 0.15f))
+            drawCircle(Color.White.copy(alpha = 0.07f), radius = size.height * 0.55f, center = Offset(-size.width * 0.05f, size.height * 1.1f))
+        }
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color.White) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        }
+    }
+}
+
+/** A round, colourful action button with its label underneath (messages, call, video, location). */
+@Composable
+fun QuickAction(icon: ImageVector, label: String, brush: androidx.compose.ui.graphics.Brush, modifier: Modifier = Modifier,
+                badge: Int = 0, size: Dp = 58.dp, tag: String? = null, onClick: () -> Unit) {
+    Column(modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick).padding(vertical = 6.dp, horizontal = 4.dp)
+        .let { m -> if (tag != null) m.semantics { contentDescription = tag } else m },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box {
+            Box(Modifier.size(size).clip(CircleShape).background(brush), contentAlignment = Alignment.Center) {
+                Icon(icon, null, Modifier.size(size * 0.45f), tint = Color.White)
+            }
+            if (badge > 0) Box(Modifier.align(Alignment.TopEnd).size(22.dp).clip(CircleShape).background(Rose),
+                contentAlignment = Alignment.Center) {
+                Text(if (badge > 9) "9+" else "$badge", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+            }
+        }
+        Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 1,
+            color = MaterialTheme.colorScheme.onSurface)
     }
 }

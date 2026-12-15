@@ -70,12 +70,16 @@ class ApiClient(
 
     suspend fun download(path: String): ByteArray = transfer(path, null)
 
-    private suspend fun transfer(path: String, bytes: ByteArray?): ByteArray = withContext(Dispatchers.IO) {
+    /** PUT raw bytes (a picture) and return the JSON answer. */
+    suspend fun putBytes(path: String, bytes: ByteArray, mime: String): String = transfer(path, bytes, "PUT", mime).decodeToString()
+
+    private suspend fun transfer(path: String, bytes: ByteArray?, method: String = "POST",
+                                 mime: String = "application/octet-stream"): ByteArray = withContext(Dispatchers.IO) {
         val url = base.newBuilder().encodedPath(base.encodedPath.trimEnd('/') + path.substringBefore('?'))
             .apply { path.substringAfter('?', "").takeIf { it.isNotEmpty() }?.let { encodedQuery(it) } }
             .build()
         val b = Request.Builder().url(url)
-        if (bytes != null) b.post(bytes.toRequestBody("application/octet-stream".toMediaType()))
+        if (bytes != null) b.method(method, bytes.toRequestBody(mime.toMediaType()))
         tokenProvider()?.let { b.header("Authorization", "Bearer $it") }
         try {
             bulk.newCall(b.build()).execute().use { resp ->

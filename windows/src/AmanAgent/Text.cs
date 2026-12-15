@@ -5,7 +5,7 @@ namespace AmanAgent;
 /// <summary>The computer's texts in Arabic, English and Turkish (Windows display language decides).</summary>
 public static class T
 {
-    private static readonly string Lang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName is "ar" or "tr" ? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName : "en";
+    private static readonly string Lang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName is "ar" or "tr" or "es" or "fr" or "ru" ? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName : "en";
     public static bool Rtl => Lang == "ar";
 
     private static readonly Dictionary<string, (string En, string Ar, string Tr)> S = new()
@@ -54,10 +54,56 @@ public static class T
         ["service_missing"] = ("The protection service is not running. Ask a parent to reinstall AMAN Family.", "خدمة الحماية لا تعمل. اطلب من أحد والديك إعادة تثبيت أمان العائلة.", "Koruma hizmeti çalışmıyor. Bir ebeveynden AMAN Aile'yi yeniden kurmasını isteyin."),
     };
 
+    private static readonly Dictionary<string, (string Es, string Fr, string Ru)> More = new()
+    {
+        ["app"] = ("AMAN Familia", "AMAN Famille", "AMAN Семья"),
+        ["setup_title"] = ("Conectar este ordenador", "Connecter cet ordinateur", "Подключить этот компьютер"),
+        ["setup_intro"] = ("En la app de los padres, abre la página del niño y crea un código de vinculación. Escríbelo aquí. Windows pedirá permiso de administrador una vez.", "Dans l'appli parent, ouvrez la page de l'enfant et créez un code de liaison. Saisissez-le ici. Windows demandera une fois l'autorisation administrateur.", "В приложении родителя откройте страницу ребёнка и создайте код привязки. Введите его здесь. Windows один раз запросит права администратора."),
+        ["code"] = ("Código de vinculación (8 dígitos)", "Code de liaison (8 chiffres)", "Код привязки (8 цифр)"),
+        ["device_name"] = ("Nombre de este ordenador", "Nom de cet ordinateur", "Имя этого компьютера"),
+        ["connect"] = ("Conectar", "Connecter", "Подключить"),
+        ["need_admin"] = ("Ejecuta este programa como administrador (clic derecho → Ejecutar como administrador) para instalar la protección.", "Lancez ce programme en administrateur (clic droit → Exécuter en tant qu'administrateur) pour installer la protection.", "Запустите программу от имени администратора (правый клик → Запуск от имени администратора), чтобы установить защиту."),
+        ["child_admin_warning"] = ("Importante: la cuenta de Windows del niño debe ser estándar, no de administrador, o podrá quitar la protección.", "Important : le compte Windows de l'enfant doit être standard, pas administrateur, sinon la protection peut être retirée.", "Важно: учётная запись ребёнка в Windows должна быть обычной, не администратором, иначе защиту можно удалить."),
+        ["paired"] = ("¡Listo! Este ordenador sigue ahora las reglas de {0}.", "C'est fait ! Cet ordinateur suit maintenant les règles de {0}.", "Готово! Этот компьютер теперь следует правилам для {0}."),
+        ["bad_code"] = ("El código es incorrecto o caducó. Crea uno nuevo en la app de los padres.", "Le code est faux ou expiré. Créez-en un nouveau dans l'appli parent.", "Код неверный или истёк. Создайте новый в приложении родителя."),
+        ["network"] = ("Sin conexión a internet con el servidor de AMAN.", "Pas de connexion Internet au serveur AMAN.", "Нет подключения к серверу AMAN."),
+        ["locked"] = ("Tus padres han bloqueado este ordenador", "Cet ordinateur est verrouillé par tes parents", "Родители заблокировали этот компьютер"),
+        ["locked_until"] = ("Bloqueado hasta las {0}", "Verrouillé jusqu'à {0}", "Заблокировано до {0}"),
+        ["limit"] = ("Se acabó tu tiempo de ordenador por hoy", "Ton temps d'ordinateur est fini pour aujourd'hui", "Время за компьютером на сегодня закончилось"),
+        ["schedule"] = ("Hora de {0}: el ordenador descansa", "Moment {0} : l'ordinateur se repose", "{0}: компьютер отдыхает"),
+        ["bedtime"] = ("dormir", "coucher", "Время сна"),
+        ["study"] = ("estudiar", "devoirs", "Учёба"),
+        ["exam"] = ("exámenes", "examens", "Экзамены"),
+        ["custom"] = ("calma", "calme", "Тихий час"),
+        ["have_code"] = ("Tengo un código de desbloqueo", "J'ai un code de déverrouillage", "У меня есть код разблокировки"),
+        ["ask_code"] = ("Pedir un código a mis padres", "Demander un code à mes parents", "Попросить код у родителей"),
+        ["ask_time"] = ("Pedir 30 minutos más", "Demander 30 minutes de plus", "Попросить ещё 30 минут"),
+        ["asked"] = ("Enviado a tus padres ✓", "Envoyé à tes parents ✓", "Отправлено родителям ✓"),
+        ["parent_pin"] = ("PIN parental", "Code parent", "PIN родителя"),
+        ["open"] = ("Abrir", "Ouvrir", "Открыть"),
+        ["wrong"] = ("Código incorrecto", "Code incorrect", "Неверный код"),
+        ["closed_app"] = ("AMAN Familia cerró {0}", "{0} a été fermé par AMAN Famille", "AMAN Семья закрыла {0}"),
+        ["left"] = ("Tiempo restante hoy: {0}", "Temps restant aujourd'hui : {0}", "Осталось сегодня: {0}"),
+        ["unlimited"] = ("Sin límite diario", "Pas de limite quotidienne", "Без дневного лимита"),
+        ["minutes"] = ("{0} min", "{0} min", "{0} мин"),
+        ["hours_minutes"] = ("{0} h {1} min", "{0} h {1} min", "{0} ч {1} мин"),
+        ["five_left"] = ("Quedan 5 minutos de ordenador hoy", "Plus que 5 minutes d'ordinateur aujourd'hui", "Осталось 5 минут за компьютером на сегодня"),
+        ["remove"] = ("Quitar la protección (padres)", "Retirer la protection (parent)", "Снять защиту (родитель)"),
+        ["remove_confirm"] = ("Introduce el PIN parental para quitar AMAN Familia de este ordenador.", "Saisissez le code parent pour retirer AMAN Famille de cet ordinateur.", "Введите PIN родителя, чтобы удалить AMAN Семья с этого компьютера."),
+        ["protected_by"] = ("Protegido por AMAN Familia", "Protégé par AMAN Famille", "Под защитой AMAN Семья"),
+        ["service_missing"] = ("El servicio de protección no está funcionando. Pide a un padre que reinstale AMAN Familia.", "Le service de protection ne fonctionne pas. Demande à un parent de réinstaller AMAN Famille.", "Служба защиты не работает. Попроси родителя переустановить AMAN Семья."),
+    };
+
     public static string Get(string key, params object[] args)
     {
         if (!S.TryGetValue(key, out var v)) return key;
-        var s = Lang switch { "ar" => v.Ar, "tr" => v.Tr, _ => v.En };
+        More.TryGetValue(key, out var m);
+        var s = Lang switch
+        {
+            "ar" => v.Ar, "tr" => v.Tr,
+            "es" => m.Es ?? v.En, "fr" => m.Fr ?? v.En, "ru" => m.Ru ?? v.En,
+            _ => v.En,
+        };
         return args.Length > 0 ? string.Format(s, args) : s;
     }
 

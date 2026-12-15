@@ -29,6 +29,16 @@
     <string name="fmt_minutes">%1$d min</string>
     <string name="fmt_hours">%1$d h</string>
     <string name="fmt_hours_minutes">%1$d h %2$d min</string>
+    <string name="my_family">My family</string>
+    <string name="child_photo">Photo</string>
+    <string name="choose_photo">Choose a photo</string>
+    <string name="remove_photo">Remove photo</string>
+    <string name="photo_saved">Photo saved</string>
+    <string name="photo_private">Only your family sees this photo.</string>
+    <string name="loc_short">Location</string>
+    <string name="family_overview">Your family today</string>
+    <string name="children_protected">%1$d of %2$d children protected</string>
+    <string name="no_children_short">Add your first child to begin.</string>
     <string name="update_available">New version %1$s</string>
     <string name="update_keeps_settings">Update now. Everything stays as it is: rules, messages and linked phones.</string>
     <string name="update_now">Update now</string>
@@ -47,7 +57,7 @@
     <string name="role_parent_desc">Manage children, rules and requests</string>
     <string name="role_child">Child\'s phone</string>
     <string name="role_child_desc">Link this phone to your family</string>
-    <string name="welcome_privacy">No ads. No location tracking. No reading of messages. Your family\'s data can be exported or deleted at any time.</string>
+    <string name="welcome_privacy">No ads. Messages, calls and locations are end-to-end encrypted: only your family can see them.</string>
     <string name="change_role">Change who uses this phone</string>
     <string name="parent_account">Parent account</string>
     <string name="sign_in">Sign in</string>

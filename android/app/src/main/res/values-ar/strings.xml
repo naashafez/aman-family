@@ -28,6 +28,16 @@
     <string name="fmt_minutes">%1$d د</string>
     <string name="fmt_hours">%1$d س</string>
     <string name="fmt_hours_minutes">%1$d س %2$d د</string>
+    <string name="my_family">عائلتي</string>
+    <string name="child_photo">الصورة</string>
+    <string name="choose_photo">اختر صورة</string>
+    <string name="remove_photo">إزالة الصورة</string>
+    <string name="photo_saved">تم حفظ الصورة</string>
+    <string name="photo_private">لا يرى هذه الصورة إلا عائلتك.</string>
+    <string name="loc_short">الموقع</string>
+    <string name="family_overview">عائلتك اليوم</string>
+    <string name="children_protected">%1$d من %2$d أطفال محميون</string>
+    <string name="no_children_short">أضف طفلك الأول للبدء.</string>
     <string name="update_available">إصدار جديد %1$s</string>
     <string name="update_keeps_settings">حدّث الآن. كل شيء يبقى كما هو: القواعد والرسائل والأجهزة المرتبطة.</string>
     <string name="update_now">تحديث الآن</string>
@@ -46,7 +56,7 @@
     <string name="role_parent_desc">إدارة الأبناء والقواعد والطلبات</string>
     <string name="role_child">هاتف الطفل</string>
     <string name="role_child_desc">اربط هذا الهاتف بعائلتك</string>
-    <string name="welcome_privacy">بلا إعلانات، وبلا تتبع للموقع، وبلا قراءة للرسائل. يمكن تصدير بيانات عائلتك أو حذفها في أي وقت.</string>
+    <string name="welcome_privacy">بلا إعلانات. الرسائل والمكالمات والمواقع مشفّرة بين أجهزة العائلة فقط: لا يراها أحد غيركم.</string>
     <string name="change_role">تغيير مستخدم الهاتف</string>
     <string name="parent_account">حساب ولي الأمر</string>
     <string name="sign_in">تسجيل الدخول</string>

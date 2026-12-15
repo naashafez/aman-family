@@ -130,7 +130,9 @@ const Chat = {
       h("p", { class: "muted" }, t("chat_e2e")),
       h("div", { class: "list" }, r.conversations.map(c =>
         h("button", { class: "card chat-row", onclick: () => go("#/chat/" + c.id), "data-conv": c.id },
-          h("div", null, h("b", null, this.title(c)),
+          c.id === "family" ? h("span", { class: "ph", style: "width:46px;height:46px;background:var(--grad)" }, "👪")
+            : photoEl({ id: c.id.slice(6), photo: c.photo, name: c.title, avatar: c.avatar }, 46),
+          h("div", { style: "flex:1" }, h("b", null, this.title(c)),
             h("div", { class: "muted" }, c.id === "family" ? t("chat_family_sub") : t("chat_with_sub", { name: this.title(c) }))),
           c.unread ? h("span", { class: "badge" }, String(c.unread)) : null)))));
     this.badge();
@@ -143,8 +145,8 @@ const Chat = {
     if (!ChatCrypto.supported()) { render(shell("messages", h("div", { class: "card" }, t("chat_no_browser")))); return; }
     render(shell("messages", loading()));
     await ChatCrypto.ensure();
-    let name = t("chat_family");
-    if (conv !== "family") { const c = await api("GET", "/children/" + conv.slice(6)); name = c.name; }
+    let name = t("chat_family"), child = null;
+    if (conv !== "family") { child = await api("GET", "/children/" + conv.slice(6)); name = child.name; }
     this.list = h("div", { class: "chat-list", "data-chat-list": conv });
     const text = h("textarea", { rows: 1, placeholder: t("chat_placeholder"), "data-chat-input": "", maxLength: 4000 });
     const file = h("input", { type: "file", multiple: true, hidden: true, "data-chat-file": "" });
@@ -164,9 +166,17 @@ const Chat = {
     text.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendNow(); } });
     file.addEventListener("change", () => { if (file.files.length) sendNow(); });
     render(shell("messages",
-      h("div", { class: "row between" },
-        h("h1", null, conv === "family" ? t("chat_family") : name),
-        h("button", { class: "ghost", onclick: () => go("#/chat") }, t("nav_messages"))),
+      h("div", { class: "row between chat-head" },
+        h("div", { class: "row" },
+          child ? photoEl(child, 44) : h("span", { class: "ph", style: "width:44px;height:44px;background:var(--grad)" }, "👪"),
+          h("h1", { style: "margin:0" }, conv === "family" ? t("chat_family") : name)),
+        h("div", { class: "row" },
+          // like a messenger: call straight from the conversation
+          child && h("button", { class: "qa-mini", title: t("call_voice"), "aria-label": t("call_voice"), "data-chat-call": "voice",
+            onclick: () => Call.start(child.id, child.name, false) }, "📞"),
+          child && h("button", { class: "qa-mini", title: t("call_video"), "aria-label": t("call_video"), "data-chat-call": "video",
+            onclick: () => Call.start(child.id, child.name, true) }, "🎥"),
+          h("button", { class: "ghost", onclick: () => go("#/chat") }, t("nav_messages")))),
       h("p", { class: "muted" }, t("chat_e2e")),
       h("div", { class: "card chat" }, this.list,
         status,
