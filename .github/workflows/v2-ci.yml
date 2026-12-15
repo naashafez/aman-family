@@ -39,6 +39,16 @@ jobs:
           docker run -d --name api -p 8000:8000 -e AMAN_DATABASE_URL=sqlite:////tmp/aman.db -e AMAN_ADMIN_TOKEN=ci-admin-token-0123456789abcdef aman-api:ci
           for i in $(seq 1 20); do curl -fs http://127.0.0.1:8000/v1/health && exit 0; sleep 1; done
           docker logs api; exit 1
+      - name: Production stack (PostgreSQL + API + Caddy HTTPS) starts and answers
+        working-directory: deploy
+        run: |
+          bash -n install.sh
+          printf 'AMAN_DOMAIN=localhost\nPOSTGRES_PASSWORD=ci-db-pass\nAMAN_ADMIN_TOKEN=ci-admin-token-0123456789abcdef\n' > .env
+          mkdir -p secrets
+          docker compose up -d --build
+          for i in $(seq 1 40); do curl -kfsS https://localhost/v1/health && break; sleep 3; done
+          curl -kfsS https://localhost/app/ | grep -q app.js
+          docker compose down -v
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
       - name: Web dashboard end-to-end in Chromium (against the Docker image)
