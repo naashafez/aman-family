@@ -1,0 +1,366 @@
+package com.amanfamily.app.ui.chat
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.ChildCare
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material3.Badge
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavHostController
+import com.amanfamily.app.R
+import com.amanfamily.app.chat.Chat
+import com.amanfamily.app.chat.ChatFileRef
+import com.amanfamily.app.chat.ChatMsg
+import com.amanfamily.app.chat.Opened
+import com.amanfamily.app.ui.AmanScaffold
+import com.amanfamily.app.ui.ConfirmDialog
+import com.amanfamily.app.ui.EmptyState
+import com.amanfamily.app.ui.ErrorState
+import com.amanfamily.app.ui.Loading
+import com.amanfamily.app.ui.errorText
+import com.amanfamily.app.ui.rememberRemote
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.text.DateFormat
+import java.util.Date
+
+/** The conversations this person takes part in: the family group and one per child. */
+@Composable
+fun ChatListScreen(nav: NavHostController, isChild: Boolean) {
+    val convs = rememberRemote(pollMs = 30_000) { Chat.conversations() }
+    LaunchedEffect(Unit) { Chat.notices.collect { convs.reload() } }
+    AmanScaffold(title = stringResource(R.string.chat_title), onBack = { nav.popBackStack() }) { mod ->
+        val data = convs.data
+        when {
+            data != null -> LazyColumn(mod.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                item { E2eNote() }
+                items(data.conversations, key = { it.id }) { c ->
+                    val family = c.id == "family"
+                    val title = when {
+                        family -> stringResource(R.string.chat_family)
+                        isChild -> stringResource(R.string.chat_with_parents)
+                        else -> c.title
+                    }
+                    val sub = if (family) stringResource(R.string.chat_family_sub) else stringResource(R.string.chat_with_sub, c.title)
+                    Card(Modifier.fillMaxWidth().clickable { nav.navigate(chatRoute(c.id)) }.semantics { contentDescription = "chat-conv-${c.id}" }) {
+                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(if (family) Icons.Default.Groups else Icons.Default.ChildCare, null, tint = MaterialTheme.colorScheme.primary)
+                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                Text(title, style = MaterialTheme.typography.titleMedium)
+                                Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (c.unread > 0) Badge { Text("${c.unread}") }
+                        }
+                    }
+                }
+            }
+            convs.error != null -> ErrorState(errorText(convs.error!!), { convs.reload() }, mod)
+            else -> Loading(mod)
+        }
+    }
+}
+
+fun chatRoute(conv: String) = "chat/" + Uri.encode(conv)
+
+@Composable
+private fun E2eNote() {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Default.Lock, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.size(6.dp))
+        Text(stringResource(R.string.chat_e2e), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ChatScreen(nav: NavHostController, conv: String, isChild: Boolean, isParent: Boolean) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snack = remember { SnackbarHostState() }
+    val msgs = remember { mutableStateListOf<ChatMsg>() }
+    val opened = remember { mutableStateMapOf<String, Opened>() }
+    var error by remember { mutableStateOf<Throwable?>(null) }
+    var loaded by remember { mutableStateOf(false) }
+    var text by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var toDelete by remember { mutableStateOf<ChatMsg?>(null) }
+    val list = rememberLazyListState()
+    val lock = remember { Mutex() }
+    val title = when {
+        conv == "family" -> stringResource(R.string.chat_family)
+        isChild -> stringResource(R.string.chat_with_parents)
+        else -> produceState("", conv) { value = runCatching { Chat.conversations().conversations.first { it.id == conv }.title }.getOrDefault("") }.value
+    }
+
+    suspend fun refresh() = lock.withLock {
+        runCatching {
+            val after = msgs.lastOrNull()?.seq ?: 0
+            val fresh = Chat.messages(conv, after = after)
+            val have = msgs.map { it.id }.toSet()
+            for (m in fresh) if (m.id !in have) { msgs.add(m); opened[m.id] = Chat.open(m) }
+            loaded = true; error = null
+            msgs.lastOrNull()?.let { Chat.markRead(conv, it.seq) }
+        }.onFailure { if (!loaded) error = it }
+    }
+
+    DisposableEffect(conv) {
+        Chat.activeConv = conv
+        Chat.cancelNotification(ctx, conv)
+        onDispose { if (Chat.activeConv == conv) Chat.activeConv = null }
+    }
+    // Publish this phone's key first so messages sent from now on can be opened here.
+    LaunchedEffect(conv) { runCatching { Chat.ensureKey() }; refresh() }
+    LaunchedEffect(conv) {
+        Chat.notices.collect { n ->
+            if (n.conv != conv) return@collect
+            n.deleted?.let { id ->
+                val i = msgs.indexOfFirst { it.id == id }
+                if (i >= 0) { msgs[i] = msgs[i].copy(deleted = true); opened[id] = Opened(Opened.State.DELETED) }
+            }
+            refresh()
+        }
+    }
+    LaunchedEffect(conv) { while (true) { kotlinx.coroutines.delay(20_000); refresh() } }  // safety net without live notices
+    LaunchedEffect(msgs.size) { if (msgs.isNotEmpty()) list.animateScrollToItem(msgs.size - 1) }
+
+    val pending = remember { mutableStateListOf<Uri>() }
+    fun sendNow(uris: List<Uri> = emptyList()) {
+        val body = text.trim()
+        if (body.isEmpty() && uris.isEmpty()) return
+        sending = true
+        scope.launch {
+            runCatching {
+                val out = uris.map { Chat.describe(ctx, it) }
+                if (out.any { it.size > Chat.MAX_FILE }) { Toast.makeText(ctx, R.string.chat_too_large, Toast.LENGTH_LONG).show(); return@runCatching }
+                Chat.send(ctx, conv, body, out)
+                text = ""
+                refresh()
+            }.onFailure { snack.showSnackbar(errorTextPlain(ctx, it)) }
+            sending = false
+            pending.clear()
+        }
+    }
+    val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
+        if (uris.isNotEmpty()) sendNow(uris)
+    }
+    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) sendNow(uris.take(10))
+    }
+
+    AmanScaffold(title = title, onBack = { nav.popBackStack() }, snackbar = snack) { mod ->
+        Column(mod.fillMaxSize().imePadding()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when {
+                    error != null -> ErrorState(errorText(error!!), { scope.launch { refresh() } })
+                    !loaded -> Loading()
+                    else -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp).semantics { contentDescription = "chat-list" },
+                        state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item { E2eNote() }
+                        if (msgs.isEmpty()) item { EmptyState(Icons.Default.Groups, stringResource(R.string.chat_empty)) }
+                        items(msgs, key = { it.id }) { m ->
+                            val o = opened[m.id] ?: Opened(Opened.State.BROKEN)
+                            val mine = m.sender == Chat.me
+                            Bubble(m, o, mine, onLongPress = { if (!m.deleted && (mine || isParent)) toDelete = m })
+                        }
+                    }
+                }
+            }
+            if (sending) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.size(8.dp))
+                Text(stringResource(R.string.chat_sending), style = MaterialTheme.typography.bodySmall)
+            }
+            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box {
+                    IconButton(onClick = { menu = true }, enabled = !sending) { Icon(Icons.Default.AttachFile, stringResource(R.string.chat_attach)) }
+                    DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.chat_attach_media)) }, onClick = {
+                            menu = false
+                            pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                        })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.chat_attach_file)) }, onClick = {
+                            menu = false
+                            pickFile.launch(arrayOf("*/*"))
+                        })
+                    }
+                }
+                OutlinedTextField(text, { if (it.length <= 4000) text = it }, Modifier.weight(1f).semantics { contentDescription = "chat-input" },
+                    placeholder = { Text(stringResource(R.string.chat_placeholder)) }, maxLines = 5, shape = RoundedCornerShape(24.dp))
+                IconButton(onClick = { sendNow() }, enabled = !sending && text.isNotBlank(),
+                    modifier = Modifier.semantics { contentDescription = "chat-send" }) {
+                    Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.send), tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+    }
+
+    toDelete?.let { m ->
+        ConfirmDialog(stringResource(R.string.chat_delete), stringResource(R.string.chat_delete_q), stringResource(R.string.delete), onConfirm = {
+            toDelete = null
+            scope.launch {
+                runCatching { Chat.delete(m.id) }.onSuccess {
+                    val i = msgs.indexOfFirst { it.id == m.id }
+                    if (i >= 0) { msgs[i] = msgs[i].copy(deleted = true); opened[m.id] = Opened(Opened.State.DELETED) }
+                }.onFailure { snack.showSnackbar(errorTextPlain(ctx, it)) }
+            }
+        }, onDismiss = { toDelete = null }, danger = true)
+    }
+}
+
+private fun errorTextPlain(ctx: android.content.Context, e: Throwable): String = when ((e as? com.amanfamily.app.data.ApiException)?.code) {
+    "too_large" -> ctx.getString(R.string.chat_too_large)
+    "network" -> ctx.getString(R.string.err_network)
+    else -> ctx.getString(R.string.err_unknown)
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Bubble(m: ChatMsg, o: Opened, mine: Boolean, onLongPress: () -> Unit) {
+    val color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+        Column(
+            Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(16.dp)).background(color)
+                .combinedClickable(onClick = {}, onLongClick = onLongPress)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .semantics { contentDescription = "chat-msg-${o.state.name.lowercase()}" },
+        ) {
+            if (!mine) Text(m.senderName, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            when (o.state) {
+                Opened.State.OK -> {
+                    if (o.text.isNotEmpty()) Text(o.text, style = MaterialTheme.typography.bodyLarge)
+                    o.files.forEach { Attachment(it) }
+                }
+                Opened.State.DELETED -> Text(stringResource(R.string.chat_deleted), style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Opened.State.UNREADABLE -> Text(stringResource(R.string.chat_unreadable), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Opened.State.BROKEN -> Text(stringResource(R.string.chat_broken), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(m.created * 1000)),
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.End))
+        }
+    }
+}
+
+private val thumbLock = Mutex()
+
+@Composable
+private fun Attachment(f: ChatFileRef) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val image = f.mime.startsWith("image/")
+    val bitmap by produceState<android.graphics.Bitmap?>(null, f.id) {
+        if (image) value = thumbLock.withLock {
+            runCatching {
+                val bytes = Chat.fileBytes(f)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                var sample = 1
+                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 900) sample *= 2
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+            }.getOrNull()
+        }
+    }
+    fun openIt() = scope.launch {
+        runCatching {
+            val uri = Chat.shareUri(ctx, f)
+            ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, f.mime)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure {
+            Toast.makeText(ctx, if (it is ActivityNotFoundException) R.string.chat_no_app else R.string.chat_broken, Toast.LENGTH_LONG).show()
+        }
+    }
+    val b = bitmap
+    if (image && b != null) {
+        Image(b.asImageBitmap(), f.name, Modifier.padding(top = 4.dp).heightIn(max = 260.dp).clip(RoundedCornerShape(10.dp))
+            .clickable { openIt() }.semantics { contentDescription = "chat-image" }, contentScale = ContentScale.Fit)
+    } else {
+        val video = f.mime.startsWith("video/")
+        Row(Modifier.padding(top = 4.dp).clip(RoundedCornerShape(10.dp)).clickable { openIt() }.padding(4.dp)
+            .semantics { contentDescription = "chat-file" }, verticalAlignment = Alignment.CenterVertically) {
+            if (image) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            else Icon(if (video) Icons.Default.PlayCircle else Icons.Default.Description, null, Modifier.size(32.dp),
+                tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.size(8.dp))
+            Column {
+                Text(f.name.ifBlank { stringResource(if (video) R.string.chat_video else R.string.chat_file) },
+                    style = MaterialTheme.typography.bodyMedium, maxLines = 2, textAlign = TextAlign.Start)
+                Text(sizeText(f.size), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+private fun sizeText(n: Long): String = when {
+    n >= 1024 * 1024 -> "%.1f MB".format(n / 1024.0 / 1024.0)
+    n >= 1024 -> "${n / 1024} KB"
+    else -> "$n B"
+}

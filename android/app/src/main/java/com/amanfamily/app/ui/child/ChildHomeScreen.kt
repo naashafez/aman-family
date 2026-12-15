@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.Sos
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -39,6 +40,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -208,6 +211,12 @@ fun ChildHomeScreen(nav: NavHostController) {
 
                 val callCtx = androidx.compose.ui.platform.LocalContext.current
                 val parentsLabel = stringResource(R.string.call_my_parents)
+                val unreadChat by com.amanfamily.app.chat.Chat.unread.collectAsState()
+                FilledTonalButton(onClick = { nav.navigate(com.amanfamily.app.Routes.CHATS) },
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "open-messages" }) {
+                    Icon(Icons.AutoMirrored.Filled.Chat, null); Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.chat_title) + if (unreadChat > 0) " ($unreadChat)" else "")
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(onClick = { com.amanfamily.app.call.CallActivity.start(callCtx, "parents", parentsLabel, false) },
                         modifier = Modifier.weight(1f)) {

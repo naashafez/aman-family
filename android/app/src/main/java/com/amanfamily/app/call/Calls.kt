@@ -44,6 +44,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -164,6 +165,12 @@ object Calls {
             "ready" -> {
                 ready = true; backoffMs = 2_000L
                 pendingCall?.let { send(it); pendingCall = null }
+                scope.launch { com.amanfamily.app.chat.Chat.refreshUnread() }
+            }
+            "chat" -> {
+                val conv = s("conv") ?: return
+                com.amanfamily.app.chat.Chat.onNotice(app, com.amanfamily.app.chat.Notice(conv,
+                    m["seq"]?.jsonPrimitive?.longOrNull ?: 0, s("from").orEmpty(), s("sender").orEmpty(), s("deleted")))
             }
             "calling" -> if (s.phase == Phase.OUTGOING) {
                 ice = m["ice"] as? JsonArray ?: ice

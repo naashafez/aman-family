@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.PhoneAndroid
@@ -99,6 +100,9 @@ fun ChildDetailScreen(nav: NavHostController, childId: String) {
         actions = {
             val ctx = androidx.compose.ui.platform.LocalContext.current
             child.data?.let { c ->
+                IconButton(onClick = { nav.navigate(com.amanfamily.app.ui.chat.chatRoute("child:" + c.id)) }) {
+                    Icon(Icons.AutoMirrored.Filled.Chat, stringResource(R.string.chat_message))
+                }
                 IconButton(onClick = { com.amanfamily.app.call.CallActivity.start(ctx, c.id, c.name, false) }) {
                     Icon(Icons.Default.Call, stringResource(R.string.call_voice))
                 }

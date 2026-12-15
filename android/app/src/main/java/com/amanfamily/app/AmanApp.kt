@@ -41,6 +41,8 @@ class AmanApp : Application() {
         deviceApi = AmanApi(ApiClient(url, { prefs.deviceToken }))
         createChannels()
         Calls.createChannel(this)
+        com.amanfamily.app.chat.Chat.init(this)
+        com.amanfamily.app.chat.Chat.createChannel(this)
         if (prefs.role != Role.NONE) Calls.ensureConnected(this)
         if (prefs.role != Role.NONE) SyncWorker.schedule(this)
         Push.init(this)

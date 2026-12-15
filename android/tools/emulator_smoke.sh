@@ -291,6 +291,42 @@ echo "call events: $EVENTS"
 echo "$EVENTS" | grep -q call_answered || fail "answered call not logged"
 echo "$EVENTS" | grep -q call_declined || fail "declined call not logged"
 
+echo "== encrypted chat: a parent and the phone exchange messages and a photo"
+CHATPEER="$(dirname "$0")/../../server/tools/chat_peer.py"
+PARENTKEY="$OUT/parent-chat.pem"
+adb shell am start -n $PKG/com.amanfamily.app.MainActivity >/dev/null
+sleep 3
+tap_text "Messages"
+tap_text "My parents" exact
+sleep 3
+python3 - "$OUT/dot.png" <<'PY'
+import struct, sys, zlib
+w = h = 64
+raw = b"".join(b"\0" + bytes([200, 60, 60]) * w for _ in range(h))
+def chunk(t, d): return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+open(sys.argv[1], "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                              + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+PY
+SENT=$(python3 "$CHATPEER" "$API" "$TOKEN" "$PARENTKEY" send "child:$CHILD" "Hello from Mom" "$OUT/dot.png") || fail "parent could not send"
+echo "$SENT"
+echo "$SENT" | grep -q '"recipients": 2' || fail "the phone did not publish its chat key"
+SEEN=no
+for i in $(seq 1 30); do
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/chat-ui.xml" >/dev/null 2>&1
+  if grep -q "Hello from Mom" "$OUT/chat-ui.xml" && grep -q "chat-image" "$OUT/chat-ui.xml"; then SEEN=yes; break; fi
+  sleep 1
+done
+shot 11-chat
+[ "$SEEN" = yes ] || fail "the phone did not show the decrypted message and photo"
+grep -q "chat-msg-broken\|chat-msg-unreadable" "$OUT/chat-ui.xml" && fail "a message could not be decrypted on the phone"
+tap_text "chat-input" exact
+adb shell input text "Hi%sMom%sfrom%sphone"
+sleep 1
+tap_text "chat-send" exact
+python3 "$CHATPEER" "$API" "$TOKEN" "$PARENTKEY" wait "child:$CHILD" "Hi Mom from phone" 30 > "$OUT/chat-reply.json" || fail "the parent could not read the phone's reply"
+cat "$OUT/chat-reply.json"
+echo "encrypted chat works both ways"
+
 echo "== no crashes"
 adb logcat -d > "$OUT/logcat.txt"
 if grep -E "FATAL EXCEPTION" -A3 "$OUT/logcat.txt" | grep -q "$PKG"; then fail "app crashed"; fi

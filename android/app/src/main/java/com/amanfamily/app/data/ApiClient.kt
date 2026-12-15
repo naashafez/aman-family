@@ -61,6 +61,39 @@ class ApiClient(
             }
         }
 
+    /** Long transfers (encrypted chat attachments): generous timeouts, raw bytes both ways. */
+    private val bulk by lazy {
+        http.newBuilder().writeTimeout(5, TimeUnit.MINUTES).readTimeout(5, TimeUnit.MINUTES).build()
+    }
+
+    suspend fun upload(path: String, bytes: ByteArray): String = transfer(path, bytes).decodeToString()
+
+    suspend fun download(path: String): ByteArray = transfer(path, null)
+
+    private suspend fun transfer(path: String, bytes: ByteArray?): ByteArray = withContext(Dispatchers.IO) {
+        val url = base.newBuilder().encodedPath(base.encodedPath.trimEnd('/') + path.substringBefore('?'))
+            .apply { path.substringAfter('?', "").takeIf { it.isNotEmpty() }?.let { encodedQuery(it) } }
+            .build()
+        val b = Request.Builder().url(url)
+        if (bytes != null) b.post(bytes.toRequestBody("application/octet-stream".toMediaType()))
+        tokenProvider()?.let { b.header("Authorization", "Bearer $it") }
+        try {
+            bulk.newCall(b.build()).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    val text = resp.body?.string().orEmpty()
+                    val code = runCatching {
+                        AmanJson.parseToJsonElement(text).let { (it as JsonObject)["detail"]!!.jsonPrimitive.content }
+                    }.getOrDefault("http_${resp.code}")
+                    if (resp.code == 401) onUnauthorized()
+                    throw ApiException(resp.code, code)
+                }
+                resp.body?.bytes() ?: ByteArray(0)
+            }
+        } catch (e: IOException) {
+            throw ApiException(0, "network")
+        }
+    }
+
     suspend inline fun <reified T> get(path: String): T = AmanJson.decodeFromString(raw("GET", path))
     suspend inline fun <reified T> post(path: String, body: Any? = null, auth: Boolean = true): T =
         AmanJson.decodeFromString(raw("POST", path, encode(body), auth))

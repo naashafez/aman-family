@@ -14,6 +14,7 @@ enum class Role { NONE, PARENT, CHILD }
  * so values that change often are also mirrored in memory (StateFlows).
  */
 class Prefs(context: Context) {
+    private val appContext: Context = context.applicationContext
     private val sp: SharedPreferences = context.getSharedPreferences("aman", Context.MODE_PRIVATE)
 
     var role: Role
@@ -108,6 +109,7 @@ class Prefs(context: Context) {
     fun clearParent() {
         sp.edit { remove("parent_token"); remove("parent_name"); remove("last_seen_event") }
         com.amanfamily.app.call.Calls.disconnect()
+        com.amanfamily.app.chat.Chat.reset(appContext)
     }
 
     fun clearChild() {
@@ -117,5 +119,6 @@ class Prefs(context: Context) {
         }
         _state.value = null
         com.amanfamily.app.call.Calls.disconnect()
+        com.amanfamily.app.chat.Chat.reset(appContext)
     }
 }

@@ -72,6 +72,11 @@ object Push {
             data["type"] == "alert" && app.prefs.role == Role.PARENT -> SyncWorker.pollParentAlerts(app)
             // An incoming call: connect to the call hub, which rings this phone as soon as it is there.
             data["type"] == "call" -> com.amanfamily.app.call.Calls.ensureConnected(app)
+            // A new family message (never its content: that is end-to-end encrypted).
+            data["type"] == "chat" -> {
+                com.amanfamily.app.call.Calls.ensureConnected(app)
+                com.amanfamily.app.chat.Chat.onNotice(app, com.amanfamily.app.chat.Notice(data["conv"].orEmpty(), 0, "", "push", null))
+            }
         }
     }
 }

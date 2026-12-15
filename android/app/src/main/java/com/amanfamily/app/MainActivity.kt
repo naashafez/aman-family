@@ -34,7 +34,18 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        openChat.value = intent?.getStringExtra(com.amanfamily.app.chat.Chat.EXTRA_CONV)
         setContent { AmanTheme { AmanNav() } }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(com.amanfamily.app.chat.Chat.EXTRA_CONV)?.let { openChat.value = it }
+    }
+
+    companion object {
+        /** A conversation to open, from a message notification. */
+        val openChat = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     }
 
     override fun onResume() {
@@ -56,6 +67,8 @@ object Routes {
     const val SETUP = "child/setup"
     const val KID_HOME = "child/home"
     const val PARENT_ACCESS = "child/parent"
+    const val CHATS = "chat"
+    const val CHAT = "chat/{conv}"
 }
 
 fun startRoute(app: AmanApp): String = when (app.prefs.role) {
@@ -77,6 +90,12 @@ private fun AmanNav() {
     LaunchedEffect(expired) {
         if (expired) { app.ackSessionExpired(); nav.resetTo(Routes.AUTH) }
     }
+    val chat by MainActivity.openChat.collectAsState()
+    LaunchedEffect(chat) {
+        val c = chat ?: return@LaunchedEffect
+        MainActivity.openChat.value = null
+        if (app.prefs.role != Role.NONE) nav.navigate(com.amanfamily.app.ui.chat.chatRoute(c))
+    }
     NavHost(nav, startDestination = startRoute(app)) {
         composable(Routes.WELCOME) { WelcomeScreen(nav) }
         composable(Routes.AUTH) { AuthScreen(nav) }
@@ -89,5 +108,10 @@ private fun AmanNav() {
         composable(Routes.SETUP) { SetupScreen(nav) }
         composable(Routes.KID_HOME) { ChildHomeScreen(nav) }
         composable(Routes.PARENT_ACCESS) { ParentAccessScreen(nav) }
+        composable(Routes.CHATS) { com.amanfamily.app.ui.chat.ChatListScreen(nav, app.prefs.role == Role.CHILD) }
+        composable(Routes.CHAT) {
+            com.amanfamily.app.ui.chat.ChatScreen(nav, android.net.Uri.decode(it.arguments?.getString("conv").orEmpty()),
+                isChild = app.prefs.role == Role.CHILD, isParent = app.prefs.role == Role.PARENT)
+        }
     }
 }

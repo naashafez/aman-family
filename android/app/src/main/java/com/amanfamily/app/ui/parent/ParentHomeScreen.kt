@@ -43,6 +43,10 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -90,6 +94,12 @@ fun ParentHomeScreen(nav: NavHostController) {
         snackbar = snack,
         actions = {
             val f = family.data
+            val unreadChat by com.amanfamily.app.chat.Chat.unread.collectAsState()
+            IconButton(onClick = { nav.navigate(Routes.CHATS) }, modifier = Modifier.semantics { contentDescription = "open-messages" }) {
+                BadgedBox(badge = { if (unreadChat > 0) Badge { Text("$unreadChat") } }) {
+                    Icon(Icons.AutoMirrored.Filled.Chat, stringResource(R.string.chat_title))
+                }
+            }
             IconButton(onClick = { nav.navigate(Routes.NOTIFICATIONS) }) {
                 BadgedBox(badge = { if ((f?.unreadAlerts ?: 0) > 0) Badge { Text("${f!!.unreadAlerts}") } }) {
                     Icon(Icons.Default.Notifications, stringResource(R.string.notifications))
