@@ -110,6 +110,14 @@
             </intent-filter>
         </service>
         <service
+            android:name=".guard.CallScreener"
+            android:exported="true"
+            android:permission="android.permission.BIND_SCREENING_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallScreeningService" />
+            </intent-filter>
+        </service>
+        <service
             android:name=".guard.DnsVpnService"
             android:exported="false"
             android:foregroundServiceType="specialUse"

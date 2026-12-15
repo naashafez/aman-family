@@ -455,3 +455,22 @@ M.update({
     "report_no_alerts": ("Sin alertas esta semana", "Aucune alerte cette semaine", "На этой неделе оповещений нет"),
     "ev_weekly_report": ("📊 El informe semanal de tu familia está listo", "📊 Le rapport hebdo de votre famille est prêt", "📊 Недельный отчёт вашей семьи готов"),
 })
+
+M.update({
+    "calls_strangers": ("Llamadas de desconocidos", "Appels d'inconnus", "Звонки от незнакомцев"),
+    "calls_strangers_desc": ("Para llamadas de números que no están en los contactos del niño ni en la lista de confianza. Requiere activar “Protección de llamadas” en el teléfono del niño (Android 10 o posterior).",
+                             "Pour les appels de numéros absents des contacts de l'enfant et de la liste de confiance. Nécessite « Protection des appels » activée sur le téléphone de l'enfant (Android 10 ou plus).",
+                             "Для звонков с номеров не из контактов ребёнка и не из списка доверенных. Нужно включить «Защиту звонков» на телефоне ребёнка (Android 10 или новее)."),
+    "block_unknown_calls": ("Bloquear llamadas desconocidas (el teléfono no suena)", "Bloquer les appelants inconnus (le téléphone ne sonne pas)", "Блокировать неизвестных (телефон не звонит)"),
+    "alert_unknown_calls": ("Avisarme de llamadas desconocidas", "M'alerter des appels inconnus", "Сообщать о неизвестных звонках"),
+    "trusted_contacts": ("Contactos de confianza", "Contacts de confiance", "Доверенные контакты"),
+    "trusted_none": ("Aún no hay. La familia y amigos guardados en el teléfono del niño siempre están permitidos.", "Aucun pour l'instant. La famille et les amis enregistrés sur le téléphone de l'enfant sont toujours autorisés.", "Пока нет. Родные и друзья из контактов ребёнка разрешены всегда."),
+    "add_trusted": ("Añadir contacto de confianza", "Ajouter un contact de confiance", "Добавить доверенный контакт"),
+    "contact_name": ("Nombre", "Nom", "Имя"),
+    "contact_number": ("Número de teléfono", "Numéro de téléphone", "Номер телефона"),
+    "hidden_number": ("un número oculto", "un numéro masqué", "скрытый номер"),
+    "ev_unknown_call": ("📞 {child} recibió una llamada de un número desconocido: {detail}", "📞 {child} a reçu un appel d'un numéro inconnu : {detail}", "📞 {child}: звонок с неизвестного номера {detail}"),
+    "ev_unknown_call_blocked": ("🚫 Se bloqueó una llamada a {child} de un número desconocido: {detail}", "🚫 Appel bloqué vers {child} d'un numéro inconnu : {detail}", "🚫 Заблокирован звонок для {child} с неизвестного номера {detail}"),
+    "ev_app_installed": ("📲 {child} instaló una app nueva: {app}", "📲 {child} a installé une nouvelle appli : {app}", "📲 {child} установил(а) новое приложение: {app}"),
+    "ev_app_installed_risky": ("⚠️ {child} instaló {app}: una app para chatear con desconocidos. Considera bloquearla.", "⚠️ {child} a installé {app} : une appli pour discuter avec des inconnus. Pensez à la bloquer.", "⚠️ {child} установил(а) {app} — приложение для общения с незнакомцами. Рекомендуем заблокировать."),
+})

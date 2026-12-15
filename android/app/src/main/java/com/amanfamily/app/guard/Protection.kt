@@ -47,6 +47,7 @@ object Protection {
         appVersion = BuildConfig.VERSION_NAME,
         timezone = TimeZone.getDefault().id,
         location = com.amanfamily.app.location.Locator.permitted(c) && com.amanfamily.app.location.Locator.background(c),
+        callScreening = if (CallScreener.available(c)) CallScreener.held(c) else null,
     )
 
     // ---- intents for the setup wizard

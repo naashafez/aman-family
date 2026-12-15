@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.BatterySaver
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Language
@@ -36,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -111,6 +113,11 @@ fun SetupScreen(nav: NavHostController) {
     val locFg = remember(tick) { Locator.permitted(ctx) }
     val locAll = remember(tick) { locFg && Locator.background(ctx) }
     val strictDns = remember(tick) { Protection.privateDnsStrict(ctx) }
+    val calls = remember(tick) { com.amanfamily.app.guard.CallScreener.held(ctx) }
+    val setupState by app.prefs.state.collectAsState()
+    val callsWanted = com.amanfamily.app.guard.CallScreener.available(ctx) &&
+        com.amanfamily.app.guard.CallScreener.wanted(setupState?.policy?.contacts)
+    val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { tick++ }
     val required = usage && a11y
 
     val adminExplanation = stringResource(R.string.admin_explanation)
@@ -144,6 +151,9 @@ fun SetupScreen(nav: NavHostController) {
                 if (locFg && !locAll) R.string.perm_location_always_desc else R.string.perm_location_desc, locAll, false) {
                 if (!locFg) locLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                 else if (Build.VERSION.SDK_INT >= 29) bgLocLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+            }
+            if (callsWanted) Step(Icons.Default.Call, R.string.perm_calls, R.string.perm_calls_desc, calls, false) {
+                com.amanfamily.app.guard.CallScreener.requestIntent(ctx)?.let { runCatching { roleLauncher.launch(it) } }
             }
             Step(Icons.Default.BatterySaver, R.string.perm_battery, R.string.perm_battery_desc, battery, false) {
                 open(Protection.batteryIntent(ctx), Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))

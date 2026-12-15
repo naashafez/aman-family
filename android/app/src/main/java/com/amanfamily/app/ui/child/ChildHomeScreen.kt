@@ -158,6 +158,20 @@ fun ChildHomeScreen(nav: NavHostController) {
 
                 com.amanfamily.app.ui.UpdateBanner()
 
+                val callsMissing = remember(now / 5_000, s) {
+                    com.amanfamily.app.guard.CallScreener.available(ctx) &&
+                        com.amanfamily.app.guard.CallScreener.wanted(s.policy.contacts) && !com.amanfamily.app.guard.CallScreener.held(ctx)
+                }
+                val roleLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { now = System.currentTimeMillis() }
+                if (callsMissing) SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
+                    Text(stringResource(R.string.perm_calls), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.perm_calls_desc), style = MaterialTheme.typography.bodySmall)
+                    FilledTonalButton(onClick = {
+                        com.amanfamily.app.guard.CallScreener.requestIntent(ctx)?.let { runCatching { roleLauncher.launch(it) } }
+                    }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.turn_on)) }
+                }
+
                 if (!a11y) SectionCard(container = MaterialTheme.colorScheme.errorContainer) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Warning, null); Spacer(Modifier.width(8.dp))

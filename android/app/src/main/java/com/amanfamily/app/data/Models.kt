@@ -46,6 +46,16 @@ data class LocationPolicy(
 )
 
 @Serializable
+data class TrustedContact(val name: String, val number: String)
+
+@Serializable
+data class ContactsPolicy(
+    @SerialName("block_unknown_calls") val blockUnknownCalls: Boolean = false,
+    @SerialName("alert_unknown_calls") val alertUnknownCalls: Boolean = true,
+    val trusted: List<TrustedContact> = emptyList(),
+)
+
+@Serializable
 data class RewardsPolicy(
     val enabled: Boolean = true,
     @SerialName("cost_15") val cost15: Int = 20,
@@ -72,6 +82,7 @@ data class Policy(
     val location: LocationPolicy = LocationPolicy(),
     @SerialName("uninstall_protection") val uninstallProtection: Boolean = true,
     val rewards: RewardsPolicy = RewardsPolicy(),
+    val contacts: ContactsPolicy = ContactsPolicy(),
 )
 
 // ------------------------------------------------------------------ family --
@@ -100,6 +111,7 @@ data class DeviceHealth(
     @SerialName("app_version") val appVersion: String = "",
     val timezone: String = "UTC",
     val location: Boolean? = null,
+    @SerialName("call_screening") val callScreening: Boolean? = null,
 )
 
 @Serializable

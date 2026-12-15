@@ -123,6 +123,20 @@ async function api(m, p, body, tok) {
   ]);
   const red = await api('POST', '/v1/device/redeem', { minutes: 30 }, dt);
   if (red.cost !== 20 || red.points !== 30) throw new Error('redeem: ' + JSON.stringify(red));
+  step('calls from strangers: add a trusted contact and block unknown callers');
+  await page.goto(B + `/app/#/child/${cid}/apps`);
+  await page.waitForSelector('[data-contacts]');
+  await page.check('[data-block-unknown]');
+  await page.click('[data-add-trusted]');
+  await page.fill('dialog input[name=name]', 'Grandma');
+  await page.fill('dialog input[name=number]', '+90 555 123 45 67');
+  await page.click('dialog button.pri');
+  await Promise.all([
+    page.waitForResponse(r => r.url().endsWith('/policy') && r.request().method() === 'PUT'),
+    page.click('[data-contacts-save]'),
+  ]);
+  const cpol = (await api('GET', `/v1/children/${cid}/policy`, null, tok)).policy.contacts;
+  if (!cpol.block_unknown_calls || cpol.trusted[0].name !== 'Grandma') throw new Error('contacts not saved: ' + JSON.stringify(cpol));
   step('weekly report');
   await page.goto(B + '/app/#/report');
   await page.waitForSelector('[data-report]');

@@ -67,6 +67,17 @@ def local_day(tz: str | None, at: int | None = None) -> str:
     return datetime.fromtimestamp(at or time.time(), tz_of(tz)).strftime("%Y-%m-%d")
 
 
+# Apps made for meeting or chatting with strangers (random video chat, dating, anonymous chat).
+RISKY_APP_WORDS = ("omegle", "ome.tv", "chatroulette", "monkey", "wizz", "yubo", "azar", "holla", "livu", "hoop",
+                   "tinder", "bumble", "badoo", "kik", "whisper", "tango", "random chat", "stranger", "anonymous chat",
+                   "chatspin", "camsurf", "emerald chat", "tellonym", "ask.fm", "sarahah")
+
+
+def risky_app(package: str, label: str) -> bool:
+    text = (package + " " + label).lower()
+    return any(w in text for w in RISKY_APP_WORDS)
+
+
 def loads(s: str | None, default):
     try:
         return json.loads(s) if s else default
@@ -876,7 +887,17 @@ def create_app(database_url: str | None = None) -> FastAPI:
 
     @app.put("/v1/device/apps", status_code=204)
     def device_apps(body: AppsBody, d: Dev, db: Db):
-        d.apps = json.dumps([a.model_dump() for a in body.apps if not a.system])
+        old = {a["package"] for a in loads(d.apps, [])}
+        new = [a.model_dump() for a in body.apps if not a.system]
+        d.apps = json.dumps(new)
+        if old:  # the first list after pairing is not "new apps"
+            c = db.get(Child, d.child_id)
+            added = [a for a in new if a["package"] not in old][:10]
+            for a in added:
+                risky = risky_app(a["package"], a["label"])
+                emit(db, c.family_id, "app_installed", c.id,
+                     {"device": d.name, "package": a["package"], "label": a["label"], "risky": risky},
+                     "device:" + d.id, alert=True, title="AMAN", body=f"{c.name}: {a['label']}")
         db.commit()
 
     @app.put("/v1/device/usage", status_code=204)
@@ -915,7 +936,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
     @app.post("/v1/device/events", status_code=204)
     def device_event(body: DeviceEventBody, d: Dev, db: Db):
         c = db.get(Child, d.child_id)
-        alert = body.kind in ("tamper_attempt", "protection_off", "sos", "limit_reached", "power_off")
+        alert = body.kind in ("tamper_attempt", "protection_off", "sos", "limit_reached", "power_off", "unknown_call")
         data = {"device": d.name, "package": body.package, "detail": body.detail}
         if body.kind == "power_off":
             data["battery"] = loads(d.health, {}).get("battery")

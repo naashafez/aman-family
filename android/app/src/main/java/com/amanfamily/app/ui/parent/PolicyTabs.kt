@@ -101,6 +101,7 @@ fun LazyListScope.rulesTab(p: Policy, update: (Policy) -> Unit) {
             }
         }
     }
+    item { ContactsCard(p.contacts) { update(p.copy(contacts = it)) } }
     item {
         SectionCard(title = stringResource(R.string.protection)) {
             SwitchRow(stringResource(R.string.uninstall_protection), stringResource(R.string.uninstall_protection_desc),
@@ -320,4 +321,55 @@ private fun DomainList(title: String, domains: List<String>, onChange: (List<Str
             }
         }
     }
+}
+
+// --------------------------------------------------------- strangers & calls --
+@Composable
+private fun ContactsCard(c: com.amanfamily.app.data.ContactsPolicy, onChange: (com.amanfamily.app.data.ContactsPolicy) -> Unit) {
+    var adding by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    SectionCard(title = stringResource(R.string.calls_strangers)) {
+        Text(stringResource(R.string.calls_strangers_desc), style = MaterialTheme.typography.bodySmall)
+        SwitchRow(stringResource(R.string.block_unknown_calls), stringResource(R.string.block_unknown_calls_desc), c.blockUnknownCalls) {
+            onChange(c.copy(blockUnknownCalls = it))
+        }
+        SwitchRow(stringResource(R.string.alert_unknown_calls), null, c.alertUnknownCalls) { onChange(c.copy(alertUnknownCalls = it)) }
+        Text(stringResource(R.string.trusted_contacts), style = MaterialTheme.typography.labelLarge)
+        if (c.trusted.isEmpty()) Text(stringResource(R.string.trusted_none), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        c.trusted.forEach { t ->
+            androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                    Text(t.name, style = MaterialTheme.typography.bodyLarge)
+                    Text(t.number, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                androidx.compose.material3.IconButton(onClick = { onChange(c.copy(trusted = c.trusted - t)) }) {
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.Delete, stringResource(R.string.delete))
+                }
+            }
+        }
+        if (c.trusted.size < 50) androidx.compose.material3.OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("+ " + stringResource(R.string.add_trusted))
+        }
+    }
+    if (adding) TrustedDialog({ adding = false }) { t -> adding = false; onChange(c.copy(trusted = c.trusted + t)) }
+}
+
+private val PHONE = Regex("^\\+?[0-9 ()-]{3,24}$")
+
+@Composable
+private fun TrustedDialog(onDismiss: () -> Unit, onSave: (com.amanfamily.app.data.TrustedContact) -> Unit) {
+    var name by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    var number by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    val ok = name.isNotBlank() && PHONE.matches(number.trim())
+    androidx.compose.material3.AlertDialog(onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.add_trusted)) },
+        text = {
+            androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.OutlinedTextField(name, { name = it.take(60) }, label = { Text(stringResource(R.string.contact_name)) }, singleLine = true)
+                androidx.compose.material3.OutlinedTextField(number, { number = it.take(24) }, label = { Text(stringResource(R.string.contact_number)) },
+                    singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone))
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { onSave(com.amanfamily.app.data.TrustedContact(name.trim(), number.trim())) }, enabled = ok) { Text(stringResource(R.string.save)) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } })
 }

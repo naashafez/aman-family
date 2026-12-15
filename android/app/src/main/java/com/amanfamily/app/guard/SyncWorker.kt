@@ -104,6 +104,12 @@ object Notifier {
             "device_unlinked" -> c.getString(R.string.ev_device_unlinked, s("name"))
             "guardian_joined" -> c.getString(R.string.ev_guardian_joined, s("name"))
             "sos" -> c.getString(R.string.ev_sos)
+            "unknown_call" -> s("detail").split("|").let { p ->
+                c.getString(if (p.getOrNull(1) == "blocked") R.string.ev_unknown_call_blocked else R.string.ev_unknown_call,
+                    p[0].let { if (it == "hidden") c.getString(R.string.hidden_number) else it })
+            }
+            "app_installed" -> c.getString(if (s("risky") == "true") R.string.ev_app_installed_risky else R.string.ev_app_installed,
+                s("label").ifBlank { s("package") })
             "weekly_report" -> c.getString(R.string.ev_weekly_report)
             "battery_low" -> c.getString(R.string.ev_battery_low, s("battery"))
             "power_off" -> c.getString(R.string.ev_power_off, s("battery").ifBlank { "?" })

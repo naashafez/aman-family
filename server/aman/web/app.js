@@ -607,6 +607,40 @@ async function tabApps(c, body) {
       p.app_rules = [...rules.values()];
       await savePolicy(c, p);
     } }, t("save"))));
+  body.append(contactsCard(c));
+}
+
+/* Calls from strangers: block or report numbers not in the child's contacts nor in the trusted list. */
+function contactsCard(c) {
+  const cp = Object.assign({ block_unknown_calls: false, alert_unknown_calls: true, trusted: [] }, c.policy.contacts || {});
+  let trusted = cp.trusted.slice();
+  const block = h("input", { type: "checkbox", checked: cp.block_unknown_calls, "data-block-unknown": "" });
+  const alert = h("input", { type: "checkbox", checked: cp.alert_unknown_calls });
+  const list = h("div", { class: "list" });
+  const draw = () => list.replaceChildren(...(trusted.length ? trusted.map((tc, i) => h("div", { class: "row between" },
+    h("span", null, h("b", null, tc.name), " · ", h("span", { class: "ltr muted" }, tc.number)),
+    h("button", { class: "ghost", onclick: () => { trusted.splice(i, 1); draw(); } }, t("delete"))))
+    : [h("p", { class: "muted" }, t("trusted_none"))]));
+  draw();
+  return h("div", { class: "card", "data-contacts": "" },
+    h("h2", null, "📞 " + t("calls_strangers")),
+    h("p", { class: "muted" }, t("calls_strangers_desc")),
+    h("label", { class: "chk" }, block, t("block_unknown_calls")),
+    h("label", { class: "chk" }, alert, t("alert_unknown_calls")),
+    h("h3", null, t("trusted_contacts")), list,
+    h("div", { class: "row" },
+      h("button", { "data-add-trusted": "", onclick: async () => {
+        const r = await prompt2(t("add_trusted"), [{ name: "name", label: t("contact_name"), maxLength: 60 },
+          { name: "number", label: t("contact_number"), type: "tel", maxLength: 24 }], t("add"));
+        if (!r) return;
+        if (!/^\+?[0-9 ()-]{3,24}$/.test(r.number.trim())) return toast(t("err_invalid_input"));
+        trusted.push({ name: r.name.trim(), number: r.number.trim() }); draw();
+      } }, "+ " + t("add_trusted")),
+      h("button", { class: "pri", "data-contacts-save": "", onclick: async () => {
+        const p = structuredClone(c.policy);
+        p.contacts = { block_unknown_calls: block.checked, alert_unknown_calls: alert.checked, trusted };
+        await savePolicy(c, p);
+      } }, t("save"))));
 }
 
 function domainArea(list) {
@@ -805,8 +839,9 @@ async function viewReport() {
 /* -------------------------------------------------------- notifications -- */
 function describeEvent(e) {
   const d = e.data || {};
-  const key = "ev_" + e.kind + (d.kind === "unlock_code" ? "_unlock" : "");
-  const vars = { child: e.child_name || "", m: d.minutes != null ? fmtMin(d.minutes) : "", app: d.package || d.label || "", title: d.title || "", name: d.name || "", from: d.from || "", detail: d.detail || "", b: d.battery != null ? d.battery : "?", p: d.points != null ? d.points : "" };
+  const call = e.kind === "unknown_call" ? (d.detail || "").split("|") : null;
+  const key = "ev_" + e.kind + (d.kind === "unlock_code" ? "_unlock" : "") + (call && call[1] === "blocked" ? "_blocked" : "") + (d.risky ? "_risky" : "");
+  const vars = { child: e.child_name || "", m: d.minutes != null ? fmtMin(d.minutes) : "", app: (e.kind === "app_installed" ? d.label : null) || d.package || d.label || "", title: d.title || "", name: d.name || "", from: d.from || "", detail: call ? (call[0] === "hidden" ? t("hidden_number") : call[0]) : (d.detail || ""), b: d.battery != null ? d.battery : "?", p: d.points != null ? d.points : "" };
   return I18N.en[key] ? t(key, vars) : e.kind;
 }
 

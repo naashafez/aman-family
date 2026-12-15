@@ -98,6 +98,18 @@ class LocationPolicy(Strict):
     interval_minutes: int = Field(default=15, ge=5, le=60)
 
 
+class TrustedContact(Strict):
+    name: str = Field(min_length=1, max_length=60)
+    number: str = Field(pattern=r"^\+?[0-9 ()-]{3,24}$")
+
+
+class ContactsPolicy(Strict):
+    """Calls from numbers that are not in the child's phone book nor in the trusted list."""
+    block_unknown_calls: bool = False
+    alert_unknown_calls: bool = True
+    trusted: list[TrustedContact] = Field(default_factory=list, max_length=50)
+
+
 class RewardsPolicy(Strict):
     """Points from tasks (or given by a parent) can be swapped by the child for extra screen time."""
     enabled: bool = True
@@ -137,6 +149,7 @@ class Policy(Strict):
     shared_limit: bool = True  # one daily allowance for all of the child's devices (else one per device)
     uninstall_protection: bool = True
     rewards: RewardsPolicy = Field(default_factory=RewardsPolicy)
+    contacts: ContactsPolicy = Field(default_factory=ContactsPolicy)
 
     @field_validator("weekend_days")
     @classmethod
@@ -294,11 +307,12 @@ class HealthBody(Strict):
     app_version: str = Field(default="", max_length=40)
     timezone: str = Field(default="UTC", max_length=64)
     location: bool | None = None  # location allowed all the time (None: an app without location)
+    call_screening: bool | None = None  # the app may screen calls from unknown numbers
 
 
 class DeviceEventBody(Strict):
     kind: Literal["limit_reached", "blocked_app", "tamper_attempt", "protection_off", "pin_unlock", "sos",
-                  "zone_enter", "zone_leave", "power_off"]
+                  "zone_enter", "zone_leave", "power_off", "unknown_call"]
     package: str | None = Field(default=None, max_length=200)
     detail: str = Field(default="", max_length=300)
 
