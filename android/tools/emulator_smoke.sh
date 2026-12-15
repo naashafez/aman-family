@@ -47,6 +47,14 @@ scroll_down() {
   sleep 1
 }
 
+scroll_up() {
+  local wh w h
+  wh=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
+  w=${wh%x*}; h=${wh#*x}
+  adb shell input swipe $((w / 2)) $((h * 2 / 5)) $((w / 2)) $((h * 4 / 5)) 300
+  sleep 1
+}
+
 # Tap the centre of the first on-screen element whose text or description equals $1.
 tap_text() { # label [exact]  - "exact" never falls back to a substring match
   local label="$1" mode="${2:-}" tries=0
@@ -349,6 +357,10 @@ for i in 1 2 3 4; do
   grep -q "chat-input\|chat-list\|chat-conv-" "$OUT/loc-ui.xml" || break
   adb shell input keyevent 4; sleep 2
 done
+# the home screen keeps its scroll position from earlier steps: go back to the top
+for i in 1 2 3; do scroll_up; done
+sleep 2
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/loc-ui.xml" >/dev/null 2>&1
 shot 12-location-indicator
 grep -q "location-indicator" "$OUT/loc-ui.xml" || fail "the child's phone does not show that its location is shared"
 grep -q "shared with your parents" "$OUT/loc-ui.xml" || fail "location indicator does not say it is shared"
