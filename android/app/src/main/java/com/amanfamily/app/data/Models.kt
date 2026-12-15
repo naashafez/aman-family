@@ -190,6 +190,32 @@ data class UsageReport(
 )
 
 @Serializable
+data class ReportDay(val day: String, @SerialName("total_minutes") val totalMinutes: Int = 0)
+
+@Serializable
+data class ChildReport(
+    val id: String,
+    val name: String,
+    val avatar: String = "star",
+    val photo: Int = 0,
+    val from: String = "",
+    val to: String = "",
+    val days: List<ReportDay> = emptyList(),
+    @SerialName("total_minutes") val totalMinutes: Int = 0,
+    @SerialName("average_minutes") val averageMinutes: Int = 0,
+    @SerialName("change_percent") val changePercent: Int? = null,
+    @SerialName("top_apps") val topApps: List<AppUsage> = emptyList(),
+    @SerialName("blocked_attempts") val blockedAttempts: Int = 0,
+    @SerialName("tasks_done") val tasksDone: Int = 0,
+    @SerialName("points_earned") val pointsEarned: Int = 0,
+    @SerialName("extra_minutes") val extraMinutes: Int = 0,
+    val alerts: Map<String, Int> = emptyMap(),
+)
+
+@Serializable
+data class WeeklyReport(val children: List<ChildReport> = emptyList())
+
+@Serializable
 data class TimeRequest(
     val id: String,
     @SerialName("child_id") val childId: String,

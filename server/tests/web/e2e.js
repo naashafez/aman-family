@@ -123,6 +123,10 @@ async function api(m, p, body, tok) {
   ]);
   const red = await api('POST', '/v1/device/redeem', { minutes: 30 }, dt);
   if (red.cost !== 20 || red.points !== 30) throw new Error('redeem: ' + JSON.stringify(red));
+  step('weekly report');
+  await page.goto(B + '/app/#/report');
+  await page.waitForSelector('[data-report]');
+  await page.screenshot({ path: out + '/04b-report.png' });
   step('device tab shows health');
   await page.goto(B + `/app/#/child/${cid}/devices`);
   await page.waitForSelector('text=Omar phone');

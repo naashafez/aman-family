@@ -442,3 +442,16 @@ M.update({
     "err_not_enough_points": ("No hay puntos suficientes", "Pas assez de points", "Недостаточно баллов"),
     "err_redeem_limit": ("Se alcanzó el límite de hoy de tiempo con puntos", "Limite du jour de temps avec des points atteinte", "Дневной лимит времени за баллы исчерпан"),
 })
+
+M.update({
+    "nav_report": ("Informe semanal", "Rapport hebdo", "Недельный отчёт"),
+    "vs_last_week": ("vs. la semana pasada", "vs semaine dernière", "к прошлой неделе"),
+    "report_total": ("Tiempo de pantalla", "Temps d'écran", "Экранное время"),
+    "report_daily_avg": ("Media diaria", "Moyenne quotidienne", "В среднем в день"),
+    "report_tasks": ("Tareas hechas", "Tâches faites", "Заданий выполнено"),
+    "report_points": ("Puntos ganados", "Points gagnés", "Баллов получено"),
+    "report_blocked": ("Intentos bloqueados", "Tentatives bloquées", "Заблокировано попыток"),
+    "report_extra": ("Tiempo extra", "Temps en plus", "Доп. время"),
+    "report_no_alerts": ("Sin alertas esta semana", "Aucune alerte cette semaine", "На этой неделе оповещений нет"),
+    "ev_weekly_report": ("📊 El informe semanal de tu familia está listo", "📊 Le rapport hebdo de votre famille est prêt", "📊 Недельный отчёт вашей семьи готов"),
+})

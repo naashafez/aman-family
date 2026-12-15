@@ -104,6 +104,7 @@ object Notifier {
             "device_unlinked" -> c.getString(R.string.ev_device_unlinked, s("name"))
             "guardian_joined" -> c.getString(R.string.ev_guardian_joined, s("name"))
             "sos" -> c.getString(R.string.ev_sos)
+            "weekly_report" -> c.getString(R.string.ev_weekly_report)
             "battery_low" -> c.getString(R.string.ev_battery_low, s("battery"))
             "power_off" -> c.getString(R.string.ev_power_off, s("battery").ifBlank { "?" })
             "device_offline" -> c.getString(R.string.ev_device_offline, ((s("minutes").toIntOrNull() ?: 0) / 60).coerceAtLeast(1), s("battery").ifBlank { "?" })

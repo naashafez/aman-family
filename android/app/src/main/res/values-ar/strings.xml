@@ -241,6 +241,16 @@
     <string name="ev_device_paired">تم ربط الهاتف: %1$s</string>
     <string name="ev_device_unlinked">تم فصل الهاتف: %1$s</string>
     <string name="ev_guardian_joined">انضم %1$s إلى العائلة</string>
+    <string name="weekly_report">التقرير الأسبوعي</string>
+    <string name="report_total">وقت الشاشة</string>
+    <string name="report_daily_avg">المعدل اليومي</string>
+    <string name="report_tasks">مهام منجزة</string>
+    <string name="report_points">نقاط مكتسبة</string>
+    <string name="report_blocked">محاولات محظورة</string>
+    <string name="report_extra">وقت إضافي</string>
+    <string name="report_no_alerts">لا تنبيهات أمان هذا الأسبوع</string>
+    <string name="alerts_word">التنبيهات</string>
+    <string name="ev_weekly_report">📊 التقرير الأسبوعي لعائلتك جاهز</string>
     <string name="rewards">المكافآت</string>
     <string name="rewards_hint">يكسب الطفل نقاطًا من المهام أو منك، ويستبدلها بوقت إضافي.</string>
     <string name="rewards_enabled">السماح باستبدال النقاط بوقت</string>

@@ -267,6 +267,16 @@ M.update({
 })
 
 M.update({
+    "weekly_report": ("Informe semanal", "Rapport hebdo", "Недельный отчёт"),
+    "report_total": ("Tiempo de pantalla", "Temps d'écran", "Экранное время"),
+    "report_daily_avg": ("Media diaria", "Moyenne quotidienne", "В среднем в день"),
+    "report_tasks": ("Tareas hechas", "Tâches faites", "Заданий выполнено"),
+    "report_points": ("Puntos ganados", "Points gagnés", "Баллов получено"),
+    "report_blocked": ("Intentos bloqueados", "Tentatives bloquées", "Заблокировано попыток"),
+    "report_extra": ("Tiempo extra", "Temps en plus", "Доп. время"),
+    "report_no_alerts": ("Sin alertas de seguridad esta semana", "Aucune alerte de sécurité cette semaine", "На этой неделе тревог нет"),
+    "alerts_word": ("Alertas", "Alertes", "Оповещения"),
+    "ev_weekly_report": ("📊 El informe semanal de tu familia está listo", "📊 Le rapport hebdo de votre famille est prêt", "📊 Недельный отчёт вашей семьи готов"),
     "rewards": ("Premios", "Récompenses", "Награды"),
     "rewards_hint": ("El niño gana puntos con tareas o de ti, y los cambia por tiempo extra.", "L'enfant gagne des points avec les tâches ou de votre part, et les échange contre du temps en plus.", "Ребёнок получает баллы за задания или от вас и меняет их на доп. время."),
     "rewards_enabled": ("Permitir cambiar puntos por tiempo", "Autoriser l'échange de points contre du temps", "Разрешить обмен баллов на время"),

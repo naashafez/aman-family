@@ -117,3 +117,7 @@ button.link{border:0;background:none;padding:0 4px;color:var(--muted);cursor:poi
 .loc-map{height:60vh;min-height:320px;border-radius:14px;border:1px solid var(--line);overflow:hidden;z-index:0}
 .loc-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .leaflet-container{font:inherit}
+
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0; }
+.stats > div { background: var(--bg, #F6F5FB); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 2px; }
+.stats b { font-size: 1.15rem; }

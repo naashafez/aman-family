@@ -241,6 +241,16 @@
     <string name="ev_device_paired">Телефон привязан: %1$s</string>
     <string name="ev_device_unlinked">Телефон отвязан: %1$s</string>
     <string name="ev_guardian_joined">%1$s присоединился к семье</string>
+    <string name="weekly_report">Недельный отчёт</string>
+    <string name="report_total">Экранное время</string>
+    <string name="report_daily_avg">В среднем в день</string>
+    <string name="report_tasks">Заданий выполнено</string>
+    <string name="report_points">Баллов получено</string>
+    <string name="report_blocked">Заблокировано попыток</string>
+    <string name="report_extra">Доп. время</string>
+    <string name="report_no_alerts">На этой неделе тревог нет</string>
+    <string name="alerts_word">Оповещения</string>
+    <string name="ev_weekly_report">📊 Недельный отчёт вашей семьи готов</string>
     <string name="rewards">Награды</string>
     <string name="rewards_hint">Ребёнок получает баллы за задания или от вас и меняет их на доп. время.</string>
     <string name="rewards_enabled">Разрешить обмен баллов на время</string>

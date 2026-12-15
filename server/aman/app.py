@@ -49,6 +49,7 @@ INVITE_TTL = 48 * 60 * 60
 MAX_CHILDREN = 12
 LOW_BATTERY = 15  # percent: the parents hear once when the phone drops to this, unless it is charging
 OFFLINE_MINUTES = int(os.environ.get("AMAN_OFFLINE_MINUTES", "90"))
+REPORT_WEEKDAY = int(os.environ.get("AMAN_REPORT_WEEKDAY", "7"))  # ISO weekday of the weekly report notice (7 = Sunday)
 
 
 def fail(code: str, status: int = 400):
@@ -656,6 +657,58 @@ def create_app(database_url: str | None = None) -> FastAPI:
         return {"days": series, "top_apps": top,
                 "average_minutes": round(sum(s["total_minutes"] for s in series) / len(series))}
 
+    # ------------------------------------------------------- weekly report ----
+    def weekly_report(db: DbSession, c: Child) -> dict:
+        """The last 7 days of one child, compared with the 7 before."""
+        tz = child_tz(db, c)
+        today = datetime.now(tz_of(tz)).date()
+        days = [(today - timedelta(days=i)).isoformat() for i in range(14)][::-1]
+        prev_days, week = days[:7], days[7:]
+        rows = db.scalars(select(UsageDay).where(UsageDay.child_id == c.id, UsageDay.day.in_(days))).all()
+        per_day = {d: 0 for d in days}
+        apps: dict[str, dict] = {}
+        cats: dict[str, int] = {}
+        blocked = 0
+        for r in rows:
+            per_day[r.day] += r.total_minutes
+            if r.day in week:
+                blocked += r.blocked_attempts
+                for a in loads(r.apps, []):
+                    cur = apps.setdefault(a["package"], {"package": a["package"], "label": a.get("label", ""),
+                                                         "category": a.get("category", "other"), "minutes": 0})
+                    cur["minutes"] += a["minutes"]
+                    cats[a.get("category") or "other"] = cats.get(a.get("category") or "other", 0) + a["minutes"]
+        total = sum(per_day[d] for d in week)
+        prev = sum(per_day[d] for d in prev_days)
+        start = int(datetime.fromisoformat(week[0]).replace(tzinfo=tz_of(tz)).timestamp())
+        done = db.scalars(select(Task).where(Task.child_id == c.id, Task.status == "approved",
+                                             Task.decided >= start)).all()
+        extra = db.scalar(select(func.coalesce(func.sum(Grant.minutes), 0)).where(
+            Grant.child_id == c.id, Grant.day.in_(week))) or 0
+        alert_rows = db.execute(select(Event.kind, func.count()).where(
+            Event.child_id == c.id, Event.alert == 1, Event.created >= start,
+            Event.kind.in_(("sos", "tamper_attempt", "protection_off", "device_offline", "battery_low", "power_off")))
+            .group_by(Event.kind)).all()
+        return {
+            "from": week[0], "to": week[-1],
+            "days": [{"day": d, "total_minutes": per_day[d]} for d in week],
+            "total_minutes": total, "average_minutes": round(total / 7),
+            "previous_total_minutes": prev,
+            "change_percent": round((total - prev) * 100 / prev) if prev else None,
+            "top_apps": sorted(apps.values(), key=lambda a: -a["minutes"])[:5],
+            "categories": dict(sorted(cats.items(), key=lambda kv: -kv[1])),
+            "blocked_attempts": blocked,
+            "tasks_done": len(done), "points_earned": sum(t.reward_points for t in done),
+            "extra_minutes": int(extra), "points": c.points,
+            "alerts": {k: n for k, n in alert_rows},
+        }
+
+    @app.get("/v1/reports/weekly")
+    def weekly(ctx: Parent, db: Db):
+        kids = db.scalars(select(Child).where(Child.family_id == ctx.family.id).order_by(Child.created)).all()
+        return {"children": [{"id": c.id, "name": c.name, "avatar": c.avatar, "photo": c.photo or 0,
+                              **weekly_report(db, c)} for c in kids]}
+
     @app.delete("/v1/devices/{did}", status_code=204)
     def unlink_device(did: str, ctx: Parent, db: Db):
         d = db.get(Device, did)
@@ -1036,11 +1089,36 @@ def create_app(database_url: str | None = None) -> FastAPI:
 
     app.state.check_offline = check_offline
 
+    def send_weekly_notices(at: int | None = None) -> int:
+        """Once a week (Sunday from 18:00 in the children's time zone) tell the parents their report is ready."""
+        t = at or now()
+        sent = 0
+        with Sessions() as db:
+            for fam in db.scalars(select(Family)).all():
+                kids = db.scalars(select(Child).where(Child.family_id == fam.id)).all()
+                if not kids:
+                    continue
+                local = datetime.fromtimestamp(t, tz_of(child_tz(db, kids[0])))
+                iso = local.isocalendar()
+                week = f"{iso[0]}-W{iso[1]:02d}"
+                if local.isoweekday() != REPORT_WEEKDAY or local.hour < 18 or fam.report_week == week:
+                    continue
+                fam.report_week = week
+                total = sum(weekly_report(db, c)["total_minutes"] for c in kids)
+                emit(db, fam.id, "weekly_report", None, {"minutes": total, "children": len(kids)},
+                     alert=True, title="AMAN", body="📊")
+                sent += 1
+            db.commit()
+        return sent
+
+    app.state.send_weekly_notices = send_weekly_notices
+
     async def _offline_loop():
         while True:
             await asyncio.sleep(300)
             try:
                 await run_in_threadpool(check_offline)
+                await run_in_threadpool(send_weekly_notices)
             except Exception:  # noqa: BLE001 - keep watching
                 pass
 

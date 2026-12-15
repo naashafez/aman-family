@@ -39,6 +39,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Lock
@@ -213,6 +214,9 @@ private fun FamilyHero(children: List<ChildSummary>, nav: NavHostController) {
             HeroButton(Icons.Default.LocationOn, stringResource(R.string.loc_title), 0, "open-map", Modifier.weight(1f)) {
                 nav.navigate(Routes.MAP)
             }
+        }
+        if (children.isNotEmpty()) HeroButton(Icons.Default.Insights, stringResource(R.string.weekly_report), 0, "open-report", Modifier.fillMaxWidth()) {
+            nav.navigate(Routes.REPORT)
         }
     }
 }

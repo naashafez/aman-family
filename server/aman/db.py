@@ -48,6 +48,7 @@ class Family(Base):
     # can be checked offline on the child's phone.
     pin_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
     created: Mapped[int] = mapped_column(Integer, default=now)
+    report_week: Mapped[str] = mapped_column(String(10), default="")  # ISO week of the last weekly report notice
 
 
 class Membership(Base):
@@ -370,6 +371,7 @@ ADDED_COLUMNS: list[tuple[str, str, str]] = [
     ("devices", "lock_until", "INTEGER"),
     ("devices", "lock_full", "INTEGER DEFAULT 0"),
     ("devices", "offline_alerted", "INTEGER DEFAULT 0"),
+    ("families", "report_week", "VARCHAR(10) DEFAULT ''"),
     ("children", "photo", "INTEGER DEFAULT 0"),
 ]
 

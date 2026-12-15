@@ -241,6 +241,16 @@
     <string name="ev_device_paired">Téléphone lié : %1$s</string>
     <string name="ev_device_unlinked">Téléphone délié : %1$s</string>
     <string name="ev_guardian_joined">%1$s a rejoint la famille</string>
+    <string name="weekly_report">Rapport hebdo</string>
+    <string name="report_total">Temps d\'écran</string>
+    <string name="report_daily_avg">Moyenne quotidienne</string>
+    <string name="report_tasks">Tâches faites</string>
+    <string name="report_points">Points gagnés</string>
+    <string name="report_blocked">Tentatives bloquées</string>
+    <string name="report_extra">Temps en plus</string>
+    <string name="report_no_alerts">Aucune alerte de sécurité cette semaine</string>
+    <string name="alerts_word">Alertes</string>
+    <string name="ev_weekly_report">📊 Le rapport hebdo de votre famille est prêt</string>
     <string name="rewards">Récompenses</string>
     <string name="rewards_hint">L\'enfant gagne des points avec les tâches ou de votre part, et les échange contre du temps en plus.</string>
     <string name="rewards_enabled">Autoriser l\'échange de points contre du temps</string>

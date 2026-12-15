@@ -241,6 +241,16 @@
     <string name="ev_device_paired">Telefon bağlandı: %1$s</string>
     <string name="ev_device_unlinked">Telefon bağlantısı kaldırıldı: %1$s</string>
     <string name="ev_guardian_joined">%1$s aileye katıldı</string>
+    <string name="weekly_report">Haftalık rapor</string>
+    <string name="report_total">Ekran süresi</string>
+    <string name="report_daily_avg">Günlük ortalama</string>
+    <string name="report_tasks">Tamamlanan görev</string>
+    <string name="report_points">Kazanılan puan</string>
+    <string name="report_blocked">Engellenen deneme</string>
+    <string name="report_extra">Ek süre</string>
+    <string name="report_no_alerts">Bu hafta güvenlik uyarısı yok</string>
+    <string name="alerts_word">Uyarılar</string>
+    <string name="ev_weekly_report">📊 Ailenizin haftalık raporu hazır</string>
     <string name="rewards">Ödüller</string>
     <string name="rewards_hint">Çocuk görevlerden veya sizden puan kazanır ve bunları ek süreyle değiştirir.</string>
     <string name="rewards_enabled">Puanların süreyle değiştirilmesine izin ver</string>

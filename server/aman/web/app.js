@@ -128,7 +128,7 @@ const root = () => document.getElementById("app");
 let ME = null;
 
 function shell(active, ...content) {
-  const nav = [["home", "#/"], ["messages", "#/chat"], ["location", "#/map"], ["requests", "#/requests"], ["notifications", "#/notifications"], ["support", "#/support"], ["settings", "#/settings"]];
+  const nav = [["home", "#/"], ["messages", "#/chat"], ["location", "#/map"], ["report", "#/report"], ["requests", "#/requests"], ["notifications", "#/notifications"], ["support", "#/support"], ["settings", "#/settings"]];
   return h("div", null,
     h("header", null,
       h("div", { class: "brand", onclick: () => go("#/") }, h("img", { src: "icon.svg", alt: "" }), t("app_name")),
@@ -765,6 +765,43 @@ async function viewRequests() {
         : h("p", { class: "muted" }, t("no_data")))));
 }
 
+/* -------------------------------------------------------- weekly report -- */
+async function viewReport() {
+  render(shell("report", loading()));
+  const r = await api("GET", "/reports/weekly");
+  const ALERT_ICONS = { sos: "🆘", tamper_attempt: "⚠️", protection_off: "⚠️", device_offline: "📵", battery_low: "🔋", power_off: "📴", limit_reached: "⏰", blocked_app: "⛔" };
+  const card = c => {
+    const max = Math.max(60, ...c.days.map(d => d.total_minutes));
+    const ch = c.change_percent;
+    const trend = ch == null ? null : h("span", { class: "pill" + (ch > 10 ? " warn" : "") }, (ch > 0 ? "▲ " : ch < 0 ? "▼ " : "") + Math.abs(ch) + "% " + t("vs_last_week"));
+    const alerts = Object.entries(c.alerts || {});
+    return h("div", { class: "card", "data-report": c.id },
+      h("div", { class: "row between" }, h("div", { class: "row" }, photoEl(c, 44), h("h2", null, c.name)), trend),
+      h("div", { class: "stats" },
+        h("div", null, h("b", null, fmtMin(c.total_minutes)), h("span", { class: "muted" }, t("report_total"))),
+        h("div", null, h("b", null, fmtMin(c.average_minutes)), h("span", { class: "muted" }, t("report_daily_avg"))),
+        h("div", null, h("b", null, String(c.tasks_done)), h("span", { class: "muted" }, t("report_tasks"))),
+        h("div", null, h("b", null, "★ " + c.points_earned), h("span", { class: "muted" }, t("report_points"))),
+        h("div", null, h("b", null, String(c.blocked_attempts)), h("span", { class: "muted" }, t("report_blocked"))),
+        h("div", null, h("b", null, fmtMin(c.extra_minutes)), h("span", { class: "muted" }, t("report_extra")))),
+      h("div", { class: "chart", role: "img", "aria-label": t("nav_report") }, c.days.map(d =>
+        h("div", { class: "c", title: d.day + ": " + fmtMin(d.total_minutes) },
+          h("span", null, d.total_minutes ? fmtMin(d.total_minutes) : ""),
+          h("i", { style: "height:" + Math.round(d.total_minutes / max * 100) + "%" }),
+          h("span", null, fmtDay(d.day))))),
+      c.top_apps.length ? h("div", null, h("h3", null, t("top_apps")),
+        h("table", null, c.top_apps.map(a => h("tr", null, h("td", null, a.label || a.package), h("td", null, t("cat_" + (a.category || "other"))), h("td", null, fmtMin(a.minutes))))))
+        : h("p", { class: "muted" }, t("no_data")),
+      alerts.length ? h("p", null, h("b", null, t("alerts") + ": "), alerts.map(([k, n]) => h("span", { class: "pill warn", title: k }, (ALERT_ICONS[k] || "🔔") + " " + n)))
+        : h("p", { class: "muted" }, "✓ " + t("report_no_alerts")));
+  };
+  const first = r.children[0];
+  render(shell("report",
+    h("h1", null, "📊 " + t("nav_report")),
+    first ? h("p", { class: "muted" }, fmtDay(first.from) + " – " + fmtDay(first.to)) : null,
+    r.children.length ? h("div", { class: "grid" }, r.children.map(card)) : h("div", { class: "card" }, h("p", { class: "muted" }, t("no_children")))));
+}
+
 /* -------------------------------------------------------- notifications -- */
 function describeEvent(e) {
   const d = e.data || {};
@@ -1059,6 +1096,7 @@ async function route() {
       case "map": return a ? await Loc.viewChild(a) : await Loc.view();
       case "chat": return a ? await Chat.view(decodeURIComponent(a)) : await Chat.viewList();
       case "requests": return await viewRequests();
+      case "report": return await viewReport();
       case "notifications": return await viewNotifications();
       case "settings": return await viewSettings();
       case "support": return await viewSupport(a);

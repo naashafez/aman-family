@@ -366,6 +366,26 @@ grep -q "location-indicator" "$OUT/loc-ui.xml" || fail "the child's phone does n
 grep -q "shared with your parents" "$OUT/loc-ui.xml" || fail "location indicator does not say it is shared"
 echo "live location works, and the child can see it is shared"
 
+echo "== rewards: the parent gives points, the child swaps them for 15 minutes"
+api POST /v1/children/$CHILD/points '{"delta": 40, "reason": "helped at home"}' "$TOKEN" >/dev/null || fail "give points refused"
+SWAPPED=no
+for i in $(seq 1 12); do
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/rw-ui.xml" >/dev/null 2>&1
+  if grep -q 'redeem-15' "$OUT/rw-ui.xml" && grep -q 'My points: 40' "$OUT/rw-ui.xml"; then
+    tap_text redeem-15 exact; sleep 4
+    PTS=$(api GET /v1/children/$CHILD/tasks '' "$TOKEN" | jq_ "d['points']")
+    if [ "$PTS" = "20" ]; then SWAPPED=yes; break; fi
+  else
+    # the card may be below the fold, or the phone has not synced the points yet
+    if [ $((i % 4)) -eq 0 ]; then for j in 1 2 3; do scroll_up; done; else scroll_down; fi
+    sleep 4
+  fi
+done
+shot 12b-rewards
+[ "$SWAPPED" = yes ] || fail "the child could not swap points for time"
+for i in 1 2 3; do scroll_up; done
+echo "points swapped for time"
+
 echo "== app update: the parent asks the phone to update; it downloads, checks the fingerprint and opens Android's installer"
 [ -n "${AMAN_UPDATE_FEED:-}" ] || fail "AMAN_UPDATE_FEED is not set"
 python3 - "$APK" "$AMAN_UPDATE_FEED" <<'PY'
