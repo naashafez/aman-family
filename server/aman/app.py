@@ -26,7 +26,7 @@ from starlette.concurrency import run_in_threadpool
 from . import push
 from .calls import CallHub, ice_servers
 from .db import (
-    Account, ChatFile, ChatKey, ChatMessage, ChatRead, Child, Device, Event, Family, Grant, Invite, Membership, PairingCode, Payment, Session,
+    Account, ChatFile, ChatKey, ChatMessage, ChatRead, Child, LocationPoint, LocationZones, Device, Event, Family, Grant, Invite, Membership, PairingCode, Payment, Session,
     Subscription, Task, Ticket, TicketMessage, TimeRequest, UnlockCode, UsageDay, make_engine, make_sessionmaker, new_id, now,
 )
 from .schemas import (
@@ -34,7 +34,7 @@ from .schemas import (
     AppsBody, BonusBody, ChildIn, ChildPatch, Decision, DeviceEventBody, HealthBody, JoinFamily,
     LockBody, Login, PairBody, PinBody, Policy, Profile, PushToken, Register, RequestIn, TaskDecision,
     TaskIn, TaskSubmit, UnlockBody, UsageBody, default_policy,
-    ChatKeyIn, ChatReadIn, ChatSend,
+    ChatKeyIn, ChatReadIn, ChatSend, LocateIn, LocationIn, ZonesIn,
 )
 from .security import (
     RateLimiter, digest, hash_password, hash_pin, new_numeric_code, new_token, verify_password,
@@ -99,7 +99,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
             # the parent web dashboard: same-origin only, no inline script, not frameable
             resp.headers["Cache-Control"] = "no-cache"
             resp.headers["Content-Security-Policy"] = (
-                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; "
+                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; media-src 'self' blob:; "
                 "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
             resp.headers["X-Frame-Options"] = "DENY"
         else:
@@ -209,9 +209,16 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 "locked_all": bool(policy.get("lock_until") and policy["lock_until"] > now()),
                 "pending_requests": pending, "devices": [device_json(d) for d in devices]}
 
+    def policy_dict(c: Child) -> dict:
+        """The stored rules with defaults filled in for settings added since they were saved."""
+        try:
+            return Policy.model_validate(loads(c.policy, {})).model_dump()
+        except ValueError:
+            return loads(c.policy, {})
+
     def device_policy(c: Child, d: Device) -> dict:
         """The child's rules as one device applies them: a lock set for this device alone is merged in."""
-        pol = loads(c.policy, {})
+        pol = policy_dict(c)
         t = now()
         if d.lock_until and d.lock_until > t:
             child_lock = pol.get("lock_until") if (pol.get("lock_until") or 0) > t else None
@@ -321,7 +328,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         out = []
         for c in children:
             usage = db.scalars(select(UsageDay).where(UsageDay.child_id == c.id)).all()
-            out.append({"child": child_summary(db, c), "policy": loads(c.policy, {}),
+            out.append({"child": child_summary(db, c), "policy": policy_dict(c),
                         "usage": [{"day": u.day, "total_minutes": u.total_minutes, "apps": loads(u.apps, [])}
                                   for u in usage]})
         return {"account": account_json(ctx.account, ctx.member), "family": ctx.family.name,
@@ -451,7 +458,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         for d in db.scalars(select(Device).where(Device.child_id == c.id, Device.revoked == 0)):
             for a in loads(d.apps, []):
                 apps.setdefault(a["package"], a)
-        return {**child_summary(db, c), "policy": loads(c.policy, {}),
+        return {**child_summary(db, c), "policy": policy_dict(c),
                 "apps": sorted(apps.values(), key=lambda a: a.get("label", "").lower())}
 
     @app.patch("/v1/children/{cid}")
@@ -476,7 +483,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
     @app.get("/v1/children/{cid}/policy")
     def get_policy(cid: str, ctx: Parent, db: Db):
         c = child_of(db, ctx, cid)
-        return {"version": c.policy_version, "policy": loads(c.policy, {})}
+        return {"version": c.policy_version, "policy": policy_dict(c)}
 
     @app.put("/v1/children/{cid}/policy")
     def put_policy(cid: str, body: Policy, ctx: Parent, db: Db):
@@ -485,7 +492,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         emit(db, ctx.family.id, "policy_updated", c.id, {"version": c.policy_version}, ctx.account.id)
         db.commit()
         poke(db, c.id)
-        return {"version": c.policy_version, "policy": loads(c.policy, {})}
+        return {"version": c.policy_version, "policy": policy_dict(c)}
 
     @app.post("/v1/children/{cid}/lock")
     def lock(cid: str, body: LockBody, ctx: Parent, db: Db):
@@ -724,6 +731,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         db.commit()
         return {"child": {"id": c.id, "name": c.name, "avatar": c.avatar, "points": c.points},
                 "other_minutes": int(other),
+                "zones_version": db.scalar(select(LocationZones.version).where(LocationZones.child_id == c.id)) or 0,
                 "policy_version": c.policy_version, "policy": pol, "pin_hash": fam.pin_hash,
                 "day": day, "grants": grants_today(db, c, day), "tasks": [task_json(t) for t in tasks],
                 "requests": [request_json(r) for r in reqs], "server_time": now()}
@@ -1213,6 +1221,145 @@ def create_app(database_url: str | None = None) -> FastAPI:
             db.delete(f)
         for q in (mq, kq, rq):
             db.execute(q)
+        lq = delete(LocationPoint).where(LocationPoint.family_id == family_id)
+        zq = delete(LocationZones).where(LocationZones.family_id == family_id)
+        if child_id:
+            lq = lq.where(LocationPoint.child_id == child_id)
+            zq = zq.where(LocationZones.child_id == child_id)
+        db.execute(lq)
+        db.execute(zq)
+
+    # -------------------------------------------------------- location ----
+    # Positions are encrypted on the child's phone exactly like chat messages (conversation
+    # "loc:<child id>"), for the keys of the parents' apps and the child's own devices. The server
+    # keeps ciphertext, the device and the time: it can never draw anyone on a map.
+    LOCATION_DAYS = 30
+    loc_limiter = RateLimiter(40, 600)
+    locate_limiter = RateLimiter(20, 600)
+
+    def child_members(db: DbSession, me: Me, cid: str) -> list[str]:
+        conv_ok(db, me, "child:" + cid)
+        return conv_members(db, me.family_id, "child:" + cid)
+
+    def point_json(p: LocationPoint, key_ids: set[str], names: dict[str, str]) -> dict:
+        keys = loads(p.keys, {})
+        mine = next((keys[k] for k in key_ids if k in keys), None)
+        return {"id": p.id, "child_id": p.child_id, "device_id": p.device_id, "device": names.get(p.device_id, ""),
+                "reason": p.reason, "created": p.created, "seq": p.seq,
+                "header": loads(p.header, {}), "body": p.body if mine else None, "key": mine}
+
+    def device_names(db: DbSession, ids: set[str]) -> dict[str, str]:
+        if not ids:
+            return {}
+        return {d.id: d.name for d in db.scalars(select(Device).where(Device.id.in_(ids)))}
+
+    @app.post("/v1/device/location", status_code=201)
+    def device_location(body: LocationIn, d: Dev, db: Db):
+        if not loc_limiter.allow(d.id):
+            fail("rate_limited", 429)
+        c = db.get(Child, d.child_id)
+        members = conv_members(db, c.family_id, "child:" + c.id)
+        live = live_keys(db, c.family_id, members)
+        keys = {k: w for k, w in body.keys.items() if k in {x.id for x in live}}
+        if not any(x.member.startswith("acct:") and x.id in keys for x in live):
+            fail("no_recipients", 409)  # no parent could read it
+
+        p = LocationPoint(family_id=c.family_id, child_id=c.id, device_id=d.id, reason=body.reason,
+                          header=body.header.model_dump_json(), body=body.body, keys=json.dumps(keys))
+        db.add(p)
+        db.execute(delete(LocationPoint).where(LocationPoint.child_id == c.id,
+                                               LocationPoint.created < now() - LOCATION_DAYS * 86400))
+        db.commit()
+        parents = [m for m in members if m.startswith("acct:")]
+        hub_keys, tokens = peers_of(db, parents)
+        msg = {"t": "location", "child": c.id, "device": d.id, "reason": p.reason, "seq": p.seq}
+        try:
+            anyio.from_thread.run(hub.notify, hub_keys, msg)
+        except Exception:  # noqa: BLE001 - best effort, the map also polls
+            log.warning("location notice failed", exc_info=True)
+        if p.reason in ("sos", "request"):
+            push.push_async(tokens, {"type": "location", "child_id": c.id, "reason": p.reason})
+        return {"id": p.id, "seq": p.seq}
+
+    @app.get("/v1/location/latest")
+    def location_latest(me: Member, db: Db):
+        """The last known position of every device of every child (a child only sees their own)."""
+        if me.kind == "child":
+            cids = [me.child_id]
+        else:
+            cids = list(db.scalars(select(Child.id).where(Child.family_id == me.family_id)))
+        ids = my_key_ids(db, me)
+        out = []
+        devs = db.scalars(select(Device).where(Device.child_id.in_(cids), Device.revoked == 0)).all()
+        names = {d.id: d.name for d in devs}
+        for dv in devs:
+            p = db.scalar(select(LocationPoint).where(LocationPoint.child_id == dv.child_id,
+                                                      LocationPoint.device_id == dv.id)
+                          .order_by(LocationPoint.seq.desc()).limit(1))
+            if p:
+                out.append(point_json(p, ids, names))
+        return {"points": out}
+
+    @app.get("/v1/location/history")
+    def location_history(child_id: str, me: Member, db: Db, since: int = 0, until: int = 0, limit: int = 500):
+        child_members(db, me, child_id)
+        q = select(LocationPoint).where(LocationPoint.child_id == child_id, LocationPoint.family_id == me.family_id)
+        if since:
+            q = q.where(LocationPoint.created >= since)
+        if until:
+            q = q.where(LocationPoint.created <= until)
+        rows = list(reversed(db.scalars(q.order_by(LocationPoint.seq.desc()).limit(max(1, min(limit, 2000)))).all()))
+        ids = my_key_ids(db, me)
+        names = device_names(db, {p.device_id for p in rows})
+        return {"points": [point_json(p, ids, names) for p in rows]}
+
+    @app.post("/v1/location/locate", status_code=202)
+    def location_locate(body: LocateIn, me: Member, db: Db):
+        """Ask the child's devices for a fresh position now."""
+        if me.kind != "parent":
+            fail("forbidden", 403)
+        child_members(db, me, body.child_id)
+        if not locate_limiter.allow(me.owner):
+            fail("rate_limited", 429)
+        hub_keys, tokens = peers_of(db, ["child:" + body.child_id])
+        try:
+            anyio.from_thread.run(hub.notify, hub_keys, {"t": "locate", "child": body.child_id})
+        except Exception:  # noqa: BLE001
+            log.warning("locate notice failed", exc_info=True)
+        push.push_async(tokens, {"type": "locate"})
+        return {"devices": len(hub_keys)}
+
+    @app.get("/v1/location/zones")
+    def location_zones(child_id: str, me: Member, db: Db):
+        child_members(db, me, child_id)
+        z = db.get(LocationZones, child_id)
+        if not z or z.family_id != me.family_id:
+            return {"zones": None}
+        keys = loads(z.keys, {})
+        mine = next((keys[k] for k in my_key_ids(db, me) if k in keys), None)
+        return {"zones": {"version": z.version, "updated": z.updated, "header": loads(z.header, {}),
+                          "body": z.body if mine else None, "key": mine}}
+
+    @app.put("/v1/location/zones")
+    def location_zones_put(body: ZonesIn, me: Member, db: Db):
+        if me.kind != "parent":
+            fail("forbidden", 403)
+        members = child_members(db, me, body.child_id)
+        valid = {k.id for k in live_keys(db, me.family_id, members)}
+        keys = {k: w for k, w in body.keys.items() if k in valid}
+        mine = my_key_ids(db, me)
+        if not keys or not mine & set(keys):
+            fail("invalid_input", 422)
+        z = db.get(LocationZones, body.child_id)
+        if not z:
+            z = LocationZones(child_id=body.child_id, family_id=me.family_id, version=0)
+            db.add(z)
+        z.header, z.body, z.keys = body.header.model_dump_json(), body.body, json.dumps(keys)
+        z.version += 1
+        z.updated = now()
+        db.commit()
+        poke(db, body.child_id)
+        return {"version": z.version}
 
     # --------------------------------------------------------- support ----
     def ticket_json(t: Ticket, messages: list[TicketMessage] | None = None, family_name: str = "") -> dict:

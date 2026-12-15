@@ -305,6 +305,36 @@ class ChatRead(Base):
     seq: Mapped[int] = mapped_column(BigInteger, default=0)
 
 
+class LocationPoint(Base):
+    """One encrypted position of a child's device. Only the family's apps can read it: the server stores
+    when and from which device, never where. Kept for LOCATION_DAYS days."""
+    __tablename__ = "location_points"
+    __table_args__ = (Index("ix_loc_child_seq", "child_id", "seq"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    family_id: Mapped[str] = mapped_column(ForeignKey("families.id", ondelete="CASCADE"), index=True)
+    child_id: Mapped[str] = mapped_column(String(36))
+    device_id: Mapped[str] = mapped_column(String(36))
+    reason: Mapped[str] = mapped_column(String(16), default="auto")  # auto | request | sos | zone | manual
+    header: Mapped[str] = mapped_column(Text, default="{}")
+    body: Mapped[str] = mapped_column(Text, default="")
+    keys: Mapped[str] = mapped_column(Text, default="{}")
+    created: Mapped[int] = mapped_column(Integer, default=now)
+    seq: Mapped[int] = mapped_column(BigInteger, default=lambda: time.time_ns() // 1000)
+
+
+class LocationZones(Base):
+    """A child's safe places (home, school...), encrypted like a message for the parents and the child's
+    devices, which check arrivals and departures themselves."""
+    __tablename__ = "location_zones"
+    child_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    family_id: Mapped[str] = mapped_column(ForeignKey("families.id", ondelete="CASCADE"), index=True)
+    header: Mapped[str] = mapped_column(Text, default="{}")
+    body: Mapped[str] = mapped_column(Text, default="")
+    keys: Mapped[str] = mapped_column(Text, default="{}")
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    updated: Mapped[int] = mapped_column(Integer, default=now)
+
+
 def make_engine(url: str | None = None) -> Engine:
     url = url or os.environ.get("AMAN_DATABASE_URL") or "sqlite:///data/aman.db"
     parsed = make_url(url)

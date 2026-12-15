@@ -94,3 +94,7 @@ button.link{border:0;background:none;padding:0 4px;color:var(--muted);cursor:poi
 .chat-status{padding:0 16px}
 .chat-row{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:start}
 .badge{background:var(--pri);color:#fff;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700}
+/* location */
+.loc-map{height:60vh;min-height:320px;border-radius:14px;border:1px solid var(--line);overflow:hidden;z-index:0}
+.loc-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.leaflet-container{font:inherit}

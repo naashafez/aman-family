@@ -16,6 +16,9 @@ async function api(m, p, body, tok) {
   // the declined test card answers 402 on purpose; every other console error fails the test
   page.on('console', m => { if (m.type() === 'error' && !m.text().includes('status of 402')) errors.push(m.text()); });
   page.on('pageerror', e => errors.push(String(e)));
+  // map tiles come from openstreetmap.org: serve a blank tile so the test needs no internet
+  const tile = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+  await page.route('https://tile.openstreetmap.org/**', r => r.fulfill({ contentType: 'image/png', body: tile }));
   const step = s => console.log('== ' + s);
   await page.goto(B + '/');
   await page.evaluate(() => localStorage.setItem('aman.lang', 'en'));
@@ -109,6 +112,7 @@ async function api(m, p, body, tok) {
   await page.click('dialog button.pri');
   await page.waitForSelector('text=Clean your room');
   step('device tab shows health');
+  await page.goto(B + `/app/#/child/${cid}/devices`);
   await page.waitForSelector('text=Omar phone');
   if (!(await page.textContent('main')).includes('✗ Uninstall protection')) throw new Error('health missing');
   await page.screenshot({ path: out + '/05-devices.png' });
@@ -218,6 +222,29 @@ async function api(m, p, body, tok) {
   await page.screenshot({ path: out + '/05d-chat.png' });
   await page.goto(B + '/app/#/chat');
   await page.waitForSelector('[data-conv=family]');
+  step('live location: encrypted position on the map, route, a safe place the phone can read');
+  const loc = JSON.parse(peer('location', cid, '41.0082,28.9784'));
+  if (loc.recipients < 2) throw new Error('location not encrypted for the browser ' + JSON.stringify(loc));
+  await page.click('[data-nav=location]');
+  await page.waitForSelector(`[data-loc-point="${cid}"] >> text=±15`, { timeout: 15000 });
+  await page.waitForSelector('.leaflet-tooltip >> text=Omar');
+  await page.screenshot({ path: out + '/05e-location.png' });
+  await page.click(`[data-loc-point="${cid}"] >> text=Route & places`);
+  await page.waitForSelector('[data-loc-info] >> text=1 points');
+  peer('location', cid, '41.0090,28.9790', 'sos');
+  await page.waitForSelector('[data-loc-info] >> text=2 points', { timeout: 15000 });
+  await page.click('[data-loc-map]', { position: { x: 200, y: 150 } });
+  await page.fill('[data-zone-name]', 'Home');
+  await page.click('[data-zone-save]');
+  await page.waitForSelector('[data-zone=Home]');
+  const zones = JSON.parse(peer('zones', cid, '-'));
+  if (!zones || zones.zones[0].name !== 'Home' || !zones.zones[0].r) throw new Error('phone cannot read the safe place ' + JSON.stringify(zones));
+  await page.selectOption('[data-loc-interval]', '5');
+  await page.waitForTimeout(500);
+  await page.reload();
+  await page.waitForSelector('[data-loc-interval]');
+  if (await page.inputValue('[data-loc-interval]') !== '5') throw new Error('location interval not saved');
+  await page.screenshot({ path: out + '/05f-location-child.png' });
   step('notifications');
   await page.goto(B + '/app/#/notifications');
   await page.waitForSelector('text=Device Omar phone paired to Omar');

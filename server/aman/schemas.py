@@ -93,6 +93,11 @@ class WebPolicy(Strict):
         return sorted(set(out))
 
 
+class LocationPolicy(Strict):
+    enabled: bool = True  # share the child's position with the parents (end-to-end encrypted)
+    interval_minutes: int = Field(default=15, ge=5, le=60)
+
+
 class Policy(Strict):
     daily_limit_minutes: int | None = Field(default=None, ge=0, le=1440)
     weekend_limit_minutes: int | None = Field(default=None, ge=0, le=1440)
@@ -105,6 +110,7 @@ class Policy(Strict):
     lock_until: int | None = None  # epoch seconds; instant "lock now"
     lock_full: bool = False  # while locked, cover the whole phone (only calls stay open)
     paused: bool = False  # parent temporarily disabled all restrictions
+    location: LocationPolicy = Field(default_factory=LocationPolicy)
     shared_limit: bool = True  # one daily allowance for all of the child's devices (else one per device)
     uninstall_protection: bool = True
 
@@ -265,7 +271,8 @@ class HealthBody(Strict):
 
 
 class DeviceEventBody(Strict):
-    kind: Literal["limit_reached", "blocked_app", "tamper_attempt", "protection_off", "pin_unlock", "sos"]
+    kind: Literal["limit_reached", "blocked_app", "tamper_attempt", "protection_off", "pin_unlock", "sos",
+                  "zone_enter", "zone_leave"]
     package: str | None = Field(default=None, max_length=200)
     detail: str = Field(default="", max_length=300)
 
@@ -344,6 +351,13 @@ B64 = r"^[A-Za-z0-9+/=_-]*$"
 CONV = r"^(family|child:[0-9a-f-]{36})$"
 
 
+def wrapped_keys(v: dict[str, str]) -> dict[str, str]:
+    for k, w in v.items():
+        if len(k) > 36 or not 20 <= len(w) <= 200 or not re.match(B64, w):
+            raise ValueError("bad wrapped key")
+    return v
+
+
 class ChatKeyIn(Strict):
     public_key: str = Field(min_length=40, max_length=400, pattern=B64)
 
@@ -364,12 +378,37 @@ class ChatSend(Strict):
     @field_validator("keys")
     @classmethod
     def _keys(cls, v: dict[str, str]) -> dict[str, str]:
-        for k, w in v.items():
-            if len(k) > 36 or not 20 <= len(w) <= 200 or not re.match(B64, w):
-                raise ValueError("bad wrapped key")
-        return v
+        return wrapped_keys(v)
 
 
 class ChatReadIn(Strict):
     conv: str = Field(pattern=CONV)
     seq: int = Field(ge=0)
+
+
+class LocationIn(Strict):
+    header: ChatHeader
+    body: str = Field(min_length=16, max_length=8 * 1024, pattern=B64)
+    keys: dict[str, str] = Field(min_length=1, max_length=100)
+    reason: Literal["auto", "request", "sos", "zone", "manual"] = "auto"
+
+    @field_validator("keys")
+    @classmethod
+    def _keys(cls, v: dict[str, str]) -> dict[str, str]:
+        return wrapped_keys(v)
+
+
+class ZonesIn(Strict):
+    child_id: str = Field(min_length=36, max_length=36)
+    header: ChatHeader
+    body: str = Field(min_length=16, max_length=64 * 1024, pattern=B64)
+    keys: dict[str, str] = Field(min_length=1, max_length=100)
+
+    @field_validator("keys")
+    @classmethod
+    def _keys(cls, v: dict[str, str]) -> dict[str, str]:
+        return wrapped_keys(v)
+
+
+class LocateIn(Strict):
+    child_id: str = Field(min_length=36, max_length=36)

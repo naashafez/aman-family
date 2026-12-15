@@ -35,6 +35,9 @@ const Call = {
       case "chat":
         if (typeof Chat !== "undefined") Chat.onNotice(m);
         break;
+      case "location":
+        if (typeof Loc !== "undefined") Loc.onNotice(m);
+        break;
       case "calling":
         if (s && s.phase === "outgoing") { s.id = m.call; this.ice = m.ice || []; }
         break;

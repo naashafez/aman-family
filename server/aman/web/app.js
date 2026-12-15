@@ -128,7 +128,7 @@ const root = () => document.getElementById("app");
 let ME = null;
 
 function shell(active, ...content) {
-  const nav = [["home", "#/"], ["messages", "#/chat"], ["requests", "#/requests"], ["notifications", "#/notifications"], ["support", "#/support"], ["settings", "#/settings"]];
+  const nav = [["home", "#/"], ["messages", "#/chat"], ["location", "#/map"], ["requests", "#/requests"], ["notifications", "#/notifications"], ["support", "#/support"], ["settings", "#/settings"]];
   return h("div", null,
     h("header", null,
       h("div", { class: "brand", onclick: () => go("#/") }, h("img", { src: "icon.svg", alt: "" }), t("app_name")),
@@ -362,6 +362,7 @@ async function viewChild(cid, tab) {
       h("h1", null, c.name),
       h("div", { class: "row" },
         h("button", { onclick: () => go("#/chat/child:" + cid), "data-chat-start": "" }, "💬 " + t("chat_message")),
+        h("button", { onclick: () => go("#/map/" + cid), "data-loc-start": "" }, "📍 " + t("loc_location")),
         h("button", { onclick: () => Call.start(cid, c.name, false), "data-call-start": "voice" }, "📞 " + t("call_voice")),
         h("button", { onclick: () => Call.start(cid, c.name, true), "data-call-start": "video" }, "🎥 " + t("call_video")),
         lockButton(c),
@@ -961,10 +962,11 @@ async function route() {
   if (!store.token && page !== "register") { if (page !== "login") history.replaceState(null, "", "#/login"); return viewAuth("login"); }
   if (!store.token) return viewAuth("register");
   try {
-    setTimeout(() => Chat.badge(), 0);
+    setTimeout(() => { Chat.badge(); if (ChatCrypto.supported()) ChatCrypto.ensure().catch(() => {}); }, 0);
     switch (page) {
       case "login": case "register": return go("#/");
       case "child": return await viewChild(a, b);
+      case "map": return a ? await Loc.viewChild(a) : await Loc.view();
       case "chat": return a ? await Chat.view(decodeURIComponent(a)) : await Chat.viewList();
       case "requests": return await viewRequests();
       case "notifications": return await viewNotifications();
