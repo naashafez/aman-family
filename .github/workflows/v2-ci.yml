@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main, rebuild/v2]
-    paths: ['server/**', 'android/**', 'deploy/**', '.github/workflows/v2-ci.yml']
+    paths: ['server/**', 'android/**', 'windows/**', 'deploy/**', '.github/workflows/v2-ci.yml']
   pull_request:
-    paths: ['server/**', 'android/**', 'deploy/**', '.github/workflows/v2-ci.yml']
+    paths: ['server/**', 'android/**', 'windows/**', 'deploy/**', '.github/workflows/v2-ci.yml']
 permissions:
   contents: read
 concurrency:
@@ -113,6 +113,38 @@ jobs:
             android/app/build/outputs/bundle/release/*.aab
             android/app/build/reports/
           retention-days: 14
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '8.0.x' }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - name: Unit tests (rules, time, PIN)
+        run: dotnet test windows/tests/Aman.Core.Tests
+      - name: Build the Windows program
+        run: dotnet publish windows/src/AmanAgent -c Release -o windows/out
+      - name: Start API
+        shell: pwsh
+        working-directory: server
+        run: |
+          pip install -r requirements.txt
+          $env:AMAN_DATABASE_URL = "sqlite:///$env:RUNNER_TEMP/win.db"
+          Start-Process python -ArgumentList '-m','uvicorn','aman.main:app','--port','8765' -RedirectStandardOutput "$env:RUNNER_TEMP/api.log" -RedirectStandardError "$env:RUNNER_TEMP/api.err"
+          for ($i = 0; $i -lt 30; $i++) { try { Invoke-RestMethod http://127.0.0.1:8765/v1/health | Out-Null; exit 0 } catch { Start-Sleep 1 } }
+          exit 1
+      - name: Install as a service, pair, lock this computer only, remove with the parent PIN
+        shell: pwsh
+        run: windows/tools/smoke.ps1
+      - name: API log
+        if: failure()
+        shell: pwsh
+        run: Get-Content "$env:RUNNER_TEMP/api.err" -Tail 60
+      - uses: actions/upload-artifact@v4
+        with: { name: AmanAgent-windows, path: windows/out/AmanAgent.exe, retention-days: 14 }
 
   emulator:
     needs: android

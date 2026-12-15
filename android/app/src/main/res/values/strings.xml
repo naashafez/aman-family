@@ -424,6 +424,7 @@
     <string name="perm_location">Location</string>
     <string name="perm_location_desc">Lets your parents see where this phone is and get alerts at safe places. It is end-to-end encrypted, and this screen always shows when it is shared.</string>
     <string name="perm_location_always_desc">One more step: choose \"Allow all the time\" so the location also works when the app is closed.</string>
+    <string name="pc_guard_short">Protection service</string>
     <string name="perm_location_short">Location</string>
     <string name="ev_zone_enter">Arrived at a safe place</string>
     <string name="ev_zone_leave">Left a safe place</string>

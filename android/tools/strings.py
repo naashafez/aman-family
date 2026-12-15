@@ -433,6 +433,7 @@ S = {
     "perm_location": ('Location', 'الموقع', 'Konum'),
     "perm_location_desc": ('Lets your parents see where this phone is and get alerts at safe places. It is end-to-end encrypted, and this screen always shows when it is shared.', 'يسمح لوالديك برؤية مكان هذا الجوال وتلقي تنبيهات عند الأماكن الآمنة. الموقع مشفّر بالكامل، وتظهر على هذه الشاشة دائمًا حالة المشاركة.', 'Ebeveynlerinin bu telefonun nerede olduğunu görmesini ve güvenli yerlerde bildirim almasını sağlar. Uçtan uca şifrelidir; paylaşım her zaman ekranda görünür.'),
     "perm_location_always_desc": ('One more step: choose "Allow all the time" so the location also works when the app is closed.', 'خطوة أخيرة: اختر «السماح طوال الوقت» حتى يعمل الموقع والتطبيق مغلق.', 'Son adım: uygulama kapalıyken de çalışması için "Her zaman izin ver"i seçin.'),
+    "pc_guard_short": ('Protection service', 'خدمة الحماية', 'Koruma hizmeti'),
     "perm_location_short": ('Location', 'الموقع', 'Konum'),
     "ev_zone_enter": ('Arrived at a safe place', 'وصل إلى مكان آمن', 'Güvenli bir yere vardı'),
     "ev_zone_leave": ('Left a safe place', 'غادر مكانًا آمنًا', 'Güvenli bir yerden ayrıldı'),

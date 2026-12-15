@@ -626,11 +626,13 @@ async function tabDevices(c, body) {
     h("div", { class: "card" }, h("h2", null, t("devices")),
       c.devices.length ? h("div", { class: "list" }, c.devices.map(d => {
         const hl = d.health || {};
-        const checks = [["accessibility", hl.accessibility], ["usage_access", hl.usage_access], ["vpn", hl.vpn], ["device_admin", hl.device_admin]];
+        const pc = /^Windows/.test(d.os_version || "");
+        const checks = pc ? [["pc_guard", hl.accessibility], ["pc_agent", hl.usage_access]]
+          : [["accessibility", hl.accessibility], ["usage_access", hl.usage_access], ["vpn", hl.vpn], ["device_admin", hl.device_admin]];
         if (hl.location !== undefined && hl.location !== null) checks.push(["location", hl.location]);
         return h("div", null,
           h("div", { class: "row between" }, h("strong", null, d.name), h("span", { class: "muted" }, t("last_seen", { v: ago(d.last_seen) }))),
-          h("div", { class: "muted" }, [d.model, d.os_version && "Android " + d.os_version, d.app_version && "v" + d.app_version, hl.battery != null && t("battery_n", { n: hl.battery })].filter(Boolean).join(" · ")),
+          h("div", { class: "muted" }, [d.model, d.os_version && (/^(Android|Windows)/.test(d.os_version) ? d.os_version : "Android " + d.os_version), d.app_version && "v" + d.app_version, hl.battery != null && t("battery_n", { n: hl.battery })].filter(Boolean).join(" · ")),
           h("div", { class: "row", style: "margin:6px 0" }, checks.map(([k, ok]) => h("span", { class: "pill" + (ok ? "" : " bad") }, (ok ? "✓ " : "✗ ") + t("prot_" + k)))),
           h("button", { class: "bad", onclick: async () => {
             if (await confirmBox(t("unlink_confirm", { name: d.name }), true)) { await act(() => api("DELETE", "/devices/" + d.id), t("deleted")); route(); }

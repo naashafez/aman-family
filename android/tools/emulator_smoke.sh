@@ -332,9 +332,6 @@ for perm in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATI
 adb shell cmd location set-location-enabled true 2>/dev/null || adb shell settings put secure location_mode 3 || true
 ( for i in $(seq 1 60); do adb emu geo fix 28.9784 41.0082 >/dev/null 2>&1 || true; sleep 2; done ) &
 GEO=$!
-adb shell input keyevent 4; sleep 1
-adb shell am start -n $PKG/com.amanfamily.app.MainActivity >/dev/null
-sleep 3
 api POST /v1/location/locate "{\"child_id\": \"$CHILD\"}" "$TOKEN" > "$OUT/locate.json" || fail "locate request refused"
 cat "$OUT/locate.json"; echo
 FOUND=no
@@ -346,7 +343,12 @@ done
 kill $GEO 2>/dev/null || true
 cat "$OUT/where.json"; echo
 [ "$FOUND" = yes ] || fail "the phone did not send a readable position"
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/loc-ui.xml" >/dev/null 2>&1
+# back from the chat to the child's home screen
+for i in 1 2 3 4; do
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/loc-ui.xml" >/dev/null 2>&1
+  grep -q "chat-input\|chat-list\|chat-conv-" "$OUT/loc-ui.xml" || break
+  adb shell input keyevent 4; sleep 2
+done
 if ! grep -q "location-indicator" "$OUT/loc-ui.xml"; then
   scroll_down
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/loc-ui.xml" >/dev/null 2>&1

@@ -423,6 +423,7 @@
     <string name="perm_location">الموقع</string>
     <string name="perm_location_desc">يسمح لوالديك برؤية مكان هذا الجوال وتلقي تنبيهات عند الأماكن الآمنة. الموقع مشفّر بالكامل، وتظهر على هذه الشاشة دائمًا حالة المشاركة.</string>
     <string name="perm_location_always_desc">خطوة أخيرة: اختر «السماح طوال الوقت» حتى يعمل الموقع والتطبيق مغلق.</string>
+    <string name="pc_guard_short">خدمة الحماية</string>
     <string name="perm_location_short">الموقع</string>
     <string name="ev_zone_enter">وصل إلى مكان آمن</string>
     <string name="ev_zone_leave">غادر مكانًا آمنًا</string>

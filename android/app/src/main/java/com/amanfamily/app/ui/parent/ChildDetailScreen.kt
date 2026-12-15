@@ -259,10 +259,15 @@ private fun HealthRow(d: DeviceInfo) {
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         @Composable fun item(ok: Boolean, label: Int) = Pill((if (ok) "✓ " else "✗ ") + stringResource(label),
             if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
-        item(h.accessibility, R.string.perm_accessibility_short)
-        item(h.usageAccess, R.string.perm_usage_short)
-        item(h.vpn, R.string.perm_vpn_short)
-        item(h.deviceAdmin, R.string.perm_admin_short)
+        if (d.osVersion.startsWith("Windows")) {
+            item(h.accessibility, R.string.pc_guard_short)
+            item(h.usageAccess, R.string.perm_usage_short)
+        } else {
+            item(h.accessibility, R.string.perm_accessibility_short)
+            item(h.usageAccess, R.string.perm_usage_short)
+            item(h.vpn, R.string.perm_vpn_short)
+            item(h.deviceAdmin, R.string.perm_admin_short)
+        }
         h.location?.let { item(it, R.string.perm_location_short) }
         h.battery?.let { Pill("🔋 $it%", MaterialTheme.colorScheme.outline) }
     }

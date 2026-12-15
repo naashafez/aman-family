@@ -423,6 +423,7 @@
     <string name="perm_location">Konum</string>
     <string name="perm_location_desc">Ebeveynlerinin bu telefonun nerede olduğunu görmesini ve güvenli yerlerde bildirim almasını sağlar. Uçtan uca şifrelidir; paylaşım her zaman ekranda görünür.</string>
     <string name="perm_location_always_desc">Son adım: uygulama kapalıyken de çalışması için \"Her zaman izin ver\"i seçin.</string>
+    <string name="pc_guard_short">Koruma hizmeti</string>
     <string name="perm_location_short">Konum</string>
     <string name="ev_zone_enter">Güvenli bir yere vardı</string>
     <string name="ev_zone_leave">Güvenli bir yerden ayrıldı</string>

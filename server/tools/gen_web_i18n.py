@@ -223,6 +223,8 @@ S = {
 "prot_accessibility": ("حظر التطبيقات", "App blocking", "Uygulama engelleme"),
 "prot_usage_access": ("قياس الاستخدام", "Usage tracking", "Kullanım takibi"),
 "prot_vpn": ("فلترة الإنترنت", "Web filter", "Web filtresi"),
+"prot_pc_guard": ("خدمة الحماية تعمل", "Protection service running", "Koruma hizmeti çalışıyor"),
+"prot_pc_agent": ("قياس وقت الشاشة", "Screen time tracking", "Ekran süresi takibi"),
 "prot_location": ("الموقع طوال الوقت", "Location all the time", "Her zaman konum"),
 "prot_device_admin": ("منع الحذف", "Uninstall protection", "Kaldırma koruması"),
 "unlink": ("فك الربط", "Unlink", "Bağlantıyı kaldır"),
