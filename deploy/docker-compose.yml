@@ -59,9 +59,7 @@ services:
     command:
       - -n
       - --log-file=stdout
-      - --no-cli
       - --no-tls
-      - --no-dtls
       - --fingerprint
       - --use-auth-secret
       - --static-auth-secret=${AMAN_TURN_SECRET:-${POSTGRES_PASSWORD}}

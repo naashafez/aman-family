@@ -4,7 +4,9 @@
 const { chromium } = require('playwright');
 (async () => {
   const [base, token, cid] = process.argv.slice(2);
-  const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+  const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream',
+    // expose real host addresses instead of mDNS names: the emulator cannot resolve .local names
+    '--disable-features=WebRtcHideLocalIpsWithMdns'] });
   const page = await browser.newPage();
   page.on('console', m => { if (m.type() === 'error') console.log('console:', m.text()); });
   await page.goto(base + '/app/');
