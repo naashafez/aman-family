@@ -56,12 +56,14 @@ class Peer:
 
     async def send(self, msg: dict) -> None:
         try:
-            await self.ws.send_json(msg)
+            # a phone that vanished without closing must not hold up messages to everyone else
+            await asyncio.wait_for(self.ws.send_json(msg), SEND_SECONDS)
         except Exception:  # noqa: BLE001 - a dead socket is cleaned up by its own reader
             pass
 
 
 MODES = ("call", "listen", "watch")
+SEND_SECONDS = 5
 
 
 @dataclass(eq=False)
