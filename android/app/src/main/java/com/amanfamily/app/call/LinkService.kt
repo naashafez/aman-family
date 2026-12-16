@@ -65,6 +65,7 @@ class LinkService : Service() {
                     // so the parents learn about it.
                     if (app.prefs.role == Role.CHILD && tick % 5 == 0 && !com.amanfamily.app.guard.GuardAccessibilityService.running)
                         runCatching { com.amanfamily.app.guard.DeviceSync.get(app).sync() }
+                    if (app.prefs.role == Role.CHILD) runCatching { com.amanfamily.app.guard.TimeLeft.refresh(app) }
                     if (app.prefs.role == Role.PARENT && tick % 5 == 0)
                         runCatching { com.amanfamily.app.guard.EveningSummary.maybeSend(app) }
                     tick++

@@ -213,6 +213,17 @@
     <string name="summary_setting">Вечерняя сводка</string>
     <string name="summary_setting_desc">Каждый вечер в 21:00: время за экраном, главное приложение, оповещения и места каждого ребёнка.</string>
     <string name="summary_now">Показать сводку за сегодня</string>
+    <string name="day_limits_title">Свой лимит на каждый день</string>
+    <string name="day_limits_desc">Задайте время экрана на каждый день недели</string>
+    <string name="monthly_report">Месячный отчёт</string>
+    <string name="report_week">Неделя</string>
+    <string name="report_month">Месяц</string>
+    <string name="report_prev_week">Прошлая неделя: %1$s</string>
+    <string name="report_prev_month">Предыдущие 30 дней: %1$s</string>
+    <string name="time_left_now">Сегодня осталось %1$s</string>
+    <string name="time_left_none">Время экрана на сегодня закончилось</string>
+    <string name="time_warn_title">Время почти закончилось</string>
+    <string name="time_warn_body">Осталось всего %1$s. Сохрани, что делаешь.</string>
     <string name="plus_15">+15 мин</string>
     <string name="bonus_added">Добавлено 15 минут на сегодня</string>
     <string name="locked_now">Телефон заблокирован</string>

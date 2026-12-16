@@ -213,6 +213,17 @@
     <string name="summary_setting">الملخص المسائي</string>
     <string name="summary_setting_desc">كل يوم الساعة 9 مساءً: وقت الجوال، وأكثر تطبيق، والتنبيهات، والأماكن لكل طفل.</string>
     <string name="summary_now">اعرض ملخص اليوم الآن</string>
+    <string name="day_limits_title">حد مختلف لكل يوم</string>
+    <string name="day_limits_desc">حدّد وقت الشاشة لكل يوم من أيام الأسبوع</string>
+    <string name="monthly_report">التقرير الشهري</string>
+    <string name="report_week">أسبوع</string>
+    <string name="report_month">شهر</string>
+    <string name="report_prev_week">الأسبوع السابق: %1$s</string>
+    <string name="report_prev_month">الثلاثون يومًا السابقة: %1$s</string>
+    <string name="time_left_now">بقي لك %1$s اليوم</string>
+    <string name="time_left_none">انتهى وقت الشاشة لهذا اليوم</string>
+    <string name="time_warn_title">وقتك قارب على الانتهاء</string>
+    <string name="time_warn_body">بقي %1$s فقط. احفظ ما تعمل عليه.</string>
     <string name="plus_15">+15 دقيقة</string>
     <string name="bonus_added">أُضيفت 15 دقيقة لليوم</string>
     <string name="locked_now">تم قفل الهاتف</string>

@@ -549,6 +549,25 @@ async function tabTime(c, body) {
   const wd = WEEKDAYS();
   const weekendBoxes = wd.map((n, i) => h("label", { class: "chk" }, h("input", { type: "checkbox", checked: p.weekend_days.includes(i + 1), value: i + 1 }), n));
   const num = el => el.value === "" ? null : Math.max(0, Math.min(1440, Number(el.value)));
+  // A different limit for each weekday (Monday first); an empty box means no limit that day.
+  const perDayBox = h("input", { type: "checkbox", checked: Array.isArray(p.day_limits), "data-day-limits": "" });
+  const dayInputs = [1, 2, 3, 4, 5, 6, 7].map(d => minutesInput(Array.isArray(p.day_limits) ? p.day_limits[d - 1]
+    : (p.weekend_limit_minutes != null && p.weekend_days.includes(d) ? p.weekend_limit_minutes : p.daily_limit_minutes), true));
+  const dayOrder = LANG === "ar" ? [6, 7, 1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, 6, 7];
+  const perDayBox2 = h("div", { class: "day-limits" }, dayOrder.map(d => h("label", { class: "f", "data-day": d }, wd[d - 1], dayInputs[d - 1])));
+  const simple = h("div", null,
+    h("label", { class: "f" }, t("daily_limit_minutes"), daily),
+    h("label", { class: "f" }, t("weekend_limit_minutes"), weekend),
+    h("div", { class: "muted" }, t("weekend_days")), h("div", null, weekendBoxes));
+  const showMode = () => { perDayBox2.hidden = !perDayBox.checked; simple.hidden = perDayBox.checked; };
+  perDayBox.onchange = () => {
+    if (perDayBox.checked && !Array.isArray(p.day_limits)) {  // start from the limits entered above
+      const wdays = weekendBoxes.map(l => l.firstChild).filter(x => x.checked).map(x => Number(x.value));
+      dayInputs.forEach((el, i) => { el.value = weekend.value !== "" && wdays.includes(i + 1) ? weekend.value : daily.value; });
+    }
+    showMode();
+  };
+  showMode();
 
   const schedList = h("div", { class: "list" });
   function drawSchedules() {
@@ -573,9 +592,9 @@ async function tabTime(c, body) {
 
   body.append(
     h("div", { class: "card" }, h("h2", null, t("daily_limits")),
-      h("label", { class: "f" }, t("daily_limit_minutes"), daily),
-      h("label", { class: "f" }, t("weekend_limit_minutes"), weekend),
-      h("div", { class: "muted" }, t("weekend_days")), h("div", null, weekendBoxes),
+      h("label", { class: "chk" }, perDayBox, t("day_limits_title")),
+      h("p", { class: "muted" }, t("day_limits_desc")),
+      simple, perDayBox2,
       h("label", { class: "chk", style: "margin-top:12px" }, sharedBox, t("shared_limit_title")),
       h("p", { class: "muted" }, t("shared_limit_desc")),
       h("p", { class: "muted" }, t("limit_hint"))),
@@ -590,6 +609,7 @@ async function tabTime(c, body) {
     h("div", { class: "row" }, h("button", { class: "pri", "data-test": "save-time", onclick: async () => {
       p.daily_limit_minutes = num(daily);
       p.weekend_limit_minutes = num(weekend);
+      p.day_limits = perDayBox.checked ? dayInputs.map(num) : null;
       p.shared_limit = sharedBox.checked;
       p.weekend_days = weekendBoxes.map(l => l.firstChild).filter(x => x.checked).map(x => Number(x.value));
       if (p.schedules.some(s => !s.days.length || s.start === s.end)) { toast(t("err_schedule")); return; }
@@ -843,14 +863,14 @@ async function viewRequests() {
 }
 
 /* -------------------------------------------------------- weekly report -- */
-async function viewReport() {
+async function viewReport(monthly) {
   render(shell("report", loading()));
-  const r = await api("GET", "/reports/weekly");
+  const r = await api("GET", monthly ? "/reports/monthly" : "/reports/weekly");
   const ALERT_ICONS = { sos: "🆘", tamper_attempt: "⚠️", protection_off: "⚠️", device_offline: "📵", battery_low: "🔋", power_off: "📴", limit_reached: "⏰", blocked_app: "⛔" };
   const card = c => {
     const max = Math.max(60, ...c.days.map(d => d.total_minutes));
     const ch = c.change_percent;
-    const trend = ch == null ? null : h("span", { class: "pill" + (ch > 10 ? " warn" : "") }, (ch > 0 ? "▲ " : ch < 0 ? "▼ " : "") + Math.abs(ch) + "% " + t("vs_last_week"));
+    const trend = ch == null ? null : h("span", { class: "pill" + (ch > 10 ? " warn" : "") }, (ch > 0 ? "▲ " : ch < 0 ? "▼ " : "") + Math.abs(ch) + "% " + t(monthly ? "vs_last_month" : "vs_last_week"));
     const alerts = Object.entries(c.alerts || {});
     return h("div", { class: "card", "data-report": c.id },
       h("div", { class: "row between" }, h("div", { class: "row" }, photoEl(c, 44), h("h2", null, c.name)), trend),
@@ -861,11 +881,12 @@ async function viewReport() {
         h("div", null, h("b", null, "★ " + c.points_earned), h("span", { class: "muted" }, t("report_points"))),
         h("div", null, h("b", null, String(c.blocked_attempts)), h("span", { class: "muted" }, t("report_blocked"))),
         h("div", null, h("b", null, fmtMin(c.extra_minutes)), h("span", { class: "muted" }, t("report_extra")))),
-      h("div", { class: "chart", role: "img", "aria-label": t("nav_report") }, c.days.map(d =>
+      h("div", { class: "chart" + (monthly ? " month" : ""), role: "img", "aria-label": t("nav_report") }, c.days.map((d, i) =>
         h("div", { class: "c", title: d.day + ": " + fmtMin(d.total_minutes) },
-          h("span", null, d.total_minutes ? fmtMin(d.total_minutes) : ""),
+          h("span", null, d.total_minutes && !monthly ? fmtMin(d.total_minutes) : ""),
           h("i", { style: "height:" + Math.round(d.total_minutes / max * 100) + "%" }),
-          h("span", null, fmtDay(d.day))))),
+          h("span", null, !monthly ? fmtDay(d.day) : i % 5 === 0 ? String(Number(d.day.slice(8))) : "")))),
+      h("p", { class: "muted" }, t(monthly ? "report_prev_month" : "report_prev_week", { m: fmtMin(c.previous_total_minutes || 0) })),
       c.top_apps.length ? h("div", null, h("h3", null, t("top_apps")),
         h("table", null, c.top_apps.map(a => h("tr", null, h("td", null, a.label || a.package), h("td", null, t("cat_" + (a.category || "other"))), h("td", null, fmtMin(a.minutes))))))
         : h("p", { class: "muted" }, t("no_data")),
@@ -874,7 +895,10 @@ async function viewReport() {
   };
   const first = r.children[0];
   render(shell("report",
-    h("h1", null, "📊 " + t("nav_report")),
+    h("div", { class: "row between" }, h("h1", null, "📊 " + t(monthly ? "monthly_report" : "nav_report")),
+      h("div", { class: "row" },
+        h("button", { class: "ghost" + (monthly ? "" : " on"), "data-report-span": "week", onclick: () => go("#/report") }, t("report_week")),
+        h("button", { class: "ghost" + (monthly ? " on" : ""), "data-report-span": "month", onclick: () => go("#/report/month") }, t("report_month")))),
     first ? h("p", { class: "muted" }, fmtDay(first.from) + " – " + fmtDay(first.to)) : null,
     r.children.length ? h("div", { class: "grid" }, r.children.map(card)) : h("div", { class: "card" }, h("p", { class: "muted" }, t("no_children")))));
 }
@@ -1175,7 +1199,7 @@ async function route() {
       case "map": return a ? await Loc.viewChild(a) : await Loc.view();
       case "chat": return a ? await Chat.view(decodeURIComponent(a)) : await Chat.viewList();
       case "requests": return await viewRequests();
-      case "report": return await viewReport();
+      case "report": return await viewReport(a === "month");
       case "notifications": return await viewNotifications();
       case "settings": return await viewSettings();
       case "support": return await viewSupport(a);

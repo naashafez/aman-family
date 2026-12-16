@@ -91,8 +91,14 @@ object PolicyEngine {
     /** Today's limit in minutes including bonus grants; null when there is no daily limit. */
     fun todayLimit(p: Policy, now: LocalDateTime, grants: List<Grant>): Int? {
         val iso = now.dayOfWeek.value
-        val base = if (iso in p.weekendDays && p.weekendLimitMinutes != null) p.weekendLimitMinutes else p.dailyLimitMinutes
+        val base = baseLimit(p, iso)
         return base?.let { it + grants.filter { g -> g.`package` == null }.sumOf { g -> g.minutes } }
+    }
+
+    /** The limit set for an ISO weekday before extra time: per-day limits first, then weekend, then daily. */
+    fun baseLimit(p: Policy, iso: Int): Int? {
+        p.dayLimits?.takeIf { it.size == 7 }?.let { return it[iso - 1] }
+        return if (iso in p.weekendDays && p.weekendLimitMinutes != null) p.weekendLimitMinutes else p.dailyLimitMinutes
     }
 
     private fun dailyLimit(input: EngineInput): Decision {

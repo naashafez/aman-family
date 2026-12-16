@@ -7,7 +7,7 @@ import json
 import os
 import re
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Callable
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -36,7 +36,7 @@ from .schemas import (
     AppsBody, BonusBody, ChildIn, ChildPatch, Decision, DeviceEventBody, HealthBody, JoinFamily,
     LockBody, Login, PairBody, PinBody, Policy, Profile, PushToken, Register, RequestIn, TaskDecision,
     TaskIn, TaskSubmit, UnlockBody, UsageBody, default_policy,
-    ChatKeyIn, ChatReadIn, ChatSend, LocateIn, LocationIn, ZonesIn, PointsBody, RedeemBody, AppDecision, FindIn,
+    ChatKeyIn, ChatReadIn, ChatSend, LocateIn, LocationIn, ZonesIn, PointsBody, RedeemBody, AppDecision, FindIn, today_limit,
 )
 from .security import (
     RateLimiter, digest, hash_password, hash_pin, new_numeric_code, new_token, verify_password,
@@ -240,7 +240,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 "photo": c.photo or 0, "points": c.points, "policy_version": c.policy_version,
                 "pending_apps": policy.get("pending_apps", []) if policy.get("approve_new_apps", True) else [],
                 "today": {"day": day, "used_minutes": used, "bonus_minutes": bonus,
-                          "limit_minutes": policy.get("daily_limit_minutes")},
+                          "limit_minutes": today_limit(policy, date.fromisoformat(day).isoweekday())},
                 "locked": bool(policy.get("lock_until") and policy["lock_until"] > now())
                 or any(d.lock_until and d.lock_until > now() for d in devices),
                 "locked_all": bool(policy.get("lock_until") and policy["lock_until"] > now()),
@@ -693,12 +693,12 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 "average_minutes": round(sum(s["total_minutes"] for s in series) / len(series))}
 
     # ------------------------------------------------------- weekly report ----
-    def weekly_report(db: DbSession, c: Child) -> dict:
-        """The last 7 days of one child, compared with the 7 before."""
+    def weekly_report(db: DbSession, c: Child, span: int = 7) -> dict:
+        """The last [span] days of one child (7 for the week, 30 for the month), compared with the span before."""
         tz = child_tz(db, c)
         today = datetime.now(tz_of(tz)).date()
-        days = [(today - timedelta(days=i)).isoformat() for i in range(14)][::-1]
-        prev_days, week = days[:7], days[7:]
+        days = [(today - timedelta(days=i)).isoformat() for i in range(span * 2)][::-1]
+        prev_days, week = days[:span], days[span:]
         rows = db.scalars(select(UsageDay).where(UsageDay.child_id == c.id, UsageDay.day.in_(days))).all()
         per_day = {d: 0 for d in days}
         apps: dict[str, dict] = {}
@@ -728,7 +728,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         return {
             "from": week[0], "to": week[-1],
             "days": [{"day": d, "total_minutes": per_day[d]} for d in week],
-            "total_minutes": total, "average_minutes": round(total / 7),
+            "total_minutes": total, "average_minutes": round(total / span),
             "previous_total_minutes": prev,
             "change_percent": round((total - prev) * 100 / prev) if prev else None,
             "top_apps": sorted(apps.values(), key=lambda a: -a["minutes"])[:5],
@@ -744,6 +744,12 @@ def create_app(database_url: str | None = None) -> FastAPI:
         kids = db.scalars(select(Child).where(Child.family_id == ctx.family.id).order_by(Child.created)).all()
         return {"children": [{"id": c.id, "name": c.name, "avatar": c.avatar, "photo": c.photo or 0,
                               **weekly_report(db, c)} for c in kids]}
+
+    @app.get("/v1/reports/monthly")
+    def monthly(ctx: Parent, db: Db):
+        kids = db.scalars(select(Child).where(Child.family_id == ctx.family.id).order_by(Child.created)).all()
+        return {"children": [{"id": c.id, "name": c.name, "avatar": c.avatar, "photo": c.photo or 0,
+                              **weekly_report(db, c, 30)} for c in kids]}
 
     @app.delete("/v1/devices/{did}", status_code=204)
     def unlink_device(did: str, ctx: Parent, db: Db):

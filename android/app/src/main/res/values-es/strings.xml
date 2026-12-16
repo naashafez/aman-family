@@ -213,6 +213,17 @@
     <string name="summary_setting">Resumen de la noche</string>
     <string name="summary_setting_desc">Cada noche a las 21:00: tiempo de pantalla, app más usada, alertas y lugares de cada hijo.</string>
     <string name="summary_now">Ver el resumen de hoy ahora</string>
+    <string name="day_limits_title">Un límite distinto para cada día</string>
+    <string name="day_limits_desc">Fija el tiempo de pantalla de cada día de la semana</string>
+    <string name="monthly_report">Informe mensual</string>
+    <string name="report_week">Semana</string>
+    <string name="report_month">Mes</string>
+    <string name="report_prev_week">Semana anterior: %1$s</string>
+    <string name="report_prev_month">30 días anteriores: %1$s</string>
+    <string name="time_left_now">Te queda %1$s hoy</string>
+    <string name="time_left_none">Se acabó tu tiempo de pantalla de hoy</string>
+    <string name="time_warn_title">Casi se acaba tu tiempo</string>
+    <string name="time_warn_body">Solo queda %1$s. Guarda lo que estás haciendo.</string>
     <string name="plus_15">+15 min</string>
     <string name="bonus_added">15 minutos añadidos para hoy</string>
     <string name="locked_now">Teléfono bloqueado</string>

@@ -8,6 +8,8 @@ public sealed record Policy
 {
     public int? DailyLimitMinutes { get; init; }
     public int? WeekendLimitMinutes { get; init; }
+    /// <summary>A limit for each weekday, Monday first; replaces the daily and weekend limits when set.</summary>
+    public List<int?>? DayLimits { get; init; }
     public List<int> WeekendDays { get; init; } = [5, 6];
     public List<string> BlockedCategories { get; init; } = [];
     public List<AppRule> AppRules { get; init; } = [];

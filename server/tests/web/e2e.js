@@ -79,6 +79,22 @@ async function api(m, p, body, tok) {
   if (pol.daily_limit_minutes !== 120) throw new Error('limit not saved');
   if (!pol.schedules.some(s => s.kind === 'exam')) throw new Error('exam schedule not saved');
   await page.screenshot({ path: out + '/03-time.png', fullPage: true });
+  step('time tab: a different limit for each day');
+  await page.check('[data-day-limits]');
+  await page.fill('[data-day="1"] input', '30');
+  await page.fill('[data-day="7"] input', '');
+  await Promise.all([
+    page.waitForResponse(r => r.url().endsWith('/policy') && r.request().method() === 'PUT' && r.ok()),
+    page.click('[data-test=save-time]'),
+  ]);
+  pol = (await api('GET', `/v1/children/${cid}/policy`, null, await page.evaluate(() => localStorage.getItem('aman.token')))).policy;
+  if (!pol.day_limits || pol.day_limits[0] !== 30 || pol.day_limits[6] !== null || pol.day_limits[2] !== 120) throw new Error('day limits not saved ' + JSON.stringify(pol.day_limits));
+  await page.screenshot({ path: out + '/03b-day-limits.png', fullPage: true });
+  await page.uncheck('[data-day-limits]');
+  await Promise.all([
+    page.waitForResponse(r => r.url().endsWith('/policy') && r.request().method() === 'PUT' && r.ok()),
+    page.click('[data-test=save-time]'),
+  ]);
   step('apps tab: block Roblox, limit YouTube');
   await page.goto(B + `/app/#/child/${cid}/apps`);
   await page.waitForSelector('[data-pkg="com.roblox.client"]');
@@ -141,6 +157,10 @@ async function api(m, p, body, tok) {
   await page.goto(B + '/app/#/report');
   await page.waitForSelector('[data-report]');
   await page.screenshot({ path: out + '/04b-report.png' });
+  await page.click('[data-report-span=month]');
+  await page.waitForSelector('.chart.month');
+  if ((await page.locator('.chart.month').first().locator('.c').count()) !== 30) throw new Error('month chart is not 30 days');
+  await page.screenshot({ path: out + '/04c-report-month.png' });
   step('device tab shows health');
   await page.goto(B + `/app/#/child/${cid}/devices`);
   await page.waitForSelector('text=Omar phone');

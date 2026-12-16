@@ -63,6 +63,14 @@ class EngineTest {
         assertNull(PolicyEngine.todayLimit(Policy(dailyLimitMinutes = null), at(12), emptyList()))
     }
 
+    @Test fun dayLimitsReplaceDailyAndWeekend() {
+        // Monday first; day 18 is a Friday (ISO 5)
+        val p = Policy(dailyLimitMinutes = 60, weekendLimitMinutes = 120, dayLimits = listOf(10, 20, 30, 40, 200, null, 70))
+        assertEquals(200, PolicyEngine.todayLimit(p, at(12, day = 18), emptyList()))
+        assertEquals(215, PolicyEngine.todayLimit(p, at(12, day = 18), listOf(Grant(15, null, "request"))))
+        assertNull(PolicyEngine.todayLimit(p, at(12, day = 19), emptyList()))
+    }
+
     @Test fun overnightScheduleSpansMidnight() {
         assertTrue(PolicyEngine.isActive(bedtime, at(22)))
         assertTrue(PolicyEngine.isActive(bedtime, at(6, 59)))

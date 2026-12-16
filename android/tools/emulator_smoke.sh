@@ -497,6 +497,32 @@ shot 12d-checkin
 for i in 1 2 3; do scroll_up; done
 echo "check-in reached the parents"
 
+echo "== time left: a different limit for each day shows the child how much time is left"
+set_day_limits() {
+  P=$(api GET /v1/children/$CHILD/policy '' "$TOKEN" | python3 -c "
+import json,sys
+p=json.load(sys.stdin)['policy']
+p['day_limits']=$1
+print(json.dumps(p))")
+  api PUT /v1/children/$CHILD/policy "$P" "$TOKEN" >/dev/null || fail "day limits refused"
+}
+set_day_limits "[600]*7"
+LEFT=no
+for i in $(seq 1 30); do
+  if adb shell dumpsys notification --noredact 2>/dev/null | grep -q "left today"; then LEFT=yes; break; fi
+  sleep 2
+done
+shot 12e-time-left
+[ "$LEFT" = yes ] || { adb shell dumpsys notification --noredact | grep -i "android.title" | head -20; fail "the time-left notice did not appear"; }
+set_day_limits "None"
+GONE=no
+for i in $(seq 1 30); do
+  if ! adb shell dumpsys notification --noredact 2>/dev/null | grep -q "left today"; then GONE=yes; break; fi
+  sleep 2
+done
+[ "$GONE" = yes ] || fail "the time-left notice stayed after the limit was removed"
+echo "time-left notice shown and removed"
+
 echo "== app update: the parent asks the phone to update; it downloads, checks the fingerprint and opens Android's installer"
 [ -n "${AMAN_UPDATE_FEED:-}" ] || fail "AMAN_UPDATE_FEED is not set"
 python3 - "$APK" "$AMAN_UPDATE_FEED" <<'PY'

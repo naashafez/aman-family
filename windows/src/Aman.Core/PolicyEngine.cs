@@ -73,7 +73,8 @@ public static class PolicyEngine
     /// <summary>Today's limit including extra time given by a parent; null when there is no daily limit.</summary>
     public static int? TodayLimit(Policy p, DateTime now, IReadOnlyList<Grant> grants)
     {
-        var baseLimit = p.WeekendDays.Contains(IsoDay(now)) && p.WeekendLimitMinutes != null ? p.WeekendLimitMinutes : p.DailyLimitMinutes;
+        var baseLimit = p.DayLimits is { Count: 7 } days ? days[IsoDay(now) - 1]
+            : p.WeekendDays.Contains(IsoDay(now)) && p.WeekendLimitMinutes != null ? p.WeekendLimitMinutes : p.DailyLimitMinutes;
         return baseLimit + grants.Where(g => g.Package == null).Sum(g => g.Minutes);
     }
 

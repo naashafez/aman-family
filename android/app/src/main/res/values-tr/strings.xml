@@ -213,6 +213,17 @@
     <string name="summary_setting">Akşam özeti</string>
     <string name="summary_setting_desc">Her akşam 21:00\'de: her çocuğun ekran süresi, en çok kullandığı uygulama, uyarılar ve yerler.</string>
     <string name="summary_now">Bugünün özetini şimdi göster</string>
+    <string name="day_limits_title">Her gün için farklı sınır</string>
+    <string name="day_limits_desc">Haftanın her günü için ekran süresi belirle</string>
+    <string name="monthly_report">Aylık rapor</string>
+    <string name="report_week">Hafta</string>
+    <string name="report_month">Ay</string>
+    <string name="report_prev_week">Önceki hafta: %1$s</string>
+    <string name="report_prev_month">Önceki 30 gün: %1$s</string>
+    <string name="time_left_now">Bugün %1$s kaldı</string>
+    <string name="time_left_none">Bugünkü ekran süren bitti</string>
+    <string name="time_warn_title">Süren bitmek üzere</string>
+    <string name="time_warn_body">Sadece %1$s kaldı. Yaptığını kaydet.</string>
     <string name="plus_15">+15 dk</string>
     <string name="bonus_added">Bugün için 15 dakika eklendi</string>
     <string name="locked_now">Telefon kilitlendi</string>

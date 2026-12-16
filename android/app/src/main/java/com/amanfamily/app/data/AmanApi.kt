@@ -53,6 +53,7 @@ class AmanApi(val client: ApiClient) {
     suspend fun bonus(id: String, minutes: Int) = client.send("POST", "/v1/children/$id/bonus", mapOf("minutes" to minutes))
     suspend fun pairingCode(id: String): CodeResponse = client.post("/v1/children/$id/pairing-code")
     suspend fun weeklyReport(): WeeklyReport = client.get("/v1/reports/weekly")
+    suspend fun monthlyReport(): WeeklyReport = client.get("/v1/reports/monthly")
 
     suspend fun usage(id: String, days: Int = 7): UsageReport = client.get("/v1/children/$id/usage?days=$days")
     suspend fun unlinkDevice(id: String) = client.send("DELETE", "/v1/devices/$id")

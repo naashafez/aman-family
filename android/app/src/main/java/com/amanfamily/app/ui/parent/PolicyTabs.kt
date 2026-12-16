@@ -50,6 +50,9 @@ import com.amanfamily.app.ui.DaysSelector
 import com.amanfamily.app.ui.EmptyState
 import com.amanfamily.app.ui.SectionCard
 import com.amanfamily.app.ui.Stepper
+import com.amanfamily.app.ui.minutesText
+import com.amanfamily.app.engine.PolicyEngine
+import androidx.compose.ui.platform.testTag
 import com.amanfamily.app.ui.TimeField
 import java.util.UUID
 
@@ -70,21 +73,43 @@ private fun SwitchRow(title: String, subtitle: String? = null, checked: Boolean,
 }
 
 // ------------------------------------------------------------------- rules --
+private const val NO_LIMIT = 1455
+
 fun LazyListScope.rulesTab(p: Policy, update: (Policy) -> Unit) {
     item {
         SectionCard(title = stringResource(R.string.daily_screen_time)) {
-            SwitchRow(stringResource(R.string.limit_daily), checked = p.dailyLimitMinutes != null) {
-                update(p.copy(dailyLimitMinutes = if (it) 120 else null))
+            val perDay = p.dayLimits?.takeIf { it.size == 7 }
+            SwitchRow(stringResource(R.string.day_limits_title), stringResource(R.string.day_limits_desc), checked = perDay != null) { on ->
+                update(p.copy(dayLimits = if (on) (1..7).map { PolicyEngine.baseLimit(p.copy(dayLimits = null), it) ?: 120 } else null))
             }
-            p.dailyLimitMinutes?.let { v -> Stepper(v, { update(p.copy(dailyLimitMinutes = it)) }) }
-            SwitchRow(stringResource(R.string.weekend_limit), stringResource(R.string.weekend_limit_desc),
-                checked = p.weekendLimitMinutes != null) { update(p.copy(weekendLimitMinutes = if (it) 240 else null)) }
-            p.weekendLimitMinutes?.let { v ->
-                Stepper(v, { update(p.copy(weekendLimitMinutes = it)) })
-                Text(stringResource(R.string.weekend_days), style = MaterialTheme.typography.labelLarge)
-                DaysSelector(p.weekendDays) { update(p.copy(weekendDays = it)) }
+            if (perDay != null) {
+                val names = androidx.compose.ui.res.stringArrayResource(R.array.weekday_short)
+                val order = if (androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "ar") listOf(6, 7, 1, 2, 3, 4, 5)
+                else listOf(1, 2, 3, 4, 5, 6, 7)
+                val unlimited = stringResource(R.string.no_daily_limit)
+                order.forEach { d ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("day-limit-$d")) {
+                        Text(names[d - 1], Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        // One step above the longest day means "no limit" for that day.
+                        Stepper(perDay[d - 1] ?: NO_LIMIT, { v ->
+                            update(p.copy(dayLimits = perDay.toMutableList().also { it[d - 1] = if (v > 1440) null else v }))
+                        }, max = NO_LIMIT, format = { if (it > 1440) unlimited else minutesText(it) })
+                    }
+                }
+            } else {
+                SwitchRow(stringResource(R.string.limit_daily), checked = p.dailyLimitMinutes != null) {
+                    update(p.copy(dailyLimitMinutes = if (it) 120 else null))
+                }
+                p.dailyLimitMinutes?.let { v -> Stepper(v, { update(p.copy(dailyLimitMinutes = it)) }) }
+                SwitchRow(stringResource(R.string.weekend_limit), stringResource(R.string.weekend_limit_desc),
+                    checked = p.weekendLimitMinutes != null) { update(p.copy(weekendLimitMinutes = if (it) 240 else null)) }
+                p.weekendLimitMinutes?.let { v ->
+                    Stepper(v, { update(p.copy(weekendLimitMinutes = it)) })
+                    Text(stringResource(R.string.weekend_days), style = MaterialTheme.typography.labelLarge)
+                    DaysSelector(p.weekendDays) { update(p.copy(weekendDays = it)) }
+                }
             }
-            if (p.dailyLimitMinutes != null || p.weekendLimitMinutes != null)
+            if (p.dailyLimitMinutes != null || p.weekendLimitMinutes != null || perDay != null)
                 SwitchRow(stringResource(R.string.shared_limit_title), stringResource(R.string.shared_limit_desc),
                     checked = p.sharedLimit) { update(p.copy(sharedLimit = it)) }
         }

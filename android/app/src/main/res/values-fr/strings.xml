@@ -213,6 +213,17 @@
     <string name="summary_setting">Résumé du soir</string>
     <string name="summary_setting_desc">Chaque soir à 21 h : temps d\'écran, appli la plus utilisée, alertes et lieux de chaque enfant.</string>
     <string name="summary_now">Voir le résumé du jour maintenant</string>
+    <string name="day_limits_title">Une limite pour chaque jour</string>
+    <string name="day_limits_desc">Réglez le temps d\'écran de chaque jour</string>
+    <string name="monthly_report">Rapport mensuel</string>
+    <string name="report_week">Semaine</string>
+    <string name="report_month">Mois</string>
+    <string name="report_prev_week">Semaine précédente : %1$s</string>
+    <string name="report_prev_month">30 jours précédents : %1$s</string>
+    <string name="time_left_now">Il te reste %1$s aujourd\'hui</string>
+    <string name="time_left_none">Ton temps d\'écran est fini pour aujourd\'hui</string>
+    <string name="time_warn_title">Ton temps est presque fini</string>
+    <string name="time_warn_body">Plus que %1$s. Enregistre ce que tu fais.</string>
     <string name="plus_15">+15 min</string>
     <string name="bonus_added">15 minutes ajoutées pour aujourd\'hui</string>
     <string name="locked_now">Téléphone verrouillé</string>

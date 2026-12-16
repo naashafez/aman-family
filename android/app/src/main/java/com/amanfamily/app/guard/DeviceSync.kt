@@ -36,6 +36,7 @@ class DeviceSync(context: Context) {
             val fresh = api.deviceState()
             prefs.saveState(fresh)
             settlePending(fresh)
+            runCatching { TimeLeft.refresh(app) }
             if (old?.policyVersion != fresh.policyVersion) Log.i("AmanSync", "policy v${fresh.policyVersion}")
             notifyDecisions(old, fresh)
             app.scope.launch {
@@ -143,6 +144,7 @@ class DeviceSync(context: Context) {
     private fun unlinkedRemotely() {
         prefs.clearChild()
         DnsVpnService.stop(app)
+        TimeLeft.clear(app)
         Protection.releaseAdmin(app) // the parent removed this phone: nothing may stand in the way of uninstalling
     }
 

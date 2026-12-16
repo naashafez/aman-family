@@ -137,6 +137,9 @@ class Policy(Strict):
     daily_limit_minutes: int | None = Field(default=None, ge=0, le=1440)
     weekend_limit_minutes: int | None = Field(default=None, ge=0, le=1440)
     weekend_days: list[int] = Field(default_factory=lambda: [5, 6], max_length=7)  # ISO: Fri+Sat
+    # A different limit for each weekday, Monday first (ISO 1..7). When set it replaces the daily and
+    # weekend limits; an empty day (None) has no limit.
+    day_limits: list[int | None] | None = Field(default=None, min_length=7, max_length=7)
     blocked_categories: list[Literal[APP_CATEGORIES]] = Field(default_factory=list)  # type: ignore[valid-type]
     app_rules: list[AppRule] = Field(default_factory=list, max_length=500)
     always_allowed: list[str] = Field(default_factory=list, max_length=100)
@@ -154,6 +157,13 @@ class Policy(Strict):
     approve_new_apps: bool = True  # a newly installed app stays closed until a parent allows it
     # Apps waiting for a parent's answer. Kept by the server (a parent decides through its own endpoint).
     pending_apps: list[str] = Field(default_factory=list, max_length=100)
+
+    @field_validator("day_limits")
+    @classmethod
+    def _dl(cls, v: list[int | None] | None) -> list[int | None] | None:
+        if v is not None and any(m is not None and not 0 <= m <= 1440 for m in v):
+            raise ValueError("day limits must be 0..1440")
+        return v
 
     @field_validator("weekend_days")
     @classmethod
@@ -475,3 +485,14 @@ class AppDecision(Strict):
 
 class FindIn(Strict):
     device_id: str | None = Field(default=None, max_length=64)
+
+
+def today_limit(policy: dict, iso_day: int) -> int | None:
+    """The base daily limit (without extra time) for an ISO weekday, as the devices apply it."""
+    days = policy.get("day_limits")
+    if isinstance(days, list) and len(days) == 7:
+        return days[iso_day - 1]
+    weekend = policy.get("weekend_limit_minutes")
+    if weekend is not None and iso_day in policy.get("weekend_days", [5, 6]):
+        return weekend
+    return policy.get("daily_limit_minutes")

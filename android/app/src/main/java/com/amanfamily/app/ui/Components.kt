@@ -212,7 +212,11 @@ fun BarChart(values: List<Int>, labels: List<String>, limit: Int?, modifier: Mod
             }
         }
         Row(Modifier.fillMaxWidth()) {
-            labels.forEach { Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall) }
+            // A long chart (a month) gets one label for every five bars so the numbers stay readable.
+            if (labels.size > 12) labels.chunked(5).forEach { group ->
+                Text(group.first(), Modifier.weight(group.size.toFloat()), maxLines = 1, style = MaterialTheme.typography.labelSmall)
+            }
+            else labels.forEach { Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall) }
         }
     }
 }

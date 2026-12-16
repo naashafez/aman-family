@@ -214,6 +214,17 @@
     <string name="summary_setting">Evening summary</string>
     <string name="summary_setting_desc">Every evening at 9 pm: screen time, the most used app, alerts and places of each child.</string>
     <string name="summary_now">Show today\'s summary now</string>
+    <string name="day_limits_title">Different limit for each day</string>
+    <string name="day_limits_desc">Set screen time for every day of the week</string>
+    <string name="monthly_report">Monthly report</string>
+    <string name="report_week">Week</string>
+    <string name="report_month">Month</string>
+    <string name="report_prev_week">Previous week: %1$s</string>
+    <string name="report_prev_month">Previous 30 days: %1$s</string>
+    <string name="time_left_now">%1$s left today</string>
+    <string name="time_left_none">Your screen time for today is over</string>
+    <string name="time_warn_title">Almost out of time</string>
+    <string name="time_warn_body">Only %1$s left. Save what you are doing.</string>
     <string name="plus_15">+15 min</string>
     <string name="bonus_added">15 minutes added for today</string>
     <string name="locked_now">Phone locked</string>

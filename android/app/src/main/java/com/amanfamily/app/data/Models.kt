@@ -70,6 +70,8 @@ data class Policy(
     @SerialName("daily_limit_minutes") val dailyLimitMinutes: Int? = null,
     @SerialName("weekend_limit_minutes") val weekendLimitMinutes: Int? = null,
     @SerialName("weekend_days") val weekendDays: List<Int> = listOf(5, 6),
+    /** A limit for each weekday, Monday first; replaces the daily and weekend limits when set (null day = no limit). */
+    @SerialName("day_limits") val dayLimits: List<Int?>? = null,
     @SerialName("blocked_categories") val blockedCategories: List<String> = emptyList(),
     @SerialName("app_rules") val appRules: List<AppRule> = emptyList(),
     @SerialName("always_allowed") val alwaysAllowed: List<String> = emptyList(),
@@ -223,6 +225,7 @@ data class ChildReport(
     val days: List<ReportDay> = emptyList(),
     @SerialName("total_minutes") val totalMinutes: Int = 0,
     @SerialName("average_minutes") val averageMinutes: Int = 0,
+    @SerialName("previous_total_minutes") val previousTotalMinutes: Int = 0,
     @SerialName("change_percent") val changePercent: Int? = null,
     @SerialName("top_apps") val topApps: List<AppUsage> = emptyList(),
     @SerialName("blocked_attempts") val blockedAttempts: Int = 0,
