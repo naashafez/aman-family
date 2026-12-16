@@ -1,6 +1,10 @@
 package com.amanfamily.app.ui.parent
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,10 +12,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Hearing
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Videocam
@@ -230,6 +236,23 @@ private fun LazyListScope.overview(c: ChildSummary, usage: UsageReport?, act: co
                     nav.navigate(com.amanfamily.app.Routes.map(c.id))
                 }
             }
+            // Help in a difficult moment: hear around the child or see through their camera. The child's phone
+            // asks them first and shows the whole time that it is shared.
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = { com.amanfamily.app.call.CallActivity.start(ctx, c.id, c.name, false, "listen") },
+                    modifier = Modifier.weight(1f).semantics { contentDescription = "ask-listen" }) {
+                    Icon(Icons.Default.Hearing, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.ask_listen), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                OutlinedButton(onClick = { com.amanfamily.app.call.CallActivity.start(ctx, c.id, c.name, true, "watch") },
+                    modifier = Modifier.weight(1f).semantics { contentDescription = "ask-watch" }) {
+                    Icon(Icons.Default.PhotoCamera, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.ask_watch), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Text(stringResource(R.string.ask_share_help), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
         }
     }
     if (usage != null) {

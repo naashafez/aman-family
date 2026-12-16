@@ -122,3 +122,4 @@ button.link{border:0;background:none;padding:0 4px;color:var(--muted);cursor:poi
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0; }
 .stats > div { background: var(--bg, #F6F5FB); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 2px; }
 .stats b { font-size: 1.15rem; }
+.call .notice{margin-top:10px;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.14);color:#fff;max-width:420px;text-align:center}

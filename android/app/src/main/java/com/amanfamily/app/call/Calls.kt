@@ -68,7 +68,13 @@ data class CallState(
     val cameraOn: Boolean = true,
     val localVideo: VideoTrack? = null,
     val remoteVideo: VideoTrack? = null,
-)
+    /** "call", "listen" (the parent hears around the child) or "watch" (the parent sees the child's camera). */
+    val mode: String = "call",
+    /** True on the phone that asked (the parent's), false on the child's. */
+    val outgoing: Boolean = false,
+) {
+    val oneWay: Boolean get() = mode != "call"
+}
 
 /**
  * Keeps one WebSocket to the server's call hub while the app is signed in (the child's phone keeps
@@ -197,9 +203,10 @@ object Calls {
                 ice = m["ice"] as? JsonArray ?: ice
                 val from = m["from"]?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull ?: ""
                 val video = m["video"]?.jsonPrimitive?.booleanOrNull == true
-                _state.value = CallState(Phase.INCOMING, id, from, video)
+                val mode = s("mode")?.takeIf { it == "listen" || it == "watch" } ?: "call"
+                _state.value = CallState(Phase.INCOMING, id, from, video, mode = mode)
                 startRinging()
-                showIncoming(from, video)
+                showIncoming(from, video, mode)
             }
             "accepted" -> if (s.phase == Phase.OUTGOING && s.callId == s("call")) {
                 stopRinging()
@@ -222,14 +229,17 @@ object Calls {
 
     // -------------------------------------------------------------- actions
     /** [to] is a child id (parent calling) or "parents" (child calling). */
-    fun call(context: Context, to: String, name: String, video: Boolean) {
+    fun call(context: Context, to: String, name: String, video: Boolean, mode: String = "call") {
         ensureConnected(context)
         scope.launch {
             if (_state.value.phase != Phase.IDLE && _state.value.phase != Phase.ENDED) return@launch
-            _state.value = CallState(Phase.OUTGOING, null, name, video, speaker = video)
-            CallService.start(app, video)
+            val v = video || mode == "watch"
+            // Listening starts with our microphone off so the child's surroundings are heard, not us.
+            _state.value = CallState(Phase.OUTGOING, null, name, v, speaker = mode != "call" || v, mode = mode, outgoing = true,
+                muted = mode == "listen", cameraOn = mode == "call")
+            CallService.start(app, v && mode == "call")
             startRingback()
-            val m = msg("call") { put("to", to); put("video", video) }
+            val m = msg("call") { put("to", to); put("video", v); put("mode", mode) }
             if (ready) send(m) else pendingCall = m
             scope.launch {  // give up if the hub never answers
                 delay(15_000)
@@ -243,7 +253,8 @@ object Calls {
         if (s.phase != Phase.INCOMING) return@launch
         stopRinging()
         cancelNotification()
-        _state.update { it.copy(phase = Phase.CONNECTING, speaker = s.video) }
+        // Listening: the child's phone stays quiet (earpiece), it only sends its microphone.
+        _state.update { it.copy(phase = Phase.CONNECTING, speaker = s.video && s.mode != "listen") }
         CallService.start(app, s.video)
         startEngine(s.video)
         send(msg("accept") { put("call", s.callId) })
@@ -283,13 +294,17 @@ object Calls {
 
     private fun startEngine(video: Boolean) {
         engine?.close()
-        val e = RtcEngine(app, ice, video,
+        val s = _state.value
+        val sendVideo = when (s.mode) { "watch" -> !s.outgoing; "listen" -> false; else -> video }
+        val e = RtcEngine(app, ice, video, sendVideo = sendVideo, backCamera = s.mode == "watch" && !s.outgoing,
             sendSignal = { data -> scope.launch { _state.value.callId?.let { id -> send(msg("signal") { put("call", id); put("data", data) }) } } },
             onConnected = { scope.launch { if (_state.value.phase == Phase.CONNECTING) _state.update { it.copy(phase = Phase.ACTIVE, since = System.currentTimeMillis()) } } },
             onFailed = { hangup("failed") },
             onRemoteVideo = { track -> scope.launch { _state.update { it.copy(remoteVideo = track) } } },
         )
         engine = e
+        if (s.muted) e.setMuted(true)
+        if (s.mode == "listen" && !s.outgoing) e.setSpeaker(false)
         _state.update { it.copy(localVideo = e.localVideo) }
     }
 
@@ -348,7 +363,7 @@ object Calls {
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
     }
 
-    private fun showIncoming(from: String, video: Boolean) {
+    private fun showIncoming(from: String, video: Boolean, mode: String = "call") {
         val open = Intent(app, CallActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val full = PendingIntent.getActivity(app, 1, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val answer = PendingIntent.getActivity(app, 2, Intent(open).setAction(CallActivity.ACTION_ACCEPT),
@@ -359,7 +374,11 @@ object Calls {
         val n = NotificationCompat.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.ic_shield)
             .setContentTitle(from)
-            .setContentText(app.getString(if (video) R.string.call_incoming_video else R.string.call_incoming))
+            .setContentText(app.getString(when (mode) {
+                "listen" -> R.string.ask_listen_incoming
+                "watch" -> R.string.ask_watch_incoming
+                else -> if (video) R.string.call_incoming_video else R.string.call_incoming
+            }))
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)

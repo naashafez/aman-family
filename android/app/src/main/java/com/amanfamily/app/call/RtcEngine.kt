@@ -43,6 +43,10 @@ class RtcEngine(
     private val context: Context,
     iceServers: JsonArray,
     val video: Boolean,
+    /** Send our camera (false when the parent only watches the child's camera). */
+    private val sendVideo: Boolean = video,
+    /** Start with the back camera: the child shows what is around them. */
+    private val backCamera: Boolean = false,
     private val sendSignal: (JsonObject) -> Unit,
     private val onConnected: () -> Unit,
     private val onFailed: () -> Unit,
@@ -100,14 +104,15 @@ class RtcEngine(
         audioSource = factory(context).createAudioSource(MediaConstraints())
         audioTrack = factory(context).createAudioTrack("aman-audio", audioSource)
         pc.addTrack(audioTrack, listOf("aman"))
-        if (video) startCamera()
+        if (sendVideo) startCamera()
         audio.mode = AudioManager.MODE_IN_COMMUNICATION
         setSpeaker(video)
     }
 
     private fun startCamera() {
         val enumerator = Camera2Enumerator(context)
-        val name = enumerator.deviceNames.firstOrNull(enumerator::isFrontFacing) ?: enumerator.deviceNames.firstOrNull() ?: return
+        val wanted: (String) -> Boolean = if (backCamera) enumerator::isBackFacing else enumerator::isFrontFacing
+        val name = enumerator.deviceNames.firstOrNull(wanted) ?: enumerator.deviceNames.firstOrNull() ?: return
         val cap = enumerator.createCapturer(name, null) ?: return
         val helper = SurfaceTextureHelper.create("aman-camera", egl.eglBaseContext)
         val source = factory(context).createVideoSource(false)

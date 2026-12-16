@@ -331,7 +331,12 @@ function quickActions(c) {
     h("button", { class: "qa", onclick: () => Call.start(c.id, c.name, true), "data-call-start": "video" },
       h("i", { style: "background:var(--grad-cool)" }, "🎥"), t("call_video")),
     h("button", { class: "qa", onclick: () => go("#/map/" + c.id), "data-loc-start": "" },
-      h("i", { style: "background:var(--grad-warm)" }, "📍"), t("loc_location")));
+      h("i", { style: "background:var(--grad-warm)" }, "📍"), t("loc_location")),
+    // the child's phone asks them first and shows the whole time that it is shared
+    h("button", { class: "qa", onclick: () => Call.start(c.id, c.name, false, "listen"), "data-call-start": "listen" },
+      h("i", { style: "background:var(--grad-fresh)" }, "👂"), t("ask_listen")),
+    h("button", { class: "qa", onclick: () => Call.start(c.id, c.name, true, "watch"), "data-call-start": "watch" },
+      h("i", { style: "background:var(--grad-cool)" }, "📷"), t("ask_watch")));
 }
 
 function childCard(c) {

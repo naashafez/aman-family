@@ -2,6 +2,7 @@
 
   python3 call_peer.py <ws-url> <parent-token> call <child-id>   ring the child, wait for "accepted", hang up
   python3 call_peer.py <ws-url> <parent-token> decline            wait for the child's call, decline it
+  python3 call_peer.py <ws-url> <parent-token> listen <child-id>  ask to hear around the child, wait for "allow", stop
 Prints RINGING / ACCEPTED / RING / DONE so the shell script can follow along."""
 import asyncio
 import json
@@ -23,8 +24,8 @@ async def main(url: str, token: str, mode: str, target: str = "") -> None:
                 if m.get("t") in ("error", "ended"):
                     raise SystemExit(f"unexpected: {m}")
 
-        if mode == "call":
-            await ws.send(json.dumps({"t": "call", "to": target, "video": False}))
+        if mode in ("call", "listen"):
+            await ws.send(json.dumps({"t": "call", "to": target, "video": False, "mode": mode}))
             call = (await wait("calling"))["call"]
             print("RINGING", flush=True)
             await wait("accepted")

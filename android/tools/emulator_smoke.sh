@@ -321,6 +321,25 @@ echo "call events: $EVENTS"
 echo "$EVENTS" | grep -q call_answered || fail "answered call not logged"
 echo "$EVENTS" | grep -q call_declined || fail "declined call not logged"
 
+echo "== hear around the child: the phone asks the child first and shows that it is shared"
+python3 "$(dirname "$0")/call_peer.py" "$WS" "$TOKEN" listen "$CHILD" > "$OUT/listen.log" 2>&1 &
+PEER=$!
+ASKED=no
+for i in $(seq 1 30); do
+  if adb shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -2 | grep -q "CallActivity"; then ASKED=yes; break; fi
+  sleep 2
+done
+shot 10b-listen-consent
+[ "$ASKED" = yes ] || fail "the listen request never reached the phone"
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/listen-ui.xml" >/dev/null 2>&1
+grep -q "share-notice" "$OUT/listen-ui.xml" || fail "the phone did not explain the request to the child"
+tap_text "Allow" exact
+for i in $(seq 1 30); do grep -qE "DONE|unexpected" "$OUT/listen.log" && break; sleep 1; done
+cat "$OUT/listen.log"
+grep -q ACCEPTED "$OUT/listen.log" || fail "allowing did not start the listening"
+wait $PEER || true
+sleep 3
+
 echo "== encrypted chat: a parent and the phone exchange messages and a photo"
 CHATPEER="$(dirname "$0")/../../server/tools/chat_peer.py"
 PARENTKEY="$OUT/parent-chat.pem"

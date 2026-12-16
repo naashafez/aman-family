@@ -121,3 +121,34 @@ def test_child_phone_hears_lock_live(client):
         assert child.receive_json() == {"t": "sync"}
     finally:
         cw.__exit__(None, None, None)
+
+
+def test_parent_asks_to_listen_and_child_decides(client):
+    """Listening or watching rings the child's phone with its purpose; the child accepts or declines. Children cannot ask."""
+    tok = register(client)
+    cid = add_child(client, tok)
+    dtok = pair(client, tok, cid)["token"]
+    pw, parent = connect(client, tok)
+    cw, child = connect(client, dtok)
+    try:
+        parent.send_json({"t": "call", "to": cid, "mode": "watch"})
+        call = parent.receive_json()["call"]
+        ring = child.receive_json()
+        assert ring["mode"] == "watch" and ring["video"] is True
+        child.send_json({"t": "decline", "call": call})
+        assert parent.receive_json()["reason"] == "declined"
+        parent.send_json({"t": "call", "to": cid, "mode": "listen"})
+        call = parent.receive_json()["call"]
+        ring = child.receive_json()
+        assert ring["mode"] == "listen" and ring["video"] is False
+        child.send_json({"t": "accept", "call": call})
+        assert parent.receive_json() == {"t": "accepted", "call": call}
+        child.send_json({"t": "hangup", "call": call})
+        parent.receive_json()
+        child.send_json({"t": "call", "to": "parents", "mode": "listen"})
+        assert child.receive_json() == {"t": "error", "code": "invalid_mode"}
+    finally:
+        cw.__exit__(None, None, None)
+        pw.__exit__(None, None, None)
+    ev = [e for e in client.get("/v1/notifications", headers=H(tok)).json()["events"] if e["kind"] == "call_answered"]
+    assert ev and ev[0]["data"]["mode"] == "listen"

@@ -1101,7 +1101,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
             missed_by_parent = status == "missed" and call.caller.kind == "child"
             emit(db, call.family_id, "call_" + status, c.id,
                  {"from": call.caller.name, "from_kind": call.caller.kind, "video": call.video,
-                  "seconds": seconds}, call.caller.key, alert=missed_by_parent,
+                  "mode": call.mode, "seconds": seconds}, call.caller.key, alert=missed_by_parent,
                  title="AMAN", body=f"{c.name}: ☎")
             db.commit()
 

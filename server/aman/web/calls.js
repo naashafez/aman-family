@@ -66,12 +66,15 @@ const Call = {
     }
   },
 
-  async start(childId, name, video) {
+  /* mode: "call", "listen" (hear around the child) or "watch" (see the child's camera); the child must allow it */
+  async start(childId, name, video, mode = "call") {
     if (this.s && this.s.phase !== "ended") return;
-    this.s = { phase: "outgoing", id: null, name, video };
+    const v = video || mode === "watch";
+    this.s = { phase: "outgoing", id: null, name, video: v, mode, muted: mode === "listen" };
     this.draw();
-    try { await this.media(video); } catch (_) { this.finish("mic_denied"); return; }
-    const m = { t: "call", to: childId, video };
+    try { await this.media(v && mode === "call"); } catch (_) { this.finish("mic_denied"); return; }
+    if (this.s.muted) this.local.getAudioTracks().forEach(t => t.enabled = false);
+    const m = { t: "call", to: childId, video: v, mode };
     this.connect();
     if (this.ready) this.send(m); else this.queued = m;
   },
@@ -109,6 +112,7 @@ const Call = {
     const pc = new RTCPeerConnection({ iceServers: this.ice });
     this.pc = pc; this.pending = []; this.remoteSet = false;
     this.local.getTracks().forEach(tr => pc.addTrack(tr, this.local));
+    if (this.s.mode === "watch") pc.addTransceiver("video", { direction: "recvonly" });
     pc.onicecandidate = e => {
       if (e.candidate && this.s) this.send({ t: "signal", call: this.s.id, data: e.candidate.toJSON() });
     };
@@ -160,7 +164,7 @@ const Call = {
 
   status() {
     const s = this.s;
-    if (s.phase === "outgoing") return t("call_calling");
+    if (s.phase === "outgoing") return t(s.mode && s.mode !== "call" ? "ask_waiting" : "call_calling");
     if (s.phase === "incoming") return t(s.video ? "call_incoming_video" : "call_incoming");
     if (s.phase === "connecting") return t("call_connecting");
     if (s.phase === "active") { const x = Math.max(0, Math.floor((Date.now() - s.since) / 1000)); return Math.floor(x / 60) + ":" + String(x % 60).padStart(2, "0"); }
@@ -183,12 +187,15 @@ const Call = {
       ? [btn("call_decline", "bad", () => this.decline()), btn("call_accept", "pri", () => this.accept())]
       : s.phase === "ended" ? []
       : [btn("call_mute", s.muted ? "on" : "", () => this.toggleMute()),
-         s.video && btn("call_camera", s.camOff ? "on" : "", () => this.toggleCam()),
+         s.video && !oneWay && btn("call_camera", s.camOff ? "on" : "", () => this.toggleCam()),
          btn("call_hang_up", "bad", () => this.hangup())];
+    const oneWay = s.mode && s.mode !== "call";
+    const notice = oneWay && s.phase !== "ended" ? h("div", { class: "notice", "data-share-notice": s.mode },
+      t(s.mode === "listen" ? "listening_to" : "watching", { name: s.name })) : null;
     const box = h("div", { class: "call" + (s.video && this.remote ? " has-video" : "") },
       s.video ? remote : (this.remote ? Object.assign(remote, { hidden: true }) : null),
       s.video && this.local ? local : null,
-      h("div", { class: "info" }, h("div", { class: "name" }, s.name), status),
+      h("div", { class: "info" }, h("div", { class: "name" }, s.name), status, notice),
       h("div", { class: "row actions" }, actions));
     if (this.el) this.el.replaceWith(box); else document.body.append(box);
     this.el = box;

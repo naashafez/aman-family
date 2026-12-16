@@ -5,9 +5,9 @@ WebSocket per signed-in app, and hands out short-lived TURN credentials for netw
 connection is impossible. Call state lives in memory, so the API runs as a single process.
 
 Protocol (JSON objects with a "t" field):
-  client -> server   auth{token} | call{to, video} | accept{call} | decline{call} | hangup{call}
+  client -> server   auth{token} | call{to, video, mode} | accept{call} | decline{call} | hangup{call}
                      signal{call, data} | ping
-  server -> client   ready{me} | calling{call, ice} | ring{call, from, video, ice} | accepted{call}
+  server -> client   ready{me} | calling{call, ice} | ring{call, from, video, mode, ice} | accepted{call}
                      signal{call, data} | ended{call, reason} | error{code} | pong
 """
 from __future__ import annotations
@@ -61,6 +61,9 @@ class Peer:
             pass
 
 
+MODES = ("call", "listen", "watch")
+
+
 @dataclass(eq=False)
 class Call:
     id: str
@@ -70,6 +73,9 @@ class Call:
     targets: set[str]
     video: bool
     callee: Peer | None = None
+    # "call" (both talk), "listen" (hear around the child) or "watch" (see the child's camera). The last two are
+    # only asked by a parent and only start when the child taps "allow" on their own phone.
+    mode: str = "call"
     created: float = field(default_factory=time.time)
     answered: float | None = None
     timer: asyncio.Task | None = None
@@ -130,7 +136,7 @@ class CallHub:
             await self.end(call, "no_answer")
 
     def ring_msg(self, call: Call, key: str) -> dict:
-        return {"t": "ring", "call": call.id, "video": call.video, "ice": ice_servers(key),
+        return {"t": "ring", "call": call.id, "video": call.video, "mode": call.mode, "ice": ice_servers(key),
                 "from": {"name": call.caller.name, "kind": call.caller.kind}}
 
     # ------------------------------------------------------------- the socket
@@ -219,6 +225,10 @@ class CallHub:
         if any(c.caller is peer or c.callee is peer for c in self.calls.values()):
             await peer.send({"t": "error", "code": "already_in_call"})
             return
+        mode = str(msg.get("mode") or "call")
+        if mode not in MODES or (mode != "call" and peer.kind != "parent"):
+            await peer.send({"t": "error", "code": "invalid_mode"})
+            return
         found = await run_in_threadpool(self.targets, peer, str(msg.get("to", ""))[:64])
         if not found:
             await peer.send({"t": "error", "code": "not_found"})
@@ -231,7 +241,8 @@ class CallHub:
         if self.busy(keys):
             await peer.send({"t": "error", "code": "busy"})
             return
-        call = Call(secrets.token_hex(8), peer.family_id, child_id, peer, keys, bool(msg.get("video")))
+        video = mode == "watch" or (mode == "call" and bool(msg.get("video")))
+        call = Call(secrets.token_hex(8), peer.family_id, child_id, peer, keys, video, mode=mode)
         self.calls[call.id] = call
         call.timer = asyncio.create_task(self.ring_later(call))
         await peer.send({"t": "calling", "call": call.id, "ice": ice_servers(peer.key)})
@@ -240,4 +251,4 @@ class CallHub:
                 await p.send(self.ring_msg(call, key))
         if tokens:
             await run_in_threadpool(self.push, list(tokens), {
-                "type": "call", "call_id": call.id, "from": peer.name, "video": "1" if call.video else "0"})
+                "type": "call", "call_id": call.id, "from": peer.name, "video": "1" if call.video else "0", "mode": call.mode})

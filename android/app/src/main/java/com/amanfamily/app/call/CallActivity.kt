@@ -104,7 +104,9 @@ class CallActivity : ComponentActivity() {
         if (to != null) {
             i.removeExtra(EXTRA_TO)
             val video = i.getBooleanExtra(EXTRA_VIDEO, false)
-            withPermissions(video) { Calls.call(this, to, i.getStringExtra(EXTRA_NAME).orEmpty(), video) }
+            val mode = i.getStringExtra(EXTRA_MODE) ?: "call"
+            // Asking to listen or watch needs only our microphone (to speak to the child if needed).
+            withPermissions(video && mode == "call") { Calls.call(this, to, i.getStringExtra(EXTRA_NAME).orEmpty(), video, mode) }
         } else if (i.action == ACTION_ACCEPT) {
             i.action = null
             accept()
@@ -147,12 +149,25 @@ class CallActivity : ComponentActivity() {
                 Spacer(Modifier.height(8.dp))
                 Text(statusText(s, now), style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.8f),
                     modifier = Modifier.semantics { contentDescription = "call-status-${s.phase.name.lowercase()}" })
+                if (s.oneWay && s.phase != Phase.ENDED) {
+                    // Say plainly what is shared, on both phones, for the whole time it is shared.
+                    Spacer(Modifier.height(16.dp))
+                    val text = when {
+                        s.phase == Phase.INCOMING -> if (s.mode == "listen") R.string.ask_listen_consent else R.string.ask_watch_consent
+                        s.outgoing -> if (s.mode == "listen") R.string.listening_to else R.string.watching
+                        else -> if (s.mode == "listen") R.string.parent_listening else R.string.parent_watching
+                    }
+                    Text(stringResource(text, s.peerName), color = Color.White, textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.14f)).padding(14.dp)
+                            .semantics { contentDescription = "share-notice" })
+                }
                 Spacer(Modifier.weight(1f))
                 when (s.phase) {
                     Phase.INCOMING -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         RoundButton(Icons.Default.CallEnd, stringResource(R.string.call_decline), Color(0xFFD93025)) { Calls.decline() }
-                        RoundButton(if (s.video) Icons.Default.Videocam else Icons.Default.Call, stringResource(R.string.call_accept),
-                            Color(0xFF1E8E3E)) { accept() }
+                        RoundButton(if (s.video) Icons.Default.Videocam else Icons.Default.Call,
+                            stringResource(if (s.oneWay) R.string.ask_allow else R.string.call_accept), Color(0xFF1E8E3E)) { accept() }
                     }
                     Phase.ENDED -> Unit
                     else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -160,19 +175,20 @@ class CallActivity : ComponentActivity() {
                             SmallButton(if (s.muted) Icons.Default.MicOff else Icons.Default.Mic, stringResource(R.string.call_mute), s.muted) { Calls.toggleMute() }
                             SmallButton(if (s.speaker) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
                                 stringResource(R.string.call_speaker), s.speaker) { Calls.toggleSpeaker() }
-                            if (s.video) {
+                            if (s.video && !s.oneWay) {
                                 SmallButton(if (s.cameraOn) Icons.Default.Videocam else Icons.Default.VideocamOff,
                                     stringResource(R.string.call_camera), !s.cameraOn) { Calls.toggleCamera() }
                                 SmallButton(Icons.Default.Cameraswitch, stringResource(R.string.call_switch_camera), false) { Calls.switchCamera() }
                             }
                         }
                         Spacer(Modifier.height(28.dp))
-                        RoundButton(Icons.Default.CallEnd, stringResource(R.string.call_hang_up), Color(0xFFD93025)) { Calls.hangup() }
+                        RoundButton(Icons.Default.CallEnd, stringResource(if (s.oneWay && !s.outgoing) R.string.ask_stop else R.string.call_hang_up),
+                            Color(0xFFD93025)) { Calls.hangup() }
                     }
                 }
                 Spacer(Modifier.height(24.dp))
             }
-            if (s.video && s.cameraOn) s.localVideo?.let {
+            if (s.video && s.cameraOn && s.phase != Phase.INCOMING) s.localVideo?.let {
                 VideoView(it, Modifier.systemBarsPadding().padding(16.dp).size(110.dp, 160.dp).clip(RoundedCornerShape(12.dp))
                     .align(Alignment.TopEnd), mirror = true, overlay = true)
             }
@@ -181,8 +197,12 @@ class CallActivity : ComponentActivity() {
 
     @Composable
     private fun statusText(s: CallState, now: Long): String = when (s.phase) {
-        Phase.OUTGOING -> stringResource(R.string.call_calling)
-        Phase.INCOMING -> stringResource(if (s.video) R.string.call_incoming_video else R.string.call_incoming)
+        Phase.OUTGOING -> stringResource(if (s.oneWay) R.string.ask_waiting else R.string.call_calling)
+        Phase.INCOMING -> stringResource(when (s.mode) {
+            "listen" -> R.string.ask_listen_incoming
+            "watch" -> R.string.ask_watch_incoming
+            else -> if (s.video) R.string.call_incoming_video else R.string.call_incoming
+        })
         Phase.CONNECTING -> stringResource(R.string.call_connecting)
         Phase.ACTIVE -> ((now - s.since) / 1000).coerceAtLeast(0).let { "%d:%02d".format(it / 60, it % 60) }
         Phase.ENDED -> stringResource(when (s.reason) {
@@ -242,11 +262,12 @@ class CallActivity : ComponentActivity() {
         private const val EXTRA_TO = "to"
         private const val EXTRA_NAME = "name"
         private const val EXTRA_VIDEO = "video"
+        private const val EXTRA_MODE = "mode"
 
-        /** [to]: a child id when a parent calls, "parents" when the child calls. */
-        fun start(c: Context, to: String, name: String, video: Boolean) {
+        /** [to]: a child id when a parent calls, "parents" when the child calls. [mode]: "call", "listen" or "watch". */
+        fun start(c: Context, to: String, name: String, video: Boolean, mode: String = "call") {
             c.startActivity(Intent(c, CallActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(EXTRA_TO, to).putExtra(EXTRA_NAME, name).putExtra(EXTRA_VIDEO, video))
+                .putExtra(EXTRA_TO, to).putExtra(EXTRA_NAME, name).putExtra(EXTRA_VIDEO, video).putExtra(EXTRA_MODE, mode))
         }
     }
 }
