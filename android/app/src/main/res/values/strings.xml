@@ -171,6 +171,9 @@
     <string name="video_short">Video</string>
     <string name="loc_navigate">Directions</string>
     <string name="loc_no_maps">No maps app on this phone</string>
+    <string name="remove_app">Remove AMAN from this phone</string>
+    <string name="remove_app_confirm">Protection stops, the family is told, and Android will ask to uninstall the app.</string>
+    <string name="remove_app_go">Remove</string>
     <string name="plus_15">+15 min</string>
     <string name="bonus_added">15 minutes added for today</string>
     <string name="locked_now">Phone locked</string>

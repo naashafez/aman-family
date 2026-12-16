@@ -22,6 +22,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -55,6 +57,7 @@ fun ParentAccessScreen(nav: NavHostController) {
     var failures by remember { mutableIntStateOf(0) }
     var wrong by remember { mutableStateOf(false) }
     var confirmUnlink by remember { mutableStateOf(false) }
+    var confirmRemove by remember { mutableStateOf(false) }
     val unlocked = unlockedUntil > System.currentTimeMillis()
     val hasPin = state?.pinHash != null
 
@@ -94,6 +97,11 @@ fun ParentAccessScreen(nav: NavHostController) {
                     OutlinedButton(onClick = { confirmUnlink = true }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.unlink_this_device), color = MaterialTheme.colorScheme.error)
                     }
+                    // Remove AMAN from this phone in one go: leave the family, drop the uninstall guard, ask Android to uninstall.
+                    Button(onClick = { confirmRemove = true }, modifier = Modifier.fillMaxWidth().semantics { contentDescription = "remove-app" },
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) {
+                        Text(stringResource(R.string.remove_app))
+                    }
                 }
             }
         }
@@ -106,7 +114,21 @@ fun ParentAccessScreen(nav: NavHostController) {
                 app.prefs.vpnWanted = false
                 app.prefs.clearChild()
                 app.prefs.role = Role.NONE
+                com.amanfamily.app.guard.Protection.releaseAdmin(app)
                 nav.resetTo(Routes.WELCOME)
             }) { runCatching { app.deviceApi.deviceUnlink() } }
         }, { confirmUnlink = false }, danger = true)
+    if (confirmRemove) ConfirmDialog(stringResource(R.string.remove_app), stringResource(R.string.remove_app_confirm),
+        stringResource(R.string.remove_app_go), {
+            confirmRemove = false
+            act.run(onSuccess = {
+                DnsVpnService.stop(app)
+                app.prefs.vpnWanted = false
+                app.prefs.clearChild()
+                app.prefs.role = Role.NONE
+                com.amanfamily.app.guard.Protection.releaseAdmin(app)
+                com.amanfamily.app.guard.Protection.askUninstall(app)
+                nav.resetTo(Routes.WELCOME)
+            }) { runCatching { app.deviceApi.deviceUnlink() } }
+        }, { confirmRemove = false }, danger = true)
 }

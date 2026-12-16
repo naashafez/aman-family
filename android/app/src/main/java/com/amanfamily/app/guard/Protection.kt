@@ -37,6 +37,19 @@ object Protection {
     fun vpnPrepared(c: Context) = VpnService.prepare(c) == null
     fun vpnOn() = DnsVpnService.running
     fun adminOn(c: Context) = c.getSystemService(DevicePolicyManager::class.java).isAdminActive(adminComponent(c))
+
+    /** Lets go of the uninstall guard so Android allows removing the app (used when the phone leaves the family). */
+    fun releaseAdmin(c: Context) {
+        runCatching { if (adminOn(c)) c.getSystemService(DevicePolicyManager::class.java).removeActiveAdmin(adminComponent(c)) }
+    }
+
+    /** Android's own "uninstall this app?" question. */
+    fun askUninstall(c: Context) {
+        runCatching {
+            c.startActivity(android.content.Intent(android.content.Intent.ACTION_DELETE, android.net.Uri.parse("package:" + c.packageName))
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
     fun notificationsOn(c: Context) = NotificationManagerCompat.from(c).areNotificationsEnabled()
     fun batteryExempt(c: Context) = c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)
 

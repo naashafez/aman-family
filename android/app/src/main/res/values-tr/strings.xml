@@ -170,6 +170,9 @@
     <string name="video_short">Video</string>
     <string name="loc_navigate">Yol tarifi</string>
     <string name="loc_no_maps">Bu telefonda harita uygulaması yok</string>
+    <string name="remove_app">AMAN\'ı bu telefondan kaldır</string>
+    <string name="remove_app_confirm">Koruma durur, aileye bildirilir ve Android uygulamayı kaldırmayı sorar.</string>
+    <string name="remove_app_go">Kaldır</string>
     <string name="plus_15">+15 dk</string>
     <string name="bonus_added">Bugün için 15 dakika eklendi</string>
     <string name="locked_now">Telefon kilitlendi</string>

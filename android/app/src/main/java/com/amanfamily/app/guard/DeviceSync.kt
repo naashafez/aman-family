@@ -116,6 +116,7 @@ class DeviceSync(context: Context) {
     private fun unlinkedRemotely() {
         prefs.clearChild()
         DnsVpnService.stop(app)
+        Protection.releaseAdmin(app) // the parent removed this phone: nothing may stand in the way of uninstalling
     }
 
     companion object {

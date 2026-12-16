@@ -170,6 +170,9 @@
     <string name="video_short">فيديو</string>
     <string name="loc_navigate">توجّه إليه</string>
     <string name="loc_no_maps">لا يوجد تطبيق خرائط على هذا الجوال</string>
+    <string name="remove_app">حذف أمان من هذا الجوال</string>
+    <string name="remove_app_confirm">ستتوقف الحماية ويُبلَّغ الأهل، ثم يسألك أندرويد عن حذف التطبيق.</string>
+    <string name="remove_app_go">احذف</string>
     <string name="plus_15">+15 دقيقة</string>
     <string name="bonus_added">أُضيفت 15 دقيقة لليوم</string>
     <string name="locked_now">تم قفل الهاتف</string>
