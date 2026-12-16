@@ -232,6 +232,7 @@ object Calls {
     fun call(context: Context, to: String, name: String, video: Boolean, mode: String = "call") {
         ensureConnected(context)
         scope.launch {
+            android.util.Log.i("AmanCall", "call to=$to mode=$mode phase=${_state.value.phase} ready=$ready")
             if (_state.value.phase != Phase.IDLE && _state.value.phase != Phase.ENDED) return@launch
             val v = video || mode == "watch"
             // Listening starts with our microphone off so the child's surroundings are heard, not us.

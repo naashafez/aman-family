@@ -334,11 +334,20 @@ sleep 2
 adb shell am start -n $PKG/com.amanfamily.app.MainActivity >/dev/null
 sleep 3
 tap_text "Call" exact
+cp "$OUT/ui.xml" "$OUT/call-tap-ui.xml" 2>/dev/null || true
 for i in $(seq 1 30); do
   grep -q DONE "$OUT/call2.log" && break
   # no call screen after a few seconds: the tap landed while the home screen was still moving, tap again
   if [ $i = 8 ] && ! adb shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -2 | grep -q CallActivity; then
-    echo "(tap again)"; tap_text "Call" exact
+    echo "(tap again) - the screen when the first tap was made:"
+    python3 - "$OUT/call-tap-ui.xml" <<'PY' || true
+import sys, xml.etree.ElementTree as ET
+for n in ET.parse(sys.argv[1]).getroot().iter("node"):
+    t = n.get("text") or n.get("content-desc")
+    if t: print("  ", repr(t), n.get("bounds"), "clickable=" + n.get("clickable", "?"))
+PY
+    adb logcat -d -t 400 | grep -E "START u0|AmanCall|amanfamily.*Call|ActivityTaskManager" | tail -15 || true
+    tap_text "Call" exact
   fi
   sleep 1
 done
