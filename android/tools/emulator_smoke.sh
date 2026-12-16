@@ -508,7 +508,9 @@ adb shell am start -W -n $PKG/com.amanfamily.app.MainActivity >/dev/null 2>&1 ||
 sleep 3
 
 echo "== no crashes"
-adb logcat -d > "$OUT/logcat.txt"
+# adb sometimes drops the emulator for a moment after the update installed: wait for it and read again
+for i in 1 2 3; do adb logcat -d > "$OUT/logcat.txt" && break; sleep 3; adb wait-for-device || true; done
+[ -s "$OUT/logcat.txt" ] || fail "could not read the phone's log"
 if grep -E "FATAL EXCEPTION" -A3 "$OUT/logcat.txt" | grep -q "$PKG"; then
   grep -E "FATAL EXCEPTION" -A30 "$OUT/logcat.txt" | head -60
   fail "app crashed"
