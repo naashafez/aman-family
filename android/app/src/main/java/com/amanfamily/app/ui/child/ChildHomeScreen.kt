@@ -1,5 +1,6 @@
 package com.amanfamily.app.ui.child
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -238,6 +239,32 @@ fun ChildHomeScreen(nav: NavHostController) {
                         }
                         QuickAction(Icons.Default.Videocam, stringResource(R.string.call_video), CoolGradient, Modifier.weight(1f)) {
                             com.amanfamily.app.call.CallActivity.start(callCtx, "parents", parentsLabel, true)
+                        }
+                    }
+                }
+
+                // One tap tells the parents how things are, with where the phone is: no typing needed.
+                SectionCard(title = stringResource(R.string.checkin_title)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            Triple("checkin_ok", "✅", R.string.checkin_ok),
+                            Triple("checkin_pickup", "🚗", R.string.checkin_pickup),
+                            Triple("checkin_late", "⏰", R.string.checkin_late),
+                        ).forEach { (kind, emoji, label) ->
+                            val sent = stringResource(R.string.checkin_sent)
+                            FilledTonalButton(onClick = {
+                                act.run(sent) {
+                                    app.deviceApi.deviceEvent(kind)
+                                    app.scope.launch { com.amanfamily.app.location.Locator.share(app, "checkin") }
+                                }
+                            }, modifier = Modifier.weight(1f).heightIn(min = 64.dp).semantics { contentDescription = kind },
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(emoji, style = MaterialTheme.typography.titleLarge)
+                                    Text(stringResource(label), style = MaterialTheme.typography.labelMedium, maxLines = 2,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                }
+                            }
                         }
                     }
                 }

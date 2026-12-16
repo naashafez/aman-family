@@ -466,6 +466,37 @@ shot 12b-rewards
 for i in 1 2 3; do scroll_up; done
 echo "points swapped for time"
 
+echo "== find my phone: the parent rings it; a big stop button tells the parents it was found"
+api POST /v1/children/$CHILD/find '{}' "$TOKEN" > "$OUT/find.json" || fail "find request refused"
+cat "$OUT/find.json"; echo
+RANG=no
+for i in $(seq 1 15); do
+  if adb shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -2 | grep -q "FindActivity"; then RANG=yes; break; fi
+  sleep 1
+done
+shot 12c-find
+[ "$RANG" = yes ] || fail "the phone did not ring with its stop screen"
+tap_text find-stop exact
+sleep 3
+api GET "/v1/notifications?limit=50" '' "$TOKEN" | jq_ "[e['kind'] for e in d['events']]" | grep -q phone_found \
+  || fail "stopping the ring did not tell the parents"
+echo "the phone rang and the parents learned it was found"
+
+echo "== check-in: the child taps 'I'm OK' and the parents are told"
+adb shell am start -n $PKG/com.amanfamily.app.MainActivity >/dev/null
+sleep 3
+for i in 1 2 3 4 5 6; do on_screen checkin_ok && break; scroll_down; done
+tap_text checkin_ok exact
+OK_SENT=no
+for i in $(seq 1 10); do
+  if api GET "/v1/notifications?limit=50" '' "$TOKEN" | jq_ "[e['kind'] for e in d['events']]" | grep -q checkin_ok; then OK_SENT=yes; break; fi
+  sleep 1
+done
+shot 12d-checkin
+[ "$OK_SENT" = yes ] || fail "the check-in did not reach the parents"
+for i in 1 2 3; do scroll_up; done
+echo "check-in reached the parents"
+
 echo "== app update: the parent asks the phone to update; it downloads, checks the fingerprint and opens Android's installer"
 [ -n "${AMAN_UPDATE_FEED:-}" ] || fail "AMAN_UPDATE_FEED is not set"
 python3 - "$APK" "$AMAN_UPDATE_FEED" <<'PY'

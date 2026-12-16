@@ -36,7 +36,7 @@ from .schemas import (
     AppsBody, BonusBody, ChildIn, ChildPatch, Decision, DeviceEventBody, HealthBody, JoinFamily,
     LockBody, Login, PairBody, PinBody, Policy, Profile, PushToken, Register, RequestIn, TaskDecision,
     TaskIn, TaskSubmit, UnlockBody, UsageBody, default_policy,
-    ChatKeyIn, ChatReadIn, ChatSend, LocateIn, LocationIn, ZonesIn, PointsBody, RedeemBody,
+    ChatKeyIn, ChatReadIn, ChatSend, LocateIn, LocationIn, ZonesIn, PointsBody, RedeemBody, AppDecision, FindIn,
 )
 from .security import (
     RateLimiter, digest, hash_password, hash_pin, new_numeric_code, new_token, verify_password,
@@ -238,6 +238,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         policy = loads(c.policy, {})
         return {"id": c.id, "name": c.name, "birth_year": c.birth_year, "avatar": c.avatar,
                 "photo": c.photo or 0, "points": c.points, "policy_version": c.policy_version,
+                "pending_apps": policy.get("pending_apps", []) if policy.get("approve_new_apps", True) else [],
                 "today": {"day": day, "used_minutes": used, "bonus_minutes": bonus,
                           "limit_minutes": policy.get("daily_limit_minutes")},
                 "locked": bool(policy.get("lock_until") and policy["lock_until"] > now())
@@ -574,6 +575,8 @@ def create_app(database_url: str | None = None) -> FastAPI:
     @app.put("/v1/children/{cid}/policy")
     def put_policy(cid: str, body: Policy, ctx: Parent, db: Db):
         c = child_of(db, ctx, cid)
+        # apps waiting for approval change only through their own decision, never by a stale full save
+        body.pending_apps = policy_dict(c).get("pending_apps", [])
         save_policy(db, c, body)
         emit(db, ctx.family.id, "policy_updated", c.id, {"version": c.policy_version}, ctx.account.id)
         db.commit()
@@ -912,15 +915,46 @@ def create_app(database_url: str | None = None) -> FastAPI:
         old = {a["package"] for a in loads(d.apps, [])}
         new = [a.model_dump() for a in body.apps if not a.system]
         d.apps = json.dumps(new)
+        changed = False
         if old:  # the first list after pairing is not "new apps"
             c = db.get(Child, d.child_id)
             added = [a for a in new if a["package"] not in old][:10]
+            pol = policy_dict(c)
+            decided = {r["package"] for r in pol.get("app_rules", [])} | set(pol.get("always_allowed", []))
             for a in added:
                 risky = risky_app(a["package"], a["label"])
+                # A new app waits for a parent's yes, unless the parents already decided about it.
+                wait = bool(pol.get("approve_new_apps", True)) and a["package"] not in decided
+                if wait and a["package"] not in pol.get("pending_apps", []) and len(pol.get("pending_apps", [])) < 100:
+                    pol.setdefault("pending_apps", []).append(a["package"])
+                    changed = True
                 emit(db, c.family_id, "app_installed", c.id,
-                     {"device": d.name, "package": a["package"], "label": a["label"], "risky": risky},
+                     {"device": d.name, "package": a["package"], "label": a["label"], "risky": risky, "pending": wait},
                      "device:" + d.id, alert=True, title="AMAN", body=f"{c.name}: {a['label']}")
+            if changed:
+                save_policy(db, c, Policy.model_validate(pol))
         db.commit()
+        if changed:
+            poke(db, d.child_id)
+
+    @app.post("/v1/children/{cid}/apps/decision")
+    def app_decision(cid: str, body: AppDecision, ctx: Parent, db: Db):
+        """A parent answers a new app: allow it, or keep it blocked."""
+        c = child_of(db, ctx, cid)
+        pol = policy_dict(c)
+        pol["pending_apps"] = [p for p in pol.get("pending_apps", []) if p != body.package]
+        rules = [r for r in pol.get("app_rules", []) if r["package"] != body.package]
+        if not body.allow:
+            rules.append({"package": body.package, "mode": "block", "limit_minutes": None})
+        pol["app_rules"] = rules
+        save_policy(db, c, Policy.model_validate(pol))
+        label = next((a.get("label", "") for dv in db.scalars(select(Device).where(Device.child_id == c.id))
+                      for a in loads(dv.apps, []) if a.get("package") == body.package), "")
+        emit(db, ctx.family.id, "app_allowed" if body.allow else "app_blocked", c.id,
+             {"package": body.package, "label": label}, ctx.account.id)
+        db.commit()
+        poke(db, c.id)
+        return {"version": c.policy_version, "policy": policy_dict(c)}
 
     @app.put("/v1/device/usage", status_code=204)
     def device_usage(body: UsageBody, d: Dev, db: Db):
@@ -959,7 +993,8 @@ def create_app(database_url: str | None = None) -> FastAPI:
     def device_event(body: DeviceEventBody, d: Dev, db: Db):
         c = db.get(Child, d.child_id)
         alert = body.kind in ("tamper_attempt", "protection_off", "sos", "limit_reached", "power_off", "unknown_call",
-                              "risk_alert", "zone_alarm", "off_route")
+                              "risk_alert", "zone_alarm", "off_route", "checkin_ok", "checkin_pickup", "checkin_late",
+                              "phone_found")
         data = {"device": d.name, "package": body.package, "detail": body.detail}
         if body.kind == "risk_alert":
             # only the kind of danger is ever sent, never the messages
@@ -1651,6 +1686,26 @@ def create_app(database_url: str | None = None) -> FastAPI:
             log.warning("locate notice failed", exc_info=True)
         push.push_async(tokens, {"type": "locate"})
         return {"devices": len(hub_keys)}
+
+    @app.post("/v1/children/{cid}/find", status_code=202)
+    def find_phone(cid: str, body: FindIn, me: Member, db: Db):
+        """A parent makes the child's phone ring loudly (even on silent) to find it."""
+        if me.kind != "parent":
+            fail("forbidden", 403)
+        child_members(db, me, cid)
+        if not locate_limiter.allow("find:" + me.owner):
+            fail("rate_limited", 429)
+        devs = db.scalars(select(Device).where(Device.child_id == cid, Device.revoked == 0)).all()
+        if body.device_id:
+            devs = [d for d in devs if d.id == body.device_id]
+        keys = ["dev:" + d.id for d in devs]
+        online = [k for k in keys if hub.online(k)]
+        try:
+            anyio.from_thread.run(hub.notify, keys, {"t": "find"})
+        except Exception:  # noqa: BLE001
+            log.warning("find notice failed", exc_info=True)
+        push.push_async([d.push_token for d in devs if d.push_token], {"type": "find"})
+        return {"devices": len(online)}
 
     @app.post("/v1/children/{cid}/update-app", status_code=202)
     def ask_update(cid: str, me: Member, db: Db):

@@ -1,5 +1,6 @@
 package com.amanfamily.app.guard
 
+import androidx.compose.material.icons.filled.HourglassTop
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -121,6 +122,7 @@ class BlockActivity : ComponentActivity() {
             BlockReason.APP_LIMIT -> Triple(Icons.Default.Timer, R.string.block_app_limit_title, R.string.block_app_limit_body)
             BlockReason.FOCUS -> Triple(Icons.Default.MenuBook, R.string.block_focus_title, R.string.block_focus_body)
             BlockReason.PROTECTED_SETTINGS -> Triple(Icons.Default.Shield, R.string.block_settings_title, R.string.block_settings_body)
+            BlockReason.APP_PENDING -> Triple(Icons.Default.HourglassTop, R.string.block_pending_title, R.string.block_pending_body)
             else -> Triple(Icons.Default.Block, R.string.block_app_title, R.string.block_app_body)
         }
         val canAsk = reason in setOf(BlockReason.DAILY_LIMIT, BlockReason.APP_LIMIT, BlockReason.APP_BLOCKED, BlockReason.CATEGORY_BLOCKED)

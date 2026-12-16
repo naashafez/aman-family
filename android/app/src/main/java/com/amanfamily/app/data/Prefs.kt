@@ -92,6 +92,24 @@ class Prefs(context: Context) {
 
     /** While the setup wizard is open, Settings screens are not protected so permissions can be granted. */
     /** Setup steps the phone cannot check (maker settings such as autostart) that the parent marked as done. */
+    /** Every app the server has been told about (system ones included). */
+    var knownApps: Set<String>
+        get() = sp.getStringSet("known_apps", emptySet()) ?: emptySet()
+        set(v) = sp.edit { putStringSet("known_apps", v) }
+
+    /** New apps closed on this phone until the server has them on its waiting list: "package|policyVersion". */
+    var localPending: Set<String>
+        get() = sp.getStringSet("local_pending", emptySet()) ?: emptySet()
+        set(v) = sp.edit { putStringSet("local_pending", v) }
+
+    /** The parents' evening note (9 pm), and the day it was last sent. */
+    var eveningSummary: Boolean
+        get() = sp.getBoolean("evening_summary", true)
+        set(v) = sp.edit { putBoolean("evening_summary", v) }
+    var summarySentDay: String?
+        get() = sp.getString("summary_day", null)
+        set(v) = sp.edit { putString("summary_day", v) }
+
     var manualSteps: Set<String>
         get() = sp.getStringSet("manual_steps", emptySet()) ?: emptySet()
         set(v) = sp.edit { putStringSet("manual_steps", v) }
@@ -121,7 +139,7 @@ class Prefs(context: Context) {
     fun clearChild() {
         sp.edit {
             remove("device_token"); remove("device_state"); remove("pin_until"); remove("focus_until")
-            remove("apps_hash"); remove("last_health"); remove("vpn_wanted"); remove("protected_since")
+            remove("apps_hash"); remove("known_apps"); remove("local_pending"); remove("last_health"); remove("vpn_wanted"); remove("protected_since")
         }
         _state.value = null
         com.amanfamily.app.location.Locator.reset(appContext)

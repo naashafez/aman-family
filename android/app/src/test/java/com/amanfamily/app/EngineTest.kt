@@ -33,6 +33,17 @@ class EngineTest {
     private val bedtime = Schedule("bed", "bedtime", days = listOf(1, 2, 3, 4, 5, 6, 7), start = "21:30", end = "07:00")
     private val schoolNights = Schedule("bed", "bedtime", days = listOf(7, 1, 2, 3, 4), start = "21:30", end = "07:00")
 
+    @Test fun newAppWaitsForParents() {
+        val p = Policy()
+        val waiting = EngineInput(p, at(15), 1_000_000L, 0, emptyMap(), emptyList(), pendingApps = setOf("new.game"))
+        assertEquals(BlockReason.APP_PENDING, PolicyEngine.decide(waiting, "new.game", "game", false).reason)
+        assertTrue(PolicyEngine.decide(waiting, "other.app", "other", false).allowed)
+        // the phone itself, the parent PIN and "always allowed" still win
+        assertTrue(PolicyEngine.decide(waiting, "new.game", "game", essential = true).allowed)
+        assertTrue(PolicyEngine.decide(waiting.copy(pinUnlockedUntilMs = 2_000_000L), "new.game", "game", false).allowed)
+        assertTrue(PolicyEngine.decide(waiting.copy(policy = p.copy(alwaysAllowed = listOf("new.game"))), "new.game", "game", false).allowed)
+    }
+
     @Test fun dailyLimitWithBonus() {
         val p = Policy(dailyLimitMinutes = 60)
         assertTrue(PolicyEngine.decide(input(p, total = 59), "a.b", "other", false).allowed)

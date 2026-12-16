@@ -41,6 +41,19 @@ class LinkService : Service() {
         val ok = runCatching { ServiceCompat.startForeground(this, ID, notification(), type) }.isSuccess
         if (!ok) { stopSelf(); return START_NOT_STICKY }
         running = true
+        if (app.prefs.role == Role.CHILD && packages == null) {
+            // A new app is reported at once, so it waits for the parents' answer from the first minute.
+            packages = object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: Context, i: Intent) {
+                    if (i.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
+                    scope.launch { runCatching { com.amanfamily.app.guard.DeviceSync.get(app).sync(force = true) } }
+                }
+            }.also {
+                androidx.core.content.ContextCompat.registerReceiver(this,
+                    it, android.content.IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply { addDataScheme("package") },
+                    androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
+            }
+        }
         if (!looping) {
             looping = true
             scope.launch {
@@ -52,6 +65,8 @@ class LinkService : Service() {
                     // so the parents learn about it.
                     if (app.prefs.role == Role.CHILD && tick % 5 == 0 && !com.amanfamily.app.guard.GuardAccessibilityService.running)
                         runCatching { com.amanfamily.app.guard.DeviceSync.get(app).sync() }
+                    if (app.prefs.role == Role.PARENT && tick % 5 == 0)
+                        runCatching { com.amanfamily.app.guard.EveningSummary.maybeSend(app) }
                     tick++
                     delay(60_000)
                 }
@@ -61,6 +76,7 @@ class LinkService : Service() {
     }
 
     private var looping = false
+    private var packages: android.content.BroadcastReceiver? = null
 
     private fun notification(): Notification {
         val nm = getSystemService(NotificationManager::class.java)
@@ -78,6 +94,7 @@ class LinkService : Service() {
     }
 
     override fun onDestroy() {
+        packages?.let { runCatching { unregisterReceiver(it) } }; packages = null
         running = false
         scope.cancel()
         super.onDestroy()

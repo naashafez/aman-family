@@ -42,6 +42,14 @@ class AmanApi(val client: ApiClient) {
     suspend fun givePoints(id: String, delta: Int, reason: String = "") =
         client.send("POST", "/v1/children/$id/points", mapOf("delta" to delta, "reason" to reason))
 
+    /** Answer a new app on the child's phone: allow it, or keep it blocked. */
+    suspend fun appDecision(id: String, pkg: String, allow: Boolean) =
+        client.send("POST", "/v1/children/$id/apps/decision", mapOf("package" to pkg, "allow" to allow))
+    /** Make the child's phone ring loudly, even on silent. */
+    suspend fun findPhone(id: String) {
+        val r: FindOut = client.post("/v1/children/$id/find", emptyMap<String, String>())
+        if (r.devices == 0) throw ApiException(0, "child_offline")  // the push may still reach it; say so honestly
+    }
     suspend fun bonus(id: String, minutes: Int) = client.send("POST", "/v1/children/$id/bonus", mapOf("minutes" to minutes))
     suspend fun pairingCode(id: String): CodeResponse = client.post("/v1/children/$id/pairing-code")
     suspend fun weeklyReport(): WeeklyReport = client.get("/v1/reports/weekly")

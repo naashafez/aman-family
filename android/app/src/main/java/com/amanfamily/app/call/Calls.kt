@@ -235,7 +235,10 @@ object Calls {
             }
             // A parent asks where the child is (child phone), or a new position arrived (parent phone).
             "update" -> scope.launch { com.amanfamily.app.update.Updater.auto(app, askedByParent = true) }
+            "find" -> if (app.prefs.role == Role.CHILD) com.amanfamily.app.guard.FindPhone.start(app)
             "locate" -> scope.launch { com.amanfamily.app.location.Locator.share(app, "request") }
+            // The parents look for this phone: ring loudly, even on silent.
+            "find" -> if (app.prefs.role == Role.CHILD) com.amanfamily.app.guard.FindPhone.start(app)
             // The parent changed something (lock, rules, extra time): apply it now, not at the next sync.
             "sync" -> scope.launch {
                 com.amanfamily.app.guard.DeviceSync.get(app).sync(force = true)

@@ -36,7 +36,7 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
                 if (app.prefs.vpnWanted && !DnsVpnService.running && Protection.vpnPrepared(app)) DnsVpnService.start(app)
                 runCatching { com.amanfamily.app.update.Updater.auto(app) }
             }
-            Role.PARENT -> pollParentAlerts(app)
+            Role.PARENT -> { pollParentAlerts(app); runCatching { EveningSummary.maybeSend(app) } }
             Role.NONE -> Unit
         }
         return Result.success()
@@ -61,8 +61,16 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             val last = app.prefs.lastSeenEvent
             val fresh = events.filter { !it.read && it.created > last }.sortedBy { it.created }
             fresh.takeLast(5).forEach { e ->
-                Notifier.show(app, e.id.hashCode(), e.childName.ifBlank { app.getString(R.string.app_name) },
-                    Notifier.describe(app, e.kind, e.data), alarm = e.kind in Notifier.ALARMS)
+                val id = e.id.hashCode()
+                val pkg = (e.data["package"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                val waiting = e.kind == "app_installed" && (e.data["pending"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true"
+                // A new app waits for the parents: answer it straight from the notification.
+                val actions = if (waiting && pkg != null && e.childId != null) listOf(
+                    app.getString(R.string.app_allow) to AppDecisionReceiver.intent(app, id, e.childId, pkg, true),
+                    app.getString(R.string.app_block) to AppDecisionReceiver.intent(app, id, e.childId, pkg, false),
+                ) else emptyList()
+                Notifier.show(app, id, e.childName.ifBlank { app.getString(R.string.app_name) },
+                    Notifier.describe(app, e.kind, e.data), alarm = e.kind in Notifier.ALARMS, actions = actions)
             }
             events.maxOfOrNull { it.created }?.let { if (it > last) app.prefs.lastSeenEvent = it }
         }
@@ -71,9 +79,10 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
 
 object Notifier {
     /** Kinds that ring like an alarm on the parents' phones. */
-    val ALARMS = setOf("zone_alarm", "off_route", "sos")
+    val ALARMS = setOf("zone_alarm", "off_route", "sos", "checkin_pickup")
 
-    fun show(c: Context, id: Int, title: String, text: String, alarm: Boolean = false) {
+    fun show(c: Context, id: Int, title: String, text: String, alarm: Boolean = false,
+             actions: List<Pair<String, PendingIntent>> = emptyList()) {
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val open = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -87,6 +96,7 @@ object Notifier {
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(if (alarm) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_MESSAGE)
+            .apply { actions.forEach { (label, pi) -> addAction(0, label, pi) } }
             .build()
         if (alarm) n.flags = n.flags or android.app.Notification.FLAG_INSISTENT  // keeps ringing until opened
         NotificationManagerCompat.from(c).notify(id, n)
@@ -118,8 +128,17 @@ object Notifier {
                 c.getString(if (p.getOrNull(1) == "blocked") R.string.ev_unknown_call_blocked else R.string.ev_unknown_call,
                     p[0].let { if (it == "hidden") c.getString(R.string.hidden_number) else it })
             }
-            "app_installed" -> c.getString(if (s("risky") == "true") R.string.ev_app_installed_risky else R.string.ev_app_installed,
-                s("label").ifBlank { s("package") })
+            "app_installed" -> c.getString(when {
+                s("pending") == "true" -> R.string.ev_app_waiting
+                s("risky") == "true" -> R.string.ev_app_installed_risky
+                else -> R.string.ev_app_installed
+            }, s("label").ifBlank { s("package") })
+            "app_allowed" -> c.getString(R.string.ev_app_allowed, s("label").ifBlank { s("package") })
+            "app_blocked" -> c.getString(R.string.ev_app_blocked_by_parent, s("label").ifBlank { s("package") })
+            "checkin_ok" -> c.getString(R.string.ev_checkin_ok)
+            "checkin_pickup" -> c.getString(R.string.ev_checkin_pickup)
+            "checkin_late" -> c.getString(R.string.ev_checkin_late)
+            "phone_found" -> c.getString(R.string.ev_phone_found)
             "weekly_report" -> c.getString(R.string.ev_weekly_report)
             "battery_low" -> c.getString(R.string.ev_battery_low, s("battery"))
             "power_off" -> c.getString(R.string.ev_power_off, s("battery").ifBlank { "?" })

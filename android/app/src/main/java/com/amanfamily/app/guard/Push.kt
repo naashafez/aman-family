@@ -72,6 +72,7 @@ object Push {
             data["type"] == "alert" && app.prefs.role == Role.PARENT -> SyncWorker.pollParentAlerts(app)
             // An incoming call: connect to the call hub, which rings this phone as soon as it is there.
             data["type"] == "update" && app.prefs.role == Role.CHILD -> com.amanfamily.app.update.Updater.auto(app, askedByParent = true)
+            data["type"] == "find" && app.prefs.role == Role.CHILD -> com.amanfamily.app.guard.FindPhone.start(app)
             data["type"] == "locate" && app.prefs.role == Role.CHILD -> com.amanfamily.app.location.Locator.share(app, "request")
             data["type"] == "location" && app.prefs.role == Role.PARENT ->
                 data["child_id"]?.let { com.amanfamily.app.location.FamilyLocation.onNotice(it) }

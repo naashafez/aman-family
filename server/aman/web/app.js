@@ -351,6 +351,7 @@ function childCard(c) {
         h("h2", { style: "margin:0" }, c.name),
         h("div", { class: "row", style: "gap:6px;margin-top:4px" },
           c.locked ? h("span", { class: "pill bad" }, t("locked")) : h("span", { class: "pill" }, t("points_n", { n: c.points })),
+          (c.pending_apps || []).length ? h("span", { class: "pill warn", "data-waiting": c.id }, "📲 " + t("apps_waiting_n", { n: c.pending_apps.length })) : null,
           h("span", { class: "muted" }, h("span", { class: "dot" + (online ? "" : " off") }),
             c.devices.length ? t("devices_n", { n: c.devices.length }) : t("no_devices")))),
       h("div", { style: "text-align:end" }, h("div", { class: "big" }, fmtMin(used)),
@@ -435,6 +436,11 @@ async function viewChild(cid, tab) {
         h("div", { class: "row" },
           lockButton(c),
           h("button", { onclick: () => bonusDialog(cid) }, t("give_time")),
+          // a lost phone, or a child who does not answer: it rings loudly for a minute, even on silent
+          h("button", { "data-find": cid, title: t("find_phone_help"), onclick: async () => {
+            const r = await act(() => api("POST", `/children/${cid}/find`, {}));
+            if (r) toast(r.devices ? t("find_sent") : t("find_offline"));
+          } }, "🔔 " + t("find_short")),
           c.photo > 0 && h("button", { class: "ghost", onclick: async () => { await act(() => api("DELETE", `/children/${cid}/photo`), t("saved")); route(); } },
             t("remove_photo"))))),
     h("div", { class: "card" }, quickActions(c)),
@@ -452,8 +458,28 @@ async function savePolicy(c, policy) {
   return r;
 }
 
+/* New apps on the child's phone stay closed until a parent answers. */
+function pendingAppsCard(c) {
+  const list = (c.policy && c.policy.approve_new_apps !== false && c.policy.pending_apps) || [];
+  if (!list.length) return null;
+  const label = pkg => (c.apps.find(a => a.package === pkg) || {}).label || pkg;
+  const decide = async (pkg, allow) => {
+    const r = await act(() => api("POST", `/children/${c.id}/apps/decision`, { package: pkg, allow }), t(allow ? "app_allowed_toast" : "app_blocked_toast"));
+    if (r) { c.policy = r.policy; route(); }
+  };
+  return h("div", { class: "card warnbox", "data-pending-apps": "" },
+    h("h2", null, "📲 " + t("apps_waiting")), h("p", { class: "muted" }, t("apps_waiting_help")),
+    h("div", { class: "list" }, list.map(pkg => h("div", { class: "row between", "data-pending": pkg },
+      h("b", null, label(pkg)),
+      h("div", { class: "row" },
+        h("button", { onclick: () => decide(pkg, false) }, t("app_block")),
+        h("button", { class: "pri", onclick: () => decide(pkg, true) }, t("app_allow")))))));
+}
+
 async function tabOverview(c, body) {
   const p = c.policy;
+  const waiting = pendingAppsCard(c);
+  if (waiting) body.append(waiting);
   const u = await api("GET", `/children/${c.id}/usage?days=1`);
   const today = u.days[u.days.length - 1];
   body.append(
@@ -613,6 +639,13 @@ async function tabApps(c, body) {
       await savePolicy(c, p);
     } }, t("save"))));
   body.append(contactsCard(c));
+  const approve = h("input", { type: "checkbox", checked: c.policy.approve_new_apps !== false, "data-approve-apps": "" });
+  body.append(h("div", { class: "card" }, h("h2", null, "📲 " + t("approve_new_apps")),
+    h("p", { class: "muted" }, t("approve_new_apps_desc")),
+    h("label", { class: "chk" }, approve, t("approve_new_apps")),
+    h("button", { class: "pri", onclick: async () => { const p = structuredClone(c.policy); p.approve_new_apps = approve.checked; await savePolicy(c, p); } }, t("save"))));
+  const waiting = pendingAppsCard(c);
+  if (waiting) body.prepend(waiting);
   const risk = h("input", { type: "checkbox", checked: c.policy.risk_alerts !== false, "data-risk-alerts": "" });
   body.append(h("div", { class: "card" }, h("h2", null, "🛡️ " + t("risk_alerts")),
     h("p", { class: "muted" }, t("risk_alerts_desc")),
@@ -850,8 +883,9 @@ async function viewReport() {
 function describeEvent(e) {
   const d = e.data || {};
   const call = e.kind === "unknown_call" ? (d.detail || "").split("|") : null;
-  const key = "ev_" + e.kind + (d.kind === "unlock_code" ? "_unlock" : "") + (e.kind === "risk_alert" ? "_" + d.detail : "") + (call && call[1] === "blocked" ? "_blocked" : "") + (d.risky ? "_risky" : "");
-  const vars = { child: e.child_name || "", m: d.minutes != null ? fmtMin(d.minutes) : "", app: (e.kind === "app_installed" || e.kind === "risk_alert" ? d.label : null) || d.package || d.label || "", title: d.title || "", name: d.name || "", from: d.from || "", detail: call ? (call[0] === "hidden" ? t("hidden_number") : call[0]) : (d.detail || ""), b: d.battery != null ? d.battery : "?", p: d.points != null ? d.points : "" };
+  const waiting = e.kind === "app_installed" && d.pending;
+  const key = "ev_" + e.kind + (d.kind === "unlock_code" ? "_unlock" : "") + (e.kind === "risk_alert" ? "_" + d.detail : "") + (call && call[1] === "blocked" ? "_blocked" : "") + (waiting ? "_waiting" : d.risky ? "_risky" : "");
+  const vars = { child: e.child_name || "", m: d.minutes != null ? fmtMin(d.minutes) : "", app: (["app_installed", "risk_alert", "app_allowed", "app_blocked"].includes(e.kind) ? d.label : null) || d.package || d.label || "", title: d.title || "", name: d.name || "", from: d.from || "", detail: call ? (call[0] === "hidden" ? t("hidden_number") : call[0]) : (d.detail || ""), b: d.battery != null ? d.battery : "?", p: d.points != null ? d.points : "" };
   return I18N.en[key] ? t(key, vars) : e.kind;
 }
 

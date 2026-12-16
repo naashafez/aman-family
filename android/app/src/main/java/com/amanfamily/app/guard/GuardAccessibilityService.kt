@@ -92,6 +92,7 @@ class GuardAccessibilityService : AccessibilityService() {
     }
 
     private fun check(pkg: String) {
+        guard.noticeUnknown(pkg)
         val d = guard.decide(pkg)
         if (!d.allowed) block(pkg, d.reason ?: BlockReason.DAILY_LIMIT, d.schedule?.kind)
         else if (overlay.showing) hideOverlay()

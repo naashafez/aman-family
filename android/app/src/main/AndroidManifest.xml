@@ -92,6 +92,10 @@
                 android:value="Family messenger: keeps the end-to-end encrypted family call and chat line open so calls and messages ring at once" />
         </service>
 
+        <activity android:name=".guard.FindActivity" android:exported="false" android:showWhenLocked="true"
+            android:turnScreenOn="true" android:excludeFromRecents="true" android:launchMode="singleTop"
+            android:taskAffinity="com.amanfamily.find" />
+        <receiver android:name=".guard.AppDecisionReceiver" android:exported="false" />
         <receiver
             android:name=".call.CallActionReceiver"
             android:exported="false" />

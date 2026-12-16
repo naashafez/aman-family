@@ -285,7 +285,7 @@ object Locator {
         if (reason != "sos" && !enabledByParents(app)) return@withContext false
         lock.withLock {
             // A parent waiting on the map (or an SOS) gets the first good position at once, not after 25 seconds.
-            val loc = (if (reason == "request" || reason == "sos") quickFix(app) else fix(app))
+            val loc = (if (reason == "request" || reason == "sos" || reason == "checkin") quickFix(app) else fix(app))
                 ?: return@withLock false.also { Log.i(TAG, "no fix ($reason)") }
             val cid = app.prefs.state.value?.child?.id ?: return@withLock false
             val bat = app.getSystemService(BatteryManager::class.java)?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)

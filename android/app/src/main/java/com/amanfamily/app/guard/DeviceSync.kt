@@ -35,6 +35,7 @@ class DeviceSync(context: Context) {
             val old = prefs.state.value
             val fresh = api.deviceState()
             prefs.saveState(fresh)
+            settlePending(fresh)
             if (old?.policyVersion != fresh.policyVersion) Log.i("AmanSync", "policy v${fresh.policyVersion}")
             notifyDecisions(old, fresh)
             app.scope.launch {
@@ -65,13 +66,39 @@ class DeviceSync(context: Context) {
         api.uploadUsage(UsageUpload(day, u.totalMinutes.coerceAtMost(1440), apps, prefs.blockedCount(day)))
     }
 
+    /** Forget an app found on this phone once the server has answered for it (waiting list or decision). */
+    private fun settlePending(fresh: com.amanfamily.app.data.DeviceState) {
+        val local = prefs.localPending
+        if (local.isEmpty()) return
+        val p = fresh.policy
+        val keep = local.filter { e ->
+            val pkg = e.substringBefore('|')
+            val ver = e.substringAfter('|').toIntOrNull() ?: 0
+            p.approveNewApps && pkg !in p.pendingApps && pkg !in p.alwaysAllowed &&
+                p.appRules.none { it.`package` == pkg } && fresh.policyVersion <= ver
+        }.toSet()
+        if (keep != local) prefs.localPending = keep
+    }
+
     private suspend fun uploadAppsIfChanged() {
         guard.catalog.refresh()
         val apps = guard.catalog.launchableApps()
         val hash = apps.map { it.`package` }.hashCode()
         if (hash != prefs.appsHash) {
+            val known = prefs.knownApps
+            val p = prefs.state.value?.policy
+            // New apps stay closed from this moment; the server puts them on the parents' waiting list.
+            if (known.isNotEmpty() && p != null && p.approveNewApps) {
+                val version = prefs.state.value?.policyVersion ?: 0
+                val fresh = apps.filter { !it.system && it.`package` !in known && it.`package` !in p.alwaysAllowed &&
+                    p.appRules.none { r -> r.`package` == it.`package` } && !guard.catalog.isEssential(it.`package`) }
+                val already = prefs.localPending.map { it.substringBefore('|') }.toSet()
+                val add = fresh.filter { it.`package` !in already }.map { "${it.`package`}|$version" }
+                if (add.isNotEmpty()) prefs.localPending = prefs.localPending + add
+            }
             api.uploadApps(apps)
             prefs.appsHash = hash
+            prefs.knownApps = apps.map { it.`package` }.toSet()
         }
     }
 

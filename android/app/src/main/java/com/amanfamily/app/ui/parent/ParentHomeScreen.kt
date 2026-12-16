@@ -1,5 +1,6 @@
 package com.amanfamily.app.ui.parent
 
+import com.amanfamily.app.ui.Amber
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.background
@@ -265,6 +266,7 @@ private fun ChildCard(c: ChildSummary, nav: NavHostController, onOpen: () -> Uni
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     Pill(stringResource(statusText), statusColor)
                     if (c.points > 0) Pill("★ ${c.points}", MaterialTheme.colorScheme.tertiary)
+                    if (c.pendingApps.isNotEmpty()) Pill("📲 ${c.pendingApps.size}", Amber)
                 }
                 Text(if (limit == null) stringResource(R.string.no_daily_limit)
                     else stringResource(R.string.used_of_limit, minutesText(c.today.usedMinutes), minutesText(limit)),

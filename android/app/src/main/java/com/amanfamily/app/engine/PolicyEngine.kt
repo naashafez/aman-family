@@ -6,7 +6,7 @@ import com.amanfamily.app.data.Schedule
 import java.time.LocalDateTime
 import java.time.LocalTime
 
-enum class BlockReason { FULL_LOCK, LOCKED, SCHEDULE, APP_BLOCKED, CATEGORY_BLOCKED, APP_LIMIT, DAILY_LIMIT, FOCUS, PROTECTED_SETTINGS }
+enum class BlockReason { FULL_LOCK, LOCKED, SCHEDULE, APP_PENDING, APP_BLOCKED, CATEGORY_BLOCKED, APP_LIMIT, DAILY_LIMIT, FOCUS, PROTECTED_SETTINGS }
 
 data class Decision(
     val allowed: Boolean,
@@ -28,6 +28,8 @@ data class EngineInput(
     val grants: List<Grant>,
     val pinUnlockedUntilMs: Long = 0,
     val focusUntilMs: Long = 0,
+    /** New apps a parent has not answered yet (the server's list and the ones this phone just found). */
+    val pendingApps: Set<String> = emptySet(),
 )
 
 object PolicyEngine {
@@ -52,6 +54,7 @@ object PolicyEngine {
         if (essential) return Decision.ALLOW
         if (isUnlocked(input)) return Decision.ALLOW
         if (pkg in p.alwaysAllowed) return Decision.ALLOW
+        if (pkg in input.pendingApps) return Decision(false, BlockReason.APP_PENDING)
 
         val lockUntil = p.lockUntil
         if (lockUntil != null && lockUntil * 1000 > input.nowEpochMs) return Decision(false, BlockReason.LOCKED)

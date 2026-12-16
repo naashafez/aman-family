@@ -151,6 +151,9 @@ class Policy(Strict):
     rewards: RewardsPolicy = Field(default_factory=RewardsPolicy)
     contacts: ContactsPolicy = Field(default_factory=ContactsPolicy)
     risk_alerts: bool = True  # on-device check of chat apps for grooming, bullying and self-harm signs
+    approve_new_apps: bool = True  # a newly installed app stays closed until a parent allows it
+    # Apps waiting for a parent's answer. Kept by the server (a parent decides through its own endpoint).
+    pending_apps: list[str] = Field(default_factory=list, max_length=100)
 
     @field_validator("weekend_days")
     @classmethod
@@ -159,7 +162,7 @@ class Policy(Strict):
             raise ValueError("days must be 1..7")
         return sorted(set(v))
 
-    @field_validator("always_allowed")
+    @field_validator("always_allowed", "pending_apps")
     @classmethod
     def _pkgs(cls, v: list[str]) -> list[str]:
         for p in v:
@@ -316,7 +319,7 @@ class HealthBody(Strict):
 class DeviceEventBody(Strict):
     kind: Literal["limit_reached", "blocked_app", "tamper_attempt", "protection_off", "pin_unlock", "sos",
                   "zone_enter", "zone_leave", "power_off", "unknown_call", "risk_alert",
-                  "zone_alarm", "off_route"]
+                  "zone_alarm", "off_route", "checkin_ok", "checkin_pickup", "checkin_late", "phone_found"]
     package: str | None = Field(default=None, max_length=200)
     detail: str = Field(default="", max_length=300)
 
@@ -434,7 +437,7 @@ class LocationIn(Strict):
     header: ChatHeader
     body: str = Field(min_length=16, max_length=8 * 1024, pattern=B64)
     keys: dict[str, str] = Field(min_length=1, max_length=100)
-    reason: Literal["auto", "request", "sos", "zone", "manual", "battery"] = "auto"
+    reason: Literal["auto", "request", "sos", "zone", "manual", "battery", "checkin"] = "auto"
 
     @field_validator("keys")
     @classmethod
@@ -456,3 +459,19 @@ class ZonesIn(Strict):
 
 class LocateIn(Strict):
     child_id: str = Field(min_length=36, max_length=36)
+
+
+class AppDecision(Strict):
+    package: str = Field(max_length=200)
+    allow: bool
+
+    @field_validator("package")
+    @classmethod
+    def _pkg(cls, v: str) -> str:
+        if not PACKAGE.match(v):
+            raise ValueError("invalid package name")
+        return v
+
+
+class FindIn(Strict):
+    device_id: str | None = Field(default=None, max_length=64)

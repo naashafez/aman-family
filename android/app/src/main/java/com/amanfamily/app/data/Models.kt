@@ -84,6 +84,10 @@ data class Policy(
     val rewards: RewardsPolicy = RewardsPolicy(),
     val contacts: ContactsPolicy = ContactsPolicy(),
     @SerialName("risk_alerts") val riskAlerts: Boolean = true,
+    /** A newly installed app stays closed until a parent allows it. */
+    @SerialName("approve_new_apps") val approveNewApps: Boolean = true,
+    /** Apps waiting for a parent's answer (kept by the server). */
+    @SerialName("pending_apps") val pendingApps: List<String> = emptyList(),
 )
 
 // ------------------------------------------------------------------ family --
@@ -152,6 +156,7 @@ data class ChildSummary(
     val id: String,
     val name: String,
     @SerialName("birth_year") val birthYear: Int? = null,
+    @SerialName("pending_apps") val pendingApps: List<String> = emptyList(),
     val avatar: String = "star",
     val photo: Int = 0,
     val points: Int = 0,
@@ -326,3 +331,6 @@ data class PairResponse(
 ) {
     fun state() = DeviceState(child, policyVersion, policy, pinHash, day, grants, tasks, requests, serverTime)
 }
+
+@Serializable
+data class FindOut(val devices: Int = 0)

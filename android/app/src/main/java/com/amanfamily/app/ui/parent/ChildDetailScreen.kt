@@ -1,5 +1,6 @@
 package com.amanfamily.app.ui.parent
 
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -253,6 +254,35 @@ private fun LazyListScope.overview(c: ChildSummary, usage: UsageReport?, act: co
             }
             Text(stringResource(R.string.ask_share_help), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+            // A lost phone, or a child who does not answer: make it ring loudly, even on silent.
+            val app = AmanApp.get(ctx)
+            val ringing = stringResource(R.string.find_sent)
+            OutlinedButton(onClick = { act.run(ringing) { app.parentApi.findPhone(c.id) } }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).semantics { contentDescription = "find-phone" }) {
+                Icon(Icons.Default.NotificationsActive, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.find_phone), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(stringResource(R.string.find_phone_help), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    // New apps waiting for the parents' answer: closed on the child's phone until then.
+    val waiting = c.policy?.pendingApps.orEmpty()
+    if (waiting.isNotEmpty()) item {
+        val app = AmanApp.get(LocalContext.current)
+        SectionCard(title = stringResource(R.string.apps_waiting), container = MaterialTheme.colorScheme.tertiaryContainer) {
+            Text(stringResource(R.string.apps_waiting_help), style = MaterialTheme.typography.bodySmall)
+            waiting.forEach { pkg ->
+                val label = c.apps.firstOrNull { it.`package` == pkg }?.label ?: pkg
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics { contentDescription = "pending-$pkg" }) {
+                    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    TextButton(onClick = { act.run(onSuccess = reload) { app.parentApi.appDecision(c.id, pkg, false) } }) {
+                        Text(stringResource(R.string.app_block), color = MaterialTheme.colorScheme.error)
+                    }
+                    Button(onClick = { act.run(onSuccess = reload) { app.parentApi.appDecision(c.id, pkg, true) } }) {
+                        Text(stringResource(R.string.app_allow))
+                    }
+                }
+            }
         }
     }
     if (usage != null) {

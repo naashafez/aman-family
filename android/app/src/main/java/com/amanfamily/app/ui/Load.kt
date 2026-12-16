@@ -91,6 +91,7 @@ class Actions(private val scope: CoroutineScope, private val snack: SnackbarHost
             "forbidden" -> R.string.err_forbidden
             "too_many_pending" -> R.string.err_too_many_pending
             "already_decided" -> R.string.err_already_decided
+            "child_offline" -> R.string.find_offline
             else -> R.string.err_unknown
         }
         return ctx.getString(id)

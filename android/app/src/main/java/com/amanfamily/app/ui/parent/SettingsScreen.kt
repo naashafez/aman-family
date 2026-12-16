@@ -1,5 +1,8 @@
 package com.amanfamily.app.ui.parent
 
+import kotlinx.coroutines.launch
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Row
 import android.content.Intent
 import androidx.core.net.toUri
 import androidx.compose.foundation.layout.Arrangement
@@ -81,6 +84,20 @@ fun SettingsScreen(nav: NavHostController) {
                 androidx.compose.runtime.LaunchedEffect(serverLocale, lang) {
                     if (serverLocale != null && serverLocale != lang) runCatching { app.parentApi.setLocale(lang) }
                 }
+            }
+            SectionCard(title = stringResource(R.string.summary_setting)) {
+                var on by remember { mutableStateOf(app.prefs.eveningSummary) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.summary_setting), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.summary_setting_desc), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    androidx.compose.material3.Switch(on, { on = it; app.prefs.eveningSummary = it })
+                }
+                androidx.compose.material3.TextButton(onClick = {
+                    app.scope.launch { com.amanfamily.app.guard.EveningSummary.maybeSend(app, force = true) }
+                }) { Text(stringResource(R.string.summary_now)) }
             }
             SectionCard(title = stringResource(R.string.parent_pin)) {
                 Text(stringResource(R.string.parent_pin_desc), style = MaterialTheme.typography.bodyMedium)
