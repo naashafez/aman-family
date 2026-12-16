@@ -24,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -204,6 +205,39 @@ object Locator {
             }
         }
 
+    /**
+     * A good-enough position as fast as possible, for "where is my child now": a very recent known position
+     * at once, else the first fresh one that is accurate to [goodM] metres, else the best within ~25 seconds.
+     */
+    @SuppressLint("MissingPermission")
+    suspend fun quickFix(c: Context, goodM: Float = 60f): Location? {
+        if (!permitted(c)) return null
+        val lm = c.getSystemService(LocationManager::class.java) ?: return null
+        val providers = usable(c, lm)
+        providers.mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }
+            .filter { System.currentTimeMillis() - it.time < 45_000 && it.hasAccuracy() && it.accuracy <= goodM }
+            .minByOrNull { it.accuracy }?.let { return it }
+        val results = kotlinx.coroutines.channels.Channel<Location?>(providers.size)
+        return coroutineScope {
+            val jobs = providers.map { p -> launch { results.send(runCatching { withTimeoutOrNull(25_000) { single(lm, p) } }.getOrNull()) } }
+            var best: Location? = null
+            repeat(providers.size) {
+                val l = results.receive() ?: return@repeat
+                if (best == null || (l.hasAccuracy() && l.accuracy < (best?.accuracy ?: 9999f))) best = l
+                if (l.hasAccuracy() && l.accuracy <= goodM) { jobs.forEach { it.cancel() }; return@coroutineScope l }
+            }
+            best ?: providers.mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }
+                .filter { System.currentTimeMillis() - it.time < 10 * 60_000 }.minByOrNull { if (it.hasAccuracy()) it.accuracy else 9999f }
+        }
+    }
+
+    private fun usable(c: Context, lm: LocationManager) = buildList {
+        if (precise(c)) add(LocationManager.GPS_PROVIDER)
+        add(LocationManager.NETWORK_PROVIDER)
+        if (Build.VERSION.SDK_INT >= 31) add(LocationManager.FUSED_PROVIDER)
+    }.filter { p -> runCatching { lm.isProviderEnabled(p) }.getOrDefault(false) || p == LocationManager.FUSED_PROVIDER }
+        .filter { p -> runCatching { lm.allProviders.contains(p) }.getOrDefault(false) }
+
     /** The best position available within ~25 seconds (GPS and network asked together), else a recent known one. */
     @SuppressLint("MissingPermission")
     suspend fun fix(c: Context): Location? {
@@ -250,7 +284,9 @@ object Locator {
         if (app.prefs.role != Role.CHILD || app.prefs.deviceToken == null) return@withContext false
         if (reason != "sos" && !enabledByParents(app)) return@withContext false
         lock.withLock {
-            val loc = fix(app) ?: return@withLock false.also { Log.i(TAG, "no fix ($reason)") }
+            // A parent waiting on the map (or an SOS) gets the first good position at once, not after 25 seconds.
+            val loc = (if (reason == "request" || reason == "sos") quickFix(app) else fix(app))
+                ?: return@withLock false.also { Log.i(TAG, "no fix ($reason)") }
             val cid = app.prefs.state.value?.child?.id ?: return@withLock false
             val bat = app.getSystemService(BatteryManager::class.java)?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
                 ?.takeIf { it in 0..100 }

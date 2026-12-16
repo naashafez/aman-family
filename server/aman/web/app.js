@@ -358,10 +358,10 @@ function childCard(c) {
     total !== null && h("div", { class: "bar" + (used >= total ? " over" : "") }, h("i", { style: "width:" + pct + "%" })),
     c.pending_requests > 0 && h("p", null, h("span", { class: "pill warn" }, t("pending_n", { n: c.pending_requests }))),
     quickActions(c),
-    h("div", { class: "row" },
+    h("div", { class: "card-actions" },
       h("button", { class: "pri", onclick: () => go("#/child/" + c.id) }, t("manage")),
       lockButton(c),
-      h("button", { onclick: () => bonusDialog(c.id) }, t("give_time"))));
+      h("button", { onclick: () => bonusDialog(c.id), title: t("give_time") }, "+ " + t("extra_time_short"))));
 }
 
 async function addChild() {

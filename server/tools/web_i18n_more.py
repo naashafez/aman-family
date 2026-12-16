@@ -78,6 +78,7 @@ M.update({
     "call_incoming": ("Llamada entrante", "Appel entrant", "Входящий звонок"),
     "call_incoming_video": ("Videollamada entrante", "Appel vidéo entrant", "Входящий видеозвонок"),
     "call_calling": ("Llamando…", "Appel…", "Вызов…"), "call_connecting": ("Conectando…", "Connexion…", "Соединение…"),
+    "extra_time_short": ("Más tiempo", "Temps bonus", "Ещё время"),
     "call_ringing": ("Sonando…", "Ça sonne…", "Идут гудки…"),
     "call_unreachable": ("El otro teléfono no está conectado… seguimos intentando", "L'autre téléphone est hors ligne… on réessaie", "Другой телефон не в сети… пробуем дозвониться"),
     "call_ended": ("Llamada finalizada", "Appel terminé", "Звонок завершён"),

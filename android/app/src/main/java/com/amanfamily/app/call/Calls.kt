@@ -92,7 +92,7 @@ object Calls {
     private const val NOTIFICATION_ID = 7301
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
-    private val http = OkHttpClient.Builder().pingInterval(25, TimeUnit.SECONDS).readTimeout(0, TimeUnit.MILLISECONDS).build()
+    private val http = OkHttpClient.Builder().pingInterval(15, TimeUnit.SECONDS).readTimeout(0, TimeUnit.MILLISECONDS).build()
     private lateinit var app: AmanApp
 
     private val _state = MutableStateFlow(CallState())
@@ -108,6 +108,8 @@ object Calls {
     private var pendingCall: JsonObject? = null
     private var ringtone: Ringtone? = null
     private var ringback: Job? = null
+    private var lastPong = 0L
+    private var netWatch = false
 
     // ----------------------------------------------------------- connection
     private fun token(): String? = when (app.prefs.role) {
@@ -120,11 +122,48 @@ object Calls {
     fun ensureConnected(context: Context) {
         if (!::app.isInitialized) app = AmanApp.get(context)
         LinkService.start(context)
+        watchNetwork()
         scope.launch {
             if (ws != null || token() == null) return@launch
             rejected = false
             open()
         }
+    }
+
+    /**
+     * A new network (Wi-Fi <-> mobile data, or back from no signal) usually kills the open line without
+     * telling us. Reconnect at once instead of waiting for the keep-alive to notice it.
+     */
+    private fun watchNetwork() {
+        if (netWatch) return
+        netWatch = true
+        runCatching {
+            app.getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(
+                object : android.net.ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: android.net.Network) { scope.launch { checkLine() } }
+                })
+        }
+    }
+
+    /** Makes sure the line really works: a quick ping, and a fresh connection when no answer comes. */
+    private suspend fun checkLine() {
+        if (token() == null || rejected) return
+        backoffMs = 2_000L
+        val socket = ws
+        if (socket == null) { reconnect?.cancel(); open(); return }
+        val asked = System.currentTimeMillis()
+        socket.send(msg("ping").toString())
+        delay(5_000)
+        if (socket === ws && lastPong < asked) {
+            Log.i(TAG, "line silent, reconnecting")
+            socket.cancel()  // onFailure -> lost() -> reconnect
+        }
+    }
+
+    /** Called when the app comes to the front: anything stale is replaced before the parent or child acts. */
+    fun wake(context: Context) {
+        if (!::app.isInitialized) app = AmanApp.get(context)
+        scope.launch { checkLine() }
     }
 
     fun disconnect() = scope.launch {
@@ -158,7 +197,7 @@ object Calls {
         reconnect?.cancel()
         reconnect = scope.launch {
             delay(backoffMs)
-            backoffMs = (backoffMs * 2).coerceAtMost(60_000)
+            backoffMs = (backoffMs * 2).coerceAtMost(20_000)
             if (ws == null && token() != null) open()
         }
     }
@@ -175,10 +214,20 @@ object Calls {
         val s = _state.value
         when (s("t")) {
             "ready" -> {
-                ready = true; backoffMs = 2_000L
+                ready = true; backoffMs = 2_000L; lastPong = System.currentTimeMillis()
                 pendingCall?.let { send(it); pendingCall = null }
                 scope.launch { com.amanfamily.app.chat.Chat.refreshUnread() }
+                // Whatever was sent while the line was down (a lock, new rules, an alert) is fetched now.
+                when (app.prefs.role) {
+                    Role.CHILD -> scope.launch {
+                        com.amanfamily.app.guard.DeviceSync.get(app).sync(force = true)
+                        com.amanfamily.app.guard.GuardAccessibilityService.recheckNow()
+                    }
+                    Role.PARENT -> scope.launch { com.amanfamily.app.guard.SyncWorker.pollParentAlerts(app) }
+                    Role.NONE -> Unit
+                }
             }
+            "pong" -> lastPong = System.currentTimeMillis()
             "chat" -> {
                 val conv = s("conv") ?: return
                 com.amanfamily.app.chat.Chat.onNotice(app, com.amanfamily.app.chat.Notice(conv,

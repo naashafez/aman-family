@@ -42,7 +42,11 @@ class AmanApp : Application() {
         deviceApi = AmanApi(ApiClient(url, { prefs.deviceToken }))
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityResumed(a: android.app.Activity) {
-                resumedScreens++
+                if (resumedScreens++ == 0 && android.os.SystemClock.elapsedRealtime() - wokeAt > 15_000) {
+                    // The app came to the front: check the live line now, so a message or call goes out at once.
+                    wokeAt = android.os.SystemClock.elapsedRealtime()
+                    com.amanfamily.app.call.Calls.wake(this@AmanApp)
+                }
                 com.amanfamily.app.guard.GuardAccessibilityService.ourScreenShown()
             }
             override fun onActivityPaused(a: android.app.Activity) { resumedScreens = (resumedScreens - 1).coerceAtLeast(0) }
@@ -83,6 +87,7 @@ class AmanApp : Application() {
 
         /** How many of our screens are in front right now (0 when another app is). */
         @Volatile var resumedScreens = 0
+        private var wokeAt = 0L
             private set
     }
 }
