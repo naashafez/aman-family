@@ -183,6 +183,8 @@ M.update({
     "remove_app": ('Quitar AMAN de este teléfono', 'Retirer AMAN de ce téléphone', 'Удалить AMAN с этого телефона'),
     "remove_app_confirm": ('La protección se detiene, se avisa a la familia y Android pedirá desinstalar la app.', "La protection s'arrête, la famille est prévenue et Android proposera de désinstaller l'app.", 'Защита остановится, семья получит уведомление, и Android предложит удалить приложение.'),
     "remove_app_go": ('Quitar', 'Retirer', 'Удалить'),
+    "call_ringing": ('Sonando…', 'Ça sonne…', 'Идут гудки…'),
+    "call_unreachable": ('El otro teléfono no está conectado… seguimos intentando', "L'autre téléphone est hors ligne… on réessaie", 'Другой телефон не в сети… пробуем дозвониться'),
     "plus_15": ("+15 min", "+15 min", "+15 мин"),
     "bonus_added": ("15 minutos añadidos para hoy", "15 minutes ajoutées pour aujourd'hui", "Добавлено 15 минут на сегодня"),
     "locked_now": ("Teléfono bloqueado", "Téléphone verrouillé", "Телефон заблокирован"),

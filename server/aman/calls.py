@@ -79,6 +79,7 @@ class Call:
     created: float = field(default_factory=time.time)
     answered: float | None = None
     timer: asyncio.Task | None = None
+    rang: bool = False  # a phone of the callee said it is ringing; the caller was told
 
 
 class CallHub:
@@ -205,6 +206,12 @@ class CallHub:
                     if p is not peer:
                         await p.send({"t": "ended", "call": c.id, "reason": "answered_elsewhere"})
             await c.caller.send({"t": "accepted", "call": c.id})
+        elif t == "ringing":
+            # The callee's phone shows the call and rings: let the caller see "Ringing…" rather than "Calling…".
+            c = self.call_of(peer, msg.get("call"))
+            if c and not c.answered and not c.rang and peer.key in c.targets:
+                c.rang = True
+                await c.caller.send({"t": "ringing", "call": c.id})
         elif t == "decline":
             c = self.call_of(peer, msg.get("call"))
             if c and not c.answered and peer.key in c.targets:
@@ -245,7 +252,9 @@ class CallHub:
         call = Call(secrets.token_hex(8), peer.family_id, child_id, peer, keys, video, mode=mode)
         self.calls[call.id] = call
         call.timer = asyncio.create_task(self.ring_later(call))
-        await peer.send({"t": "calling", "call": call.id, "ice": ice_servers(peer.key)})
+        # reach: how many of the callee's phones are connected right now (0 = offline; a push may still wake one)
+        reach = sum(len(self.online(k)) for k in keys)
+        await peer.send({"t": "calling", "call": call.id, "ice": ice_servers(peer.key), "reach": reach})
         for key in keys:
             for p in self.online(key):
                 await p.send(self.ring_msg(call, key))

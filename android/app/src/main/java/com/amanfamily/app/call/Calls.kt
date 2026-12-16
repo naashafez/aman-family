@@ -40,6 +40,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -72,6 +73,10 @@ data class CallState(
     val mode: String = "call",
     /** True on the phone that asked (the parent's), false on the child's. */
     val outgoing: Boolean = false,
+    /** Caller side: the other phone said it is ringing. */
+    val ringing: Boolean = false,
+    /** Caller side: how many of the other side's phones were connected when we called (-1 = not known yet). */
+    val reach: Int = -1,
 ) {
     val oneWay: Boolean get() = mode != "call"
 }
@@ -192,8 +197,10 @@ object Calls {
             "location" -> s("child")?.let { com.amanfamily.app.location.FamilyLocation.onNotice(it) }
             "calling" -> if (s.phase == Phase.OUTGOING) {
                 ice = m["ice"] as? JsonArray ?: ice
-                _state.update { it.copy(callId = s("call")) }
+                val reach = m["reach"]?.jsonPrimitive?.intOrNull ?: -1
+                _state.update { it.copy(callId = s("call"), reach = reach) }
             }
+            "ringing" -> if (s.phase == Phase.OUTGOING && s.callId == s("call")) _state.update { it.copy(ringing = true) }
             "ring" -> {
                 val id = s("call") ?: return
                 if (s.phase != Phase.IDLE && s.phase != Phase.ENDED) {
@@ -205,6 +212,7 @@ object Calls {
                 val video = m["video"]?.jsonPrimitive?.booleanOrNull == true
                 val mode = s("mode")?.takeIf { it == "listen" || it == "watch" } ?: "call"
                 _state.value = CallState(Phase.INCOMING, id, from, video, mode = mode)
+                send(msg("ringing") { put("call", id) })  // the caller sees "Ringing…"
                 startRinging()
                 showIncoming(from, video, mode)
             }

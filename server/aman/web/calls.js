@@ -39,12 +39,16 @@ const Call = {
         if (typeof Loc !== "undefined") Loc.onNotice(m);
         break;
       case "calling":
-        if (s && s.phase === "outgoing") { s.id = m.call; this.ice = m.ice || []; }
+        if (s && s.phase === "outgoing") { s.id = m.call; this.ice = m.ice || []; s.reach = m.reach; this.draw(); }
+        break;
+      case "ringing":
+        if (s && s.phase === "outgoing" && s.id === m.call) { s.ringing = true; this.draw(); }
         break;
       case "ring":
         if (s && s.phase !== "ended") { if (s.id !== m.call) this.ws.send(JSON.stringify({ t: "decline", call: m.call })); return; }
         this.ice = m.ice || [];
         this.s = { phase: "incoming", id: m.call, name: (m.from && m.from.name) || "", video: !!m.video };
+        this.ws.send(JSON.stringify({ t: "ringing", call: m.call }));
         this.draw();
         break;
       case "accepted":
@@ -164,7 +168,12 @@ const Call = {
 
   status() {
     const s = this.s;
-    if (s.phase === "outgoing") return t(s.mode && s.mode !== "call" ? "ask_waiting" : "call_calling");
+    if (s.phase === "outgoing") {
+      const oneWay = s.mode && s.mode !== "call";
+      if (s.ringing) return t(oneWay ? "ask_waiting" : "call_ringing");
+      if (s.reach === 0) return t("call_unreachable");
+      return t("call_calling");
+    }
     if (s.phase === "incoming") return t(s.video ? "call_incoming_video" : "call_incoming");
     if (s.phase === "connecting") return t("call_connecting");
     if (s.phase === "active") { const x = Math.max(0, Math.floor((Date.now() - s.since) / 1000)); return Math.floor(x / 60) + ":" + String(x % 60).padStart(2, "0"); }

@@ -68,6 +68,8 @@ S = {
 "call_incoming": ("مكالمة واردة", "Incoming call", "Gelen arama"),
 "call_incoming_video": ("مكالمة فيديو واردة", "Incoming video call", "Gelen görüntülü arama"),
 "call_calling": ("جارٍ الاتصال…", "Calling…", "Aranıyor…"),
+"call_ringing": ("يرن…", "Ringing…", "Çalıyor…"),
+"call_unreachable": ("الجوال الآخر غير متصل الآن… نواصل المحاولة", "The other phone is offline… still trying", "Diğer telefon çevrimdışı… deneniyor"),
 "call_connecting": ("جارٍ الربط…", "Connecting…", "Bağlanıyor…"),
 "call_ended": ("انتهت المكالمة", "Call ended", "Arama bitti"),
 "call_accept": ("رد", "Answer", "Cevapla"),

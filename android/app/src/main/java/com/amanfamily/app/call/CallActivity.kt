@@ -197,7 +197,11 @@ class CallActivity : ComponentActivity() {
 
     @Composable
     private fun statusText(s: CallState, now: Long): String = when (s.phase) {
-        Phase.OUTGOING -> stringResource(if (s.oneWay) R.string.ask_waiting else R.string.call_calling)
+        Phase.OUTGOING -> stringResource(when {
+            s.ringing -> if (s.oneWay) R.string.ask_waiting else R.string.call_ringing  // the other phone really rings
+            s.reach == 0 -> R.string.call_unreachable                                   // no phone of theirs is online
+            else -> R.string.call_calling
+        })
         Phase.INCOMING -> stringResource(when (s.mode) {
             "listen" -> R.string.ask_listen_incoming
             "watch" -> R.string.ask_watch_incoming

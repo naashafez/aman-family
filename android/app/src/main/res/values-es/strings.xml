@@ -173,6 +173,8 @@
     <string name="remove_app">Quitar AMAN de este teléfono</string>
     <string name="remove_app_confirm">La protección se detiene, se avisa a la familia y Android pedirá desinstalar la app.</string>
     <string name="remove_app_go">Quitar</string>
+    <string name="call_ringing">Sonando…</string>
+    <string name="call_unreachable">El otro teléfono no está conectado… seguimos intentando</string>
     <string name="plus_15">+15 min</string>
     <string name="bonus_added">15 minutos añadidos para hoy</string>
     <string name="locked_now">Teléfono bloqueado</string>

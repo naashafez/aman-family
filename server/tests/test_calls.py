@@ -28,6 +28,11 @@ def test_parent_calls_child_and_media_setup_is_relayed(client, monkeypatch):
         ring = child.receive_json()
         assert ring["t"] == "ring" and ring["call"] == calling["call"] and ring["video"] is True
         assert ring["from"] == {"name": "Mom", "kind": "parent"}
+        assert calling["reach"] == 1  # the child's phone is connected
+        # the child's phone rings: the parent sees "Ringing…", once
+        child.send_json({"t": "ringing", "call": ring["call"]})
+        assert parent.receive_json() == {"t": "ringing", "call": ring["call"]}
+        child.send_json({"t": "ringing", "call": ring["call"]})
         child.send_json({"t": "accept", "call": ring["call"]})
         assert parent.receive_json() == {"t": "accepted", "call": ring["call"]}
         parent.send_json({"t": "signal", "call": ring["call"], "data": {"sdp": "offer", "type": "offer"}})
@@ -152,3 +157,16 @@ def test_parent_asks_to_listen_and_child_decides(client):
         pw.__exit__(None, None, None)
     ev = [e for e in client.get("/v1/notifications", headers=H(tok)).json()["events"] if e["kind"] == "call_answered"]
     assert ev and ev[0]["data"]["mode"] == "listen"
+
+
+def test_caller_learns_the_other_phone_is_offline(client):
+    tok = register(client)
+    cid = add_child(client, tok)
+    pair(client, tok, cid)
+    pw, parent = connect(client, tok)
+    try:
+        parent.send_json({"t": "call", "to": cid, "video": False})
+        calling = parent.receive_json()
+        assert calling["t"] == "calling" and calling["reach"] == 0
+    finally:
+        pw.__exit__(None, None, None)

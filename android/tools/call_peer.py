@@ -28,12 +28,15 @@ async def main(url: str, token: str, mode: str, target: str = "") -> None:
             await ws.send(json.dumps({"t": "call", "to": target, "video": False, "mode": mode}))
             call = (await wait("calling"))["call"]
             print("RINGING", flush=True)
+            await wait("ringing")  # the phone itself says it rings (the caller shows "Ringing…")
+            print("PHONE RINGS", flush=True)
             await wait("accepted")
             print("ACCEPTED", flush=True)
             await asyncio.sleep(4)
             await ws.send(json.dumps({"t": "hangup", "call": call}))
         else:
             ring = await wait("ring")
+            await ws.send(json.dumps({"t": "ringing", "call": ring["call"]}))
             print("RING", ring["from"]["kind"], flush=True)
             await asyncio.sleep(2)
             await ws.send(json.dumps({"t": "decline", "call": ring["call"]}))

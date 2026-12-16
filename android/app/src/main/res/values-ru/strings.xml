@@ -173,6 +173,8 @@
     <string name="remove_app">Удалить AMAN с этого телефона</string>
     <string name="remove_app_confirm">Защита остановится, семья получит уведомление, и Android предложит удалить приложение.</string>
     <string name="remove_app_go">Удалить</string>
+    <string name="call_ringing">Идут гудки…</string>
+    <string name="call_unreachable">Другой телефон не в сети… пробуем дозвониться</string>
     <string name="plus_15">+15 мин</string>
     <string name="bonus_added">Добавлено 15 минут на сегодня</string>
     <string name="locked_now">Телефон заблокирован</string>

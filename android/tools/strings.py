@@ -186,6 +186,8 @@ S = {
     "remove_app": ('Remove AMAN from this phone', 'حذف أمان من هذا الجوال', "AMAN'ı bu telefondan kaldır"),
     "remove_app_confirm": ('Protection stops, the family is told, and Android will ask to uninstall the app.', 'ستتوقف الحماية ويُبلَّغ الأهل، ثم يسألك أندرويد عن حذف التطبيق.', 'Koruma durur, aileye bildirilir ve Android uygulamayı kaldırmayı sorar.'),
     "remove_app_go": ('Remove', 'احذف', 'Kaldır'),
+    "call_ringing": ('Ringing…', 'يرن…', 'Çalıyor…'),
+    "call_unreachable": ('The other phone is offline… still trying', 'الجوال الآخر غير متصل الآن… نواصل المحاولة', 'Diğer telefon çevrimdışı… deneniyor'),
     "plus_15": ("+15 min", "+15 دقيقة", "+15 dk"),
     "bonus_added": ("15 minutes added for today", "أُضيفت 15 دقيقة لليوم", "Bugün için 15 dakika eklendi"),
     "locked_now": ("Phone locked", "تم قفل الهاتف", "Telefon kilitlendi"),
