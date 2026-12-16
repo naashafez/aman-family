@@ -315,7 +315,8 @@ class HealthBody(Strict):
 
 class DeviceEventBody(Strict):
     kind: Literal["limit_reached", "blocked_app", "tamper_attempt", "protection_off", "pin_unlock", "sos",
-                  "zone_enter", "zone_leave", "power_off", "unknown_call", "risk_alert"]
+                  "zone_enter", "zone_leave", "power_off", "unknown_call", "risk_alert",
+                  "zone_alarm", "off_route"]
     package: str | None = Field(default=None, max_length=200)
     detail: str = Field(default="", max_length=300)
 

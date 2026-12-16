@@ -62,7 +62,7 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             val fresh = events.filter { !it.read && it.created > last }.sortedBy { it.created }
             fresh.takeLast(5).forEach { e ->
                 Notifier.show(app, e.id.hashCode(), e.childName.ifBlank { app.getString(R.string.app_name) },
-                    Notifier.describe(app, e.kind, e.data))
+                    Notifier.describe(app, e.kind, e.data), alarm = e.kind in Notifier.ALARMS)
             }
             events.maxOfOrNull { it.created }?.let { if (it > last) app.prefs.lastSeenEvent = it }
         }
@@ -70,12 +70,15 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
 }
 
 object Notifier {
-    fun show(c: Context, id: Int, title: String, text: String) {
+    /** Kinds that ring like an alarm on the parents' phones. */
+    val ALARMS = setOf("zone_alarm", "off_route", "sos")
+
+    fun show(c: Context, id: Int, title: String, text: String, alarm: Boolean = false) {
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val open = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val n = NotificationCompat.Builder(c, AmanApp.CH_ALERTS)
+        val n = NotificationCompat.Builder(c, if (alarm) AmanApp.CH_ALARM else AmanApp.CH_ALERTS)
             .setSmallIcon(R.drawable.ic_shield)
             .setContentTitle(title)
             .setContentText(text)
@@ -83,7 +86,9 @@ object Notifier {
             .setContentIntent(open)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(if (alarm) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_MESSAGE)
             .build()
+        if (alarm) n.flags = n.flags or android.app.Notification.FLAG_INSISTENT  // keeps ringing until opened
         NotificationManagerCompat.from(c).notify(id, n)
     }
 
@@ -121,6 +126,10 @@ object Notifier {
             "device_offline" -> c.getString(R.string.ev_device_offline, ((s("minutes").toIntOrNull() ?: 0) / 60).coerceAtLeast(1), s("battery").ifBlank { "?" })
             "zone_enter" -> com.amanfamily.app.location.FamilyLocation.placeName(c, s("detail"))
                 ?.let { c.getString(R.string.ev_zone_enter_named, it) } ?: c.getString(R.string.ev_zone_enter)
+            "zone_alarm" -> com.amanfamily.app.location.FamilyLocation.placeName(c, s("detail"))
+                ?.let { c.getString(R.string.ev_zone_alarm_named, it) } ?: c.getString(R.string.ev_zone_alarm)
+            "off_route" -> com.amanfamily.app.location.FamilyLocation.placeName(c, s("detail"))
+                ?.let { c.getString(R.string.ev_off_route_named, it) } ?: c.getString(R.string.ev_off_route)
             "zone_leave" -> com.amanfamily.app.location.FamilyLocation.placeName(c, s("detail"))
                 ?.let { c.getString(R.string.ev_zone_leave_named, it) } ?: c.getString(R.string.ev_zone_leave)
             "request_approved" -> if (s("kind") == "unlock_code") c.getString(R.string.ev_unlock_code_given)

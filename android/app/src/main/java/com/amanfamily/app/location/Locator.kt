@@ -55,8 +55,12 @@ data class LocPayload(
 )
 
 @Serializable data class ZoneHit(val id: String, val name: String, val action: String)  // action: enter | leave
-@Serializable data class Zone(val id: String, val name: String, val lat: Double, val lon: Double, val r: Int)
-@Serializable data class Zones(val zones: List<Zone> = emptyList())
+/** A safe place. [alarm]: ring a loud alarm on the parents' phones when the child leaves it. */
+@Serializable data class Zone(val id: String, val name: String, val lat: Double, val lon: Double, val r: Int, val alarm: Boolean = true)
+@Serializable data class RoutePoint(val lat: Double, val lon: Double)
+/** A way the child usually takes (e.g. home to school), drawn by a parent; [w] is how far off it still counts as on it, in metres. */
+@Serializable data class SafeRoute(val id: String, val name: String, val points: List<RoutePoint>, val w: Int = 200)
+@Serializable data class Zones(val zones: List<Zone> = emptyList(), val routes: List<SafeRoute> = emptyList())
 
 @Serializable
 data class LocPointWire(
@@ -111,6 +115,40 @@ object ZoneLogic {
             if (!inside && z.id in wasInside) hits.add(ZoneHit(z.id, z.name, "leave"))
         }
         return now to hits
+    }
+}
+
+/**
+ * Pure route logic: the child is off their routes when outside every safe place and farther than the route's
+ * width (plus a GPS margin) from every route. Without routes nobody is ever "off route".
+ */
+object RouteLogic {
+    /** Shortest distance in metres from a point to a polyline (flat-earth approximation, fine at city scale). */
+    fun distanceToRoute(r: SafeRoute, lat: Double, lon: Double): Double {
+        if (r.points.isEmpty()) return Double.MAX_VALUE
+        if (r.points.size == 1) return distanceM(lat, lon, r.points[0].lat, r.points[0].lon)
+        val mLat = 111_320.0
+        val mLon = 111_320.0 * cos(Math.toRadians(lat))
+        var best = Double.MAX_VALUE
+        for (i in 0 until r.points.size - 1) {
+            val a = r.points[i]; val b = r.points[i + 1]
+            val ax = (a.lon - lon) * mLon; val ay = (a.lat - lat) * mLat
+            val bx = (b.lon - lon) * mLon; val by = (b.lat - lat) * mLat
+            val dx = bx - ax; val dy = by - ay
+            val len2 = dx * dx + dy * dy
+            val t = if (len2 == 0.0) 0.0 else (-(ax * dx + ay * dy) / len2).coerceIn(0.0, 1.0)
+            val px = ax + t * dx; val py = ay + t * dy
+            best = minOf(best, sqrt(px * px + py * py))
+        }
+        return best
+    }
+
+    /** The route the child strayed from, or null when on a route (or there are none). */
+    fun offRoute(routes: List<SafeRoute>, lat: Double, lon: Double, acc: Float): SafeRoute? {
+        if (routes.isEmpty()) return null
+        val margin = maxOf(30.0, acc.toDouble().coerceAtMost(200.0))
+        val near = routes.minByOrNull { distanceToRoute(it, lat, lon) - it.w } ?: return null
+        return if (routes.all { distanceToRoute(it, lat, lon) > it.w + margin }) near else null
     }
 }
 
@@ -194,8 +232,21 @@ object Locator {
         share(app, "auto")
     }
 
+    /**
+     * With alarms on safe places or routes, the phone checks where it is every few minutes (without sending
+     * the position unless something happened), so a departure is noticed in minutes, not at the next report.
+     */
+    suspend fun maybeWatch(app: AmanApp) {
+        if (!sharing(app) || app.prefs.deviceToken == null) return
+        val doc = places(app)
+        if (doc.routes.isEmpty() && doc.zones.none { it.alarm }) return
+        if (System.currentTimeMillis() - sp(app).getLong("watch_at", 0) < WATCH_MS) return
+        sp(app).edit { putLong("watch_at", System.currentTimeMillis()) }
+        share(app, "check", sendPosition = false)
+    }
+
     /** Takes a fix and sends it now. reason: auto | request | sos | manual. Returns true when sent. */
-    suspend fun share(app: AmanApp, reason: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun share(app: AmanApp, reason: String, sendPosition: Boolean = true): Boolean = withContext(Dispatchers.IO) {
         if (app.prefs.role != Role.CHILD || app.prefs.deviceToken == null) return@withContext false
         if (reason != "sos" && !enabledByParents(app)) return@withContext false
         lock.withLock {
@@ -205,19 +256,32 @@ object Locator {
                 ?.takeIf { it in 0..100 }
             val base = LocPayload(loc.latitude, loc.longitude, if (loc.hasAccuracy()) loc.accuracy else 0f, loc.time, bat,
                 if (loc.hasSpeed()) loc.speed else null)
-            val ok = send(app, cid, base, reason)
+            val ok = if (sendPosition) send(app, cid, base, reason) else false
             if (ok) sp(app).edit { putLong("last_at", System.currentTimeMillis()) }
-            // safe places: arrivals and departures, checked here so the server never learns where they are
-            val zones = zones(app)
+            // safe places and routes: checked here so the server never learns where they are
+            val doc = places(app)
+            val zones = doc.zones
+            var inside: Set<String> = emptySet()
             if (zones.isNotEmpty()) {
                 val was = sp(app).getStringSet("inside", emptySet()) ?: emptySet()
                 val (now, hits) = ZoneLogic.evaluate(zones, was, base.lat, base.lon, base.acc)
+                inside = now
                 sp(app).edit { putStringSet("inside", now) }
                 for (h in hits) {
-                    runCatching { app.deviceApi.deviceEvent(if (h.action == "enter") "zone_enter" else "zone_leave", null, h.id) }
+                    val alarm = h.action == "leave" && zones.firstOrNull { it.id == h.id }?.alarm == true
+                    val kind = when { h.action == "enter" -> "zone_enter"; alarm -> "zone_alarm"; else -> "zone_leave" }
+                    runCatching { app.deviceApi.deviceEvent(kind, null, h.id) }
                     send(app, cid, base.copy(zone = h), "zone")
                 }
             }
+            // a route only matters on the way: outside every safe place
+            val off = if (inside.isEmpty()) RouteLogic.offRoute(doc.routes, base.lat, base.lon, base.acc) else null
+            val wasOff = sp(app).getString("off_route", null)
+            if (off != null && wasOff == null) {
+                runCatching { app.deviceApi.deviceEvent("off_route", null, off.id) }
+                send(app, cid, base, "route")
+            }
+            sp(app).edit { if (off == null) remove("off_route") else putString("off_route", off.id) }
             ok
         }
     }
@@ -230,9 +294,14 @@ object Locator {
     }.getOrElse { Log.w(TAG, "send failed ($reason): ${it.message}"); false }
 
     // ------------------------------------------------------------ safe places (child side)
-    fun zones(c: Context): List<Zone> = sp(c).getString("zones", null)?.let {
-        runCatching { AmanJson.decodeFromString<Zones>(it).zones }.getOrNull()
-    } ?: emptyList()
+    private const val WATCH_MS = 3 * 60_000L
+
+    /** The safe places and routes the parents set, as last fetched. */
+    fun places(c: Context): Zones = sp(c).getString("zones", null)?.let {
+        runCatching { AmanJson.decodeFromString<Zones>(it) }.getOrNull()
+    } ?: Zones()
+
+    fun zones(c: Context): List<Zone> = places(c).zones
 
     /** Fetches the parents' safe places when they changed (the version comes with the device state). */
     suspend fun syncZones(app: AmanApp, version: Int) {
@@ -275,25 +344,28 @@ object FamilyLocation {
     suspend fun locate(app: AmanApp, childId: String): Int =
         AmanJson.decodeFromString<LocateOut>(api(app).raw("POST", "/v1/location/locate", AmanJson.encodeToString(LocateIn(childId)))).devices
 
-    /** Safe places of a child; null when they exist but were saved for other apps only. */
-    suspend fun zones(app: AmanApp, childId: String): List<Zone>? {
+    /** Safe places and routes of a child; null when they exist but were saved for other apps only. */
+    suspend fun places(app: AmanApp, childId: String): Zones? {
         val z = AmanJson.decodeFromString<ZonesResp>(api(app).raw("GET", "/v1/location/zones?child_id=$childId")).zones
-            ?: return emptyList()
+            ?: return Zones()
         val json = Chat.decryptWith("zones:$childId", z.header, z.body, z.key) ?: return null
-        val zones = AmanJson.decodeFromString<Zones>(json).zones
-        if (z.stale && zones.isNotEmpty()) runCatching { saveZones(app, childId, zones) }  // seal them for a new phone too
-        return zones.also { cacheNames(app, childId, it) }
+        val doc = AmanJson.decodeFromString<Zones>(json)
+        if (z.stale && (doc.zones.isNotEmpty() || doc.routes.isNotEmpty())) runCatching { savePlaces(app, childId, doc) }  // seal them for a new phone too
+        return doc.also { cacheNames(app, it) }
     }
 
-    suspend fun saveZones(app: AmanApp, childId: String, zones: List<Zone>) {
-        val (header, body, keys) = Chat.encryptFor("zones:$childId", AmanJson.encodeToString(Zones(zones)), "child:$childId")
+    suspend fun savePlaces(app: AmanApp, childId: String, doc: Zones) {
+        val (header, body, keys) = Chat.encryptFor("zones:$childId", AmanJson.encodeToString(doc), "child:$childId")
         api(app).raw("PUT", "/v1/location/zones", AmanJson.encodeToString(ZonesIn(childId, header, body, keys)))
-        cacheNames(app, childId, zones)
+        cacheNames(app, doc)
     }
 
-    /** Place names kept on this phone so an "arrived at a safe place" alert can say which place. */
-    private fun cacheNames(c: Context, childId: String, zones: List<Zone>) =
-        c.getSharedPreferences("aman_location_names", Context.MODE_PRIVATE).edit { zones.forEach { putString(it.id, it.name) } }
+    /** Place and route names kept on this phone so an alert can say which place or route. */
+    private fun cacheNames(c: Context, doc: Zones) =
+        c.getSharedPreferences("aman_location_names", Context.MODE_PRIVATE).edit {
+            doc.zones.forEach { putString(it.id, it.name) }
+            doc.routes.forEach { putString(it.id, it.name) }
+        }
 
     fun placeName(c: Context, zoneId: String?): String? =
         zoneId?.let { c.getSharedPreferences("aman_location_names", Context.MODE_PRIVATE).getString(it, null) }

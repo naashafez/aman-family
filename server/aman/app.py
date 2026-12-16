@@ -719,7 +719,8 @@ def create_app(database_url: str | None = None) -> FastAPI:
             Grant.child_id == c.id, Grant.day.in_(week))) or 0
         alert_rows = db.execute(select(Event.kind, func.count()).where(
             Event.child_id == c.id, Event.alert == 1, Event.created >= start,
-            Event.kind.in_(("sos", "tamper_attempt", "protection_off", "device_offline", "battery_low", "power_off")))
+            Event.kind.in_(("sos", "tamper_attempt", "protection_off", "device_offline", "battery_low", "power_off",
+                           "zone_alarm", "off_route")))
             .group_by(Event.kind)).all()
         return {
             "from": week[0], "to": week[-1],
@@ -958,7 +959,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
     def device_event(body: DeviceEventBody, d: Dev, db: Db):
         c = db.get(Child, d.child_id)
         alert = body.kind in ("tamper_attempt", "protection_off", "sos", "limit_reached", "power_off", "unknown_call",
-                              "risk_alert")
+                              "risk_alert", "zone_alarm", "off_route")
         data = {"device": d.name, "package": body.package, "detail": body.detail}
         if body.kind == "risk_alert":
             # only the kind of danger is ever sent, never the messages

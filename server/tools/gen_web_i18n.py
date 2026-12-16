@@ -58,6 +58,8 @@ S = {
 "err_too_large": ("الملف كبير جدًا", "The file is too large", "Dosya çok büyük"),
 "call_voice": ("اتصال", "Call", "Ara"),
 "call_video": ("مكالمة فيديو", "Video call", "Görüntülü ara"),
+"ev_zone_alarm": ("🚨 {child} خرج من مكان آمن", "🚨 {child} left a safe place", "🚨 {child} güvenli bir yerden çıktı"),
+"ev_off_route": ("🚨 {child} خرج عن الطريق المحدد", "🚨 {child} went off the usual route", "🚨 {child} belirlenen yoldan çıktı"),
 "ask_listen": ("اسمع ما حوله", "Hear around", "Etrafını dinle"),
 "ask_watch": ("شاهد الكاميرا", "See camera", "Kamerayı gör"),
 "ask_waiting": ("بانتظار موافقة طفلك…", "Waiting for your child to allow…", "Çocuğunuzun izni bekleniyor…"),

@@ -64,12 +64,21 @@ class AmanApp : Application() {
     private fun createChannels() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH_ALERTS, getString(R.string.channel_alerts), NotificationManager.IMPORTANCE_HIGH))
+        // Leaving a safe place or the usual route: rings like an alarm until the parent looks.
+        nm.createNotificationChannel(NotificationChannel(CH_ALARM, getString(R.string.channel_alarm), NotificationManager.IMPORTANCE_HIGH).apply {
+            setSound(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM),
+                android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 700, 400, 700, 400, 700)
+        })
         nm.createNotificationChannel(NotificationChannel(CH_STATUS, getString(R.string.channel_status), NotificationManager.IMPORTANCE_LOW))
     }
 
     companion object {
         const val CH_ALERTS = "alerts"
         const val CH_STATUS = "status"
+        const val CH_ALARM = "alarm"
         fun get(c: Context) = c.applicationContext as AmanApp
 
         /** How many of our screens are in front right now (0 when another app is). */

@@ -16,6 +16,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MyLocation
+import com.amanfamily.app.location.Zones
+import com.amanfamily.app.location.RoutePoint
+import com.amanfamily.app.location.SafeRoute
+import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
@@ -103,14 +108,20 @@ fun LocationScreen(nav: NavHostController, childId: String?) {
             FamilyLocation.history(app, childId, since, since + 86_400)
         }
     }
-    var zones by remember { mutableStateOf<List<Zone>>(emptyList()) }
+    var doc by remember { mutableStateOf(Zones()) }
+    val zones = doc.zones
     var zonesReadable by remember { mutableStateOf(true) }
     LaunchedEffect(childId) {
-        if (childId != null) runCatching { FamilyLocation.zones(app, childId) }.onSuccess {
-            zonesReadable = it != null; zones = it ?: emptyList()
+        if (childId != null) runCatching { FamilyLocation.places(app, childId) }.onSuccess {
+            zonesReadable = it != null; doc = it ?: Zones()
         }
     }
+    fun save(next: Zones) = act.run(app.getString(R.string.saved)) { FamilyLocation.savePlaces(app, childId!!, next); doc = next }
     var newZoneAt by remember { mutableStateOf<GeoPoint?>(null) }
+    // Drawing a route: each tap on the map adds a point.
+    var drawing by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf<List<GeoPoint>>(emptyList()) }
+    var namingRoute by remember { mutableStateOf(false) }
     val names = family.data?.children?.associate { it.id to it.name } ?: emptyMap()
     val detail = rememberRemote("child", childId) { childId?.let { app.parentApi.child(it) } }
     val child = detail.data ?: family.data?.children?.firstOrNull { it.id == childId }
@@ -143,7 +154,17 @@ fun LocationScreen(nav: NavHostController, childId: String?) {
             val pts = points.data ?: emptyList()
             Box(Modifier.fillMaxWidth().height(340.dp)) {
                 OsmMap(Modifier.fillMaxSize(), pts, zones, names, childId != null, focus,
-                    onLongPress = if (childId != null) { p -> newZoneAt = p } else null)
+                    onLongPress = if (childId != null && !drawing) { p -> newZoneAt = p } else null,
+                    routes = doc.routes, draft = draft,
+                    onTap = if (drawing) { p -> draft = draft + p } else null)
+                if (drawing) Row(Modifier.align(Alignment.TopCenter).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    androidx.compose.material3.FilledTonalButton(onClick = { draft = draft.dropLast(1) }, enabled = draft.isNotEmpty()) {
+                        Text(stringResource(R.string.route_undo)) }
+                    androidx.compose.material3.FilledTonalButton(onClick = { drawing = false; draft = emptyList() }) {
+                        Text(stringResource(R.string.cancel)) }
+                    androidx.compose.material3.Button(onClick = { namingRoute = true }, enabled = draft.size >= 2,
+                        modifier = Modifier.semantics { contentDescription = "route-done" }) { Text(stringResource(R.string.route_done)) }
+                }
                 androidx.compose.material3.SmallFloatingActionButton(
                     onClick = { follow = true; focus++ },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).semantics { contentDescription = "center-map" },
@@ -186,12 +207,31 @@ fun LocationScreen(nav: NavHostController, childId: String?) {
                             zones.forEach { z ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text("🏠 ${z.name} · ${stringResource(R.string.loc_radius_m, z.r)}", Modifier.weight(1f))
-                                    IconButton(onClick = {
-                                        val next = zones - z
-                                        act.run { FamilyLocation.saveZones(app, childId, next); zones = next }
-                                    }) { Icon(Icons.Default.Delete, stringResource(R.string.delete)) }
+                                    // the bell: ring an alarm on the parents' phones when the child leaves this place
+                                    IconButton(onClick = { save(doc.copy(zones = zones.map { if (it.id == z.id) it.copy(alarm = !it.alarm) else it })) }) {
+                                        Icon(if (z.alarm) Icons.Default.NotificationsActive else Icons.Default.NotificationsOff,
+                                            stringResource(R.string.zone_alarm), tint = if (z.alarm) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline)
+                                    }
+                                    IconButton(onClick = { save(doc.copy(zones = zones - z)) }) { Icon(Icons.Default.Delete, stringResource(R.string.delete)) }
                                 }
                             }
+                            if (zones.isNotEmpty()) Text(stringResource(R.string.zone_alarm_help), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    item {
+                        SectionCard(title = stringResource(R.string.routes_title)) {
+                            Text(stringResource(R.string.routes_help), style = MaterialTheme.typography.bodySmall)
+                            doc.routes.forEach { r ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("🛣️ ${r.name} · ±${r.w} m", Modifier.weight(1f))
+                                    IconButton(onClick = { save(doc.copy(routes = doc.routes - r)) }) { Icon(Icons.Default.Delete, stringResource(R.string.delete)) }
+                                }
+                            }
+                            OutlinedButton(onClick = { drawing = true; draft = emptyList() }, enabled = zonesReadable && !drawing,
+                                modifier = Modifier.semantics { contentDescription = "route-draw" }) { Text(stringResource(R.string.route_draw)) }
+                            if (drawing) Text(stringResource(R.string.route_drawing_help), color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     child?.policy?.let { pol ->
@@ -210,6 +250,7 @@ fun LocationScreen(nav: NavHostController, childId: String?) {
     newZoneAt?.let { at ->
         var name by remember { mutableStateOf("") }
         var radius by remember { mutableIntStateOf(200) }
+        var alarm by remember { mutableStateOf(true) }
         AlertDialog(
             onDismissRequest = { newZoneAt = null },
             title = { Text(stringResource(R.string.loc_zone_add)) },
@@ -223,18 +264,51 @@ fun LocationScreen(nav: NavHostController, childId: String?) {
                             FilterChip(selected = radius == m, onClick = { radius = m }, label = { Text(stringResource(R.string.loc_radius_m, m)) })
                         }
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.zone_alarm), Modifier.weight(1f))
+                        Switch(alarm, { alarm = it })
+                    }
                 }
             },
             confirmButton = {
                 TextButton(enabled = name.isNotBlank(), onClick = {
                     val z = Zone(com.amanfamily.app.chat.ChatCrypto.b64(com.amanfamily.app.chat.ChatCrypto.random(9)), name.trim(),
-                        Math.round(at.latitude * 1e6) / 1e6, Math.round(at.longitude * 1e6) / 1e6, radius)
-                    val next = zones + z
+                        Math.round(at.latitude * 1e6) / 1e6, Math.round(at.longitude * 1e6) / 1e6, radius, alarm)
                     newZoneAt = null
-                    act.run(app.getString(R.string.saved)) { FamilyLocation.saveZones(app, childId!!, next); zones = next }
+                    save(doc.copy(zones = zones + z))
                 }) { Text(stringResource(R.string.save)) }
             },
             dismissButton = { TextButton(onClick = { newZoneAt = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
+    if (namingRoute) {
+        var name by remember { mutableStateOf("") }
+        var width by remember { mutableIntStateOf(200) }
+        AlertDialog(
+            onDismissRequest = { namingRoute = false },
+            title = { Text(stringResource(R.string.route_save)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(name, { name = it.take(40) }, label = { Text(stringResource(R.string.route_name)) }, singleLine = true,
+                        modifier = Modifier.semantics { contentDescription = "route-name" })
+                    Text(stringResource(R.string.route_width))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(100, 200, 400).forEach { m ->
+                            FilterChip(selected = width == m, onClick = { width = m }, label = { Text(stringResource(R.string.loc_radius_m, m)) })
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = name.isNotBlank(), onClick = {
+                    val r = SafeRoute(com.amanfamily.app.chat.ChatCrypto.b64(com.amanfamily.app.chat.ChatCrypto.random(9)), name.trim(),
+                        draft.map { RoutePoint(Math.round(it.latitude * 1e6) / 1e6, Math.round(it.longitude * 1e6) / 1e6) }, width)
+                    namingRoute = false; drawing = false; draft = emptyList()
+                    save(doc.copy(routes = doc.routes + r))
+                }) { Text(stringResource(R.string.save)) }
+            },
+            dismissButton = { TextButton(onClick = { namingRoute = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
@@ -284,6 +358,9 @@ private fun OsmMap(
     route: Boolean,
     focus: Int,
     onLongPress: ((GeoPoint) -> Unit)?,
+    routes: List<SafeRoute> = emptyList(),
+    draft: List<GeoPoint> = emptyList(),
+    onTap: ((GeoPoint) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val map = remember {
@@ -304,10 +381,25 @@ private fun OsmMap(
     }
     AndroidView({ map }, modifier) { m ->
         m.overlays.clear()
-        if (onLongPress != null) m.overlays.add(MapEventsOverlay(object : MapEventsReceiver {
-            override fun singleTapConfirmedHelper(p: GeoPoint?) = false
-            override fun longPressHelper(p: GeoPoint?): Boolean { p?.let(onLongPress); return true }
+        if (onLongPress != null || onTap != null) m.overlays.add(MapEventsOverlay(object : MapEventsReceiver {
+            override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean { if (onTap == null) return false; p?.let(onTap); return true }
+            override fun longPressHelper(p: GeoPoint?): Boolean { if (onLongPress == null) return false; p?.let(onLongPress); return true }
         }))
+        routes.forEach { r ->
+            m.overlays.add(Polyline(m).apply {
+                setPoints(r.points.map { GeoPoint(it.lat, it.lon) })
+                outlinePaint.color = 0x667C3AED
+                outlinePaint.strokeWidth = 18f
+                outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
+                title = "🛣️ " + r.name
+            })
+        }
+        if (draft.isNotEmpty()) m.overlays.add(Polyline(m).apply {
+            setPoints(if (draft.size == 1) listOf(draft[0], draft[0]) else draft)
+            outlinePaint.color = 0xFFE11D48.toInt()
+            outlinePaint.strokeWidth = 10f
+            outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
+        })
         zones.forEach { z ->
             m.overlays.add(Polygon(m).apply {
                 this.setPoints(Polygon.pointsAsCircle(GeoPoint(z.lat, z.lon), z.r.toDouble()))

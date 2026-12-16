@@ -41,6 +41,7 @@ class DeviceSync(context: Context) {
                 runCatching { com.amanfamily.app.chat.Chat.ensureKey() }  // so parents can seal safe places for this phone
                 com.amanfamily.app.location.Locator.syncZones(app, fresh.zonesVersion)
                 com.amanfamily.app.location.Locator.maybeShare(app)
+                com.amanfamily.app.location.Locator.maybeWatch(app)
             }
             val now = System.currentTimeMillis()
             if (force || now - lastUsageUpload > 4 * 60_000) { uploadUsage(); lastUsageUpload = now }

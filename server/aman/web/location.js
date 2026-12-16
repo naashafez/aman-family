@@ -174,17 +174,23 @@ const Loc = {
   /* ---- safe places */
   async loadZones() {
     const r = await api("GET", "/location/zones?child_id=" + this.cid);
-    this.zones = [];
+    this.zones = []; this.zoneDoc = {};
     if (r.zones && r.zones.key) {
-      try { this.zones = (await ChatCrypto.decrypt({ ...r.zones, conv: "zones:" + this.cid })).zones || []; } catch (_) { /* written for other apps */ }
-      if (r.zones.stale && this.zones.length) this.saveZones().catch(() => {});  // a new phone joined: seal them for it too
+      try {
+        this.zoneDoc = await ChatCrypto.decrypt({ ...r.zones, conv: "zones:" + this.cid });  // keeps the routes drawn in the app
+        this.zones = this.zoneDoc.zones || [];
+      } catch (_) { /* written for other apps */ }
+      if (r.zones.stale && (this.zones.length || (this.zoneDoc.routes || []).length)) this.saveZones().catch(() => {});  // a new phone joined: seal them for it too
     }
     this.renderZones();
   },
 
   drawZones() {
     for (const z of this.zones) {
-      L.circle([z.lat, z.lon], { radius: z.r, color: "#2563eb", weight: 2, fillOpacity: 0.1 }).bindTooltip("🏠 " + z.name).addTo(this.layer);
+      L.circle([z.lat, z.lon], { radius: z.r, color: "#2563eb", weight: 2, fillOpacity: 0.1 }).bindTooltip((z.alarm ? "🔔 " : "🏠 ") + z.name).addTo(this.layer);
+    }
+    for (const r of (this.zoneDoc && this.zoneDoc.routes) || []) {
+      L.polyline(r.points.map(p => [p.lat, p.lon]), { color: "#7c3aed", weight: 8, opacity: 0.4 }).bindTooltip("🛣️ " + r.name).addTo(this.layer);
     }
   },
 
@@ -207,7 +213,7 @@ const Loc = {
         h("button", { onclick: close }, t("cancel")),
         h("button", { class: "pri", "data-zone-save": "", onclick: async () => {
           if (!name.value.trim()) { name.focus(); return; }
-          this.zones.push({ id: ChatCrypto.b64(ChatCrypto.rand(9)), name: name.value.trim(), lat: +latlng.lat.toFixed(6), lon: +latlng.lng.toFixed(6), r: Number(radius.value) });
+          this.zones.push({ id: ChatCrypto.b64(ChatCrypto.rand(9)), name: name.value.trim(), lat: +latlng.lat.toFixed(6), lon: +latlng.lng.toFixed(6), r: Number(radius.value), alarm: true });
           close();
           await this.saveZones();
         } }, t("save"))]);
@@ -216,7 +222,7 @@ const Loc = {
 
   async saveZones() {
     const rec = (await api("GET", "/chat/recipients?conv=child:" + this.cid)).keys;
-    const m = await ChatCrypto.encrypt("zones:" + this.cid, { zones: this.zones }, rec);
+    const m = await ChatCrypto.encrypt("zones:" + this.cid, { ...(this.zoneDoc || {}), zones: this.zones }, rec);
     await act(() => api("PUT", "/location/zones", { child_id: this.cid, header: m.header, body: m.body, keys: m.keys }), t("saved"));
     this.renderZones();
     await this.history(false);
