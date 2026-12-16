@@ -1,9 +1,10 @@
 @font-face{font-family:Rubik;src:url(vendor/fonts/rubik.woff2) format("woff2");font-weight:300 900;font-display:swap}
+@font-face{font-family:AmanArabic;src:url(vendor/fonts/noto-kufi-arabic.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF,U+200C-200F}
 :root{--bg:#f6f5fb;--card:#fff;--fg:#1a1830;--muted:#5e5b75;--line:#e6e3f1;--pri:#5b4fe0;--pri2:#ebe8ff;--warn:#b45309;--bad:#e5484d;--good:#17b26a;--r:20px;
 --grad:linear-gradient(135deg,#5b4fe0,#8e54e9);--grad-warm:linear-gradient(135deg,#ff8a65,#ff6b5a);--grad-cool:linear-gradient(135deg,#38bdf8,#2e9bf0);--grad-fresh:linear-gradient(135deg,#34d399,#17b26a);--shadow:0 1px 2px rgba(26,24,48,.04),0 8px 24px rgba(26,24,48,.06)}
 @media (prefers-color-scheme:dark){:root{--bg:#0f0e19;--card:#181727;--fg:#eceaf8;--muted:#b5b2ca;--line:#2b2a40;--pri:#aea6ff;--pri2:#2a2560;--shadow:none}}
 *{box-sizing:border-box}
-body{margin:0;font:15px/1.55 Rubik,system-ui,"Segoe UI",Tahoma,"Noto Sans Arabic",sans-serif;background:var(--bg);color:var(--fg)}
+body{margin:0;font:15px/1.6 AmanArabic,Rubik,system-ui,"Segoe UI",Tahoma,"Noto Sans Arabic",sans-serif;background:var(--bg);color:var(--fg)}
 header{display:flex;align-items:center;gap:12px;padding:12px 20px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
 header .brand{font-weight:800;font-size:17px;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;display:flex;align-items:center;gap:8px;cursor:pointer}
 header .brand img{width:28px;height:28px}

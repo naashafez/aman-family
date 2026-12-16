@@ -101,6 +101,8 @@
     <string name="used_of_limit">%1$s sur %2$s utilisés</string>
     <string name="lock_now">Verrouiller</string>
     <string name="unlock">Déverrouiller</string>
+    <string name="bonus_15_short">15 min</string>
+    <string name="loc_center">Montrer mon enfant</string>
     <string name="plus_15">+15 min</string>
     <string name="bonus_added">15 minutes ajoutées pour aujourd\'hui</string>
     <string name="locked_now">Téléphone verrouillé</string>

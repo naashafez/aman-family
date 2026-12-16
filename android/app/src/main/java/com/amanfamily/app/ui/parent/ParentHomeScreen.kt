@@ -267,7 +267,8 @@ private fun ChildCard(c: ChildSummary, nav: NavHostController, onOpen: () -> Uni
                 Text(minutesText(c.today.usedMinutes), style = MaterialTheme.typography.labelSmall)
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Row 1: talk to the child. Row 2: time and lock, each half the width so the words never break.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
             SmallRound(Icons.AutoMirrored.Filled.Chat, stringResource(R.string.chat_message), BrandGradient) {
                 nav.navigate(com.amanfamily.app.ui.chat.chatRoute("child:" + c.id))
             }
@@ -277,16 +278,21 @@ private fun ChildCard(c: ChildSummary, nav: NavHostController, onOpen: () -> Uni
             SmallRound(Icons.Default.Videocam, stringResource(R.string.call_video), CoolGradient) {
                 com.amanfamily.app.call.CallActivity.start(ctx, c.id, c.name, true)
             }
-            Spacer(Modifier.weight(1f))
-            FilledTonalButton(onClick = onBonus, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp)) {
-                Text(stringResource(R.string.plus_15), maxLines = 1, softWrap = false)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FilledTonalButton(onClick = onBonus, modifier = Modifier.weight(1f).height(48.dp)) {
+                Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.bonus_15_short), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Button(onClick = onLock, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+            Button(onClick = onLock, modifier = Modifier.weight(1f).height(48.dp),
                 colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                     containerColor = if (c.locked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)) {
                 Icon(if (c.locked) Icons.Default.LockOpen else Icons.Default.Lock, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(if (c.locked) R.string.unlock else R.string.lock_now), maxLines = 1, softWrap = false)
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(if (c.locked) R.string.unlock else R.string.lock_now), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -295,9 +301,13 @@ private fun ChildCard(c: ChildSummary, nav: NavHostController, onOpen: () -> Uni
 @Composable
 private fun SmallRound(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String,
                        brush: androidx.compose.ui.graphics.Brush, onClick: () -> Unit) {
-    Box(Modifier.size(40.dp).clip(CircleShape).background(brush).clickable(onClick = onClick)
-        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        Icon(icon, null, Modifier.size(20.dp), tint = Color.White)
+    Column(Modifier.clip(MaterialTheme.shapes.small).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(48.dp).clip(CircleShape).background(brush), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(22.dp), tint = Color.White)
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

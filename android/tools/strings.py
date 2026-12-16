@@ -114,6 +114,8 @@ S = {
     "no_daily_limit": ("No daily limit", "بلا حد يومي", "Günlük sınır yok"),
     "used_of_limit": ("%1$s of %2$s used", "استُخدم %1$s من %2$s", "%2$s sürenin %1$s kadarı kullanıldı"),
     "lock_now": ("Lock now", "قفل الآن", "Şimdi kilitle"), "unlock": ("Unlock", "فتح القفل", "Kilidi aç"),
+    "bonus_15_short": ("15 min", "15 دقيقة", "15 dk"),
+    "loc_center": ("Show my child", "أظهر طفلي", "Çocuğumu göster"),
     "plus_15": ("+15 min", "+15 دقيقة", "+15 dk"),
     "bonus_added": ("15 minutes added for today", "أُضيفت 15 دقيقة لليوم", "Bugün için 15 dakika eklendi"),
     "locked_now": ("Phone locked", "تم قفل الهاتف", "Telefon kilitlendi"),

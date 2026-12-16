@@ -102,6 +102,8 @@
     <string name="used_of_limit">%1$s of %2$s used</string>
     <string name="lock_now">Lock now</string>
     <string name="unlock">Unlock</string>
+    <string name="bonus_15_short">15 min</string>
+    <string name="loc_center">Show my child</string>
     <string name="plus_15">+15 min</string>
     <string name="bonus_added">15 minutes added for today</string>
     <string name="locked_now">Phone locked</string>

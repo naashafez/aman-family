@@ -111,6 +111,8 @@ M.update({
     "no_daily_limit": ("Sin límite diario", "Pas de limite quotidienne", "Без дневного лимита"),
     "used_of_limit": ("%1$s de %2$s usados", "%1$s sur %2$s utilisés", "Использовано %1$s из %2$s"),
     "lock_now": ("Bloquear ahora", "Verrouiller", "Заблокировать"), "unlock": ("Desbloquear", "Déverrouiller", "Разблокировать"),
+    "bonus_15_short": ("15 min", "15 min", "15 мин"),
+    "loc_center": ("Mostrar a mi hijo", "Montrer mon enfant", "Показать ребёнка"),
     "plus_15": ("+15 min", "+15 min", "+15 мин"),
     "bonus_added": ("15 minutos añadidos para hoy", "15 minutes ajoutées pour aujourd'hui", "Добавлено 15 минут на сегодня"),
     "locked_now": ("Teléfono bloqueado", "Téléphone verrouillé", "Телефон заблокирован"),

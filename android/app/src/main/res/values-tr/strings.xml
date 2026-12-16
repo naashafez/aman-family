@@ -101,6 +101,8 @@
     <string name="used_of_limit">%2$s sürenin %1$s kadarı kullanıldı</string>
     <string name="lock_now">Şimdi kilitle</string>
     <string name="unlock">Kilidi aç</string>
+    <string name="bonus_15_short">15 dk</string>
+    <string name="loc_center">Çocuğumu göster</string>
     <string name="plus_15">+15 dk</string>
     <string name="bonus_added">Bugün için 15 dakika eklendi</string>
     <string name="locked_now">Telefon kilitlendi</string>

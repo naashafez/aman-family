@@ -59,6 +59,7 @@ import com.amanfamily.app.ui.rememberRemote
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import androidx.compose.foundation.layout.Box
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
@@ -116,7 +117,13 @@ fun LocationScreen(nav: NavHostController, childId: String?) {
     val askedMsg = stringResource(R.string.loc_asked)
     val offlineMsg = stringResource(R.string.loc_offline)
 
+    // "Where is my child now": centre the map on the newest position, and again when the fresh one arrives.
+    var focus by remember { mutableIntStateOf(0) }
+    var follow by remember { mutableStateOf(false) }
+    LaunchedEffect(points.data) { if (follow) focus++ }
+
     fun locate(id: String) = act.run {
+        follow = true; focus++
         val n = FamilyLocation.locate(app, id)
         snack.showSnackbar(if (n > 0) askedMsg else offlineMsg)
     }
@@ -134,8 +141,14 @@ fun LocationScreen(nav: NavHostController, childId: String?) {
     ) { mod ->
         Column(mod.fillMaxSize()) {
             val pts = points.data ?: emptyList()
-            OsmMap(Modifier.fillMaxWidth().height(340.dp), pts, zones, names, childId != null,
-                onLongPress = if (childId != null) { p -> newZoneAt = p } else null)
+            Box(Modifier.fillMaxWidth().height(340.dp)) {
+                OsmMap(Modifier.fillMaxSize(), pts, zones, names, childId != null, focus,
+                    onLongPress = if (childId != null) { p -> newZoneAt = p } else null)
+                androidx.compose.material3.SmallFloatingActionButton(
+                    onClick = { follow = true; focus++ },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).semantics { contentDescription = "center-map" },
+                ) { Icon(Icons.Default.MyLocation, stringResource(R.string.loc_center)) }
+            }
             LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item { Spacer(Modifier.height(4.dp)); Text(stringResource(R.string.loc_e2e), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline) }
                 if (childId == null) {
@@ -269,6 +282,7 @@ private fun OsmMap(
     zones: List<Zone>,
     names: Map<String, String>,
     route: Boolean,
+    focus: Int,
     onLongPress: ((GeoPoint) -> Unit)?,
 ) {
     val ctx = LocalContext.current
@@ -283,6 +297,7 @@ private fun OsmMap(
         }
     }
     var fitted by remember { mutableStateOf(false) }
+    var focused by remember { mutableIntStateOf(0) }
     DisposableEffect(map) {
         map.onResume()
         onDispose { map.onPause(); map.onDetach() }
@@ -318,14 +333,23 @@ private fun OsmMap(
                 snippet = (if (p.wire.reason == "sos") "SOS · " else "") + ago(p.wire.created)
             })
         }
-        if (!fitted) {
-            val all = geo + zones.map { GeoPoint(it.lat, it.lon) }
-            if (all.isNotEmpty()) {
+        // The map can only frame a place once it knows its own size: wait for the first layout.
+        fun whenLaidOut(block: () -> Unit) = if (m.width > 0 && m.height > 0) m.post(block) else m.addOnFirstLayoutListener { _, _, _, _, _ -> block() }
+        val newest = geo.lastOrNull()
+        if (focus != focused && newest != null) {
+            focused = focus
+            fitted = true
+            whenLaidOut { m.controller.setZoom(17.0); m.controller.animateTo(newest) }
+        } else if (!fitted) {
+            // Open on the child (newest position), not on a box around everything that may leave them off-centre.
+            val target = newest ?: zones.firstOrNull()?.let { GeoPoint(it.lat, it.lon) }
+            if (!route && geo.size > 1) {
+                // The family view: frame every child.
                 fitted = true
-                m.post {
-                    if (all.size == 1) { m.controller.setZoom(16.0); m.controller.setCenter(all[0]) }
-                    else m.zoomToBoundingBox(BoundingBox.fromGeoPoints(all).increaseByScale(1.4f), false)
-                }
+                whenLaidOut { m.zoomToBoundingBox(BoundingBox.fromGeoPoints(geo).increaseByScale(1.4f), false) }
+            } else if (target != null) {
+                fitted = true
+                whenLaidOut { m.controller.setZoom(16.0); m.controller.setCenter(target) }
             }
         }
         m.invalidate()

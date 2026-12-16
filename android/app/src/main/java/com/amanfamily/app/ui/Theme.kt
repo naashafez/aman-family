@@ -65,24 +65,34 @@ private val Dark = darkColorScheme(
 private fun rubik(w: Int) = Font(R.font.rubik, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
 val Rubik = FontFamily(rubik(400), rubik(500), rubik(600), rubik(700), rubik(800))
 
-private fun style(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, spacing: Double = 0.0) =
-    TextStyle(fontFamily = Rubik, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = spacing.sp)
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+private fun kufi(w: Int) = Font(R.font.noto_kufi_arabic, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
+/** Noto Kufi Arabic: the family's chosen font for Arabic. */
+val Kufi = FontFamily(kufi(400), kufi(500), kufi(600), kufi(700), kufi(800))
 
-private val Type = Typography(
-    displaySmall = style(34, 42, FontWeight.ExtraBold),
-    headlineLarge = style(30, 38, FontWeight.Bold),
-    headlineMedium = style(26, 34, FontWeight.Bold),
-    headlineSmall = style(22, 30, FontWeight.Bold),
-    titleLarge = style(20, 28, FontWeight.SemiBold),
-    titleMedium = style(16, 24, FontWeight.SemiBold),
-    titleSmall = style(14, 20, FontWeight.SemiBold),
-    bodyLarge = style(16, 24),
-    bodyMedium = style(14, 21),
-    bodySmall = style(13, 19),
-    labelLarge = style(14, 20, FontWeight.SemiBold),
-    labelMedium = style(12, 16, FontWeight.Medium),
-    labelSmall = style(11, 16, FontWeight.Medium),
-)
+/** [lineScale] gives Kufi's taller letters room so marks above and below are never cut. */
+private fun typography(family: FontFamily, lineScale: Float): Typography {
+    fun style(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, spacing: Double = 0.0) =
+        TextStyle(fontFamily = family, fontSize = size.sp, lineHeight = (line * lineScale).sp, fontWeight = weight, letterSpacing = spacing.sp)
+    return Typography(
+        displaySmall = style(34, 42, FontWeight.ExtraBold),
+        headlineLarge = style(30, 38, FontWeight.Bold),
+        headlineMedium = style(26, 34, FontWeight.Bold),
+        headlineSmall = style(22, 30, FontWeight.Bold),
+        titleLarge = style(20, 28, FontWeight.SemiBold),
+        titleMedium = style(16, 24, FontWeight.SemiBold),
+        titleSmall = style(14, 20, FontWeight.SemiBold),
+        bodyLarge = style(16, 24),
+        bodyMedium = style(14, 21),
+        bodySmall = style(13, 19),
+        labelLarge = style(14, 20, FontWeight.SemiBold),
+        labelMedium = style(12, 16, FontWeight.Medium),
+        labelSmall = style(11, 16, FontWeight.Medium),
+    )
+}
+
+private val LatinType = typography(Rubik, 1f)
+private val ArabicType = typography(Kufi, 1.2f)
 
 private val AmanShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(20.dp),
@@ -91,7 +101,9 @@ private val AmanShapes = Shapes(
 
 @Composable
 fun AmanTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, typography = Type, shapes = AmanShapes, content = content)
+    val arabic = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "ar"
+    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, typography = if (arabic) ArabicType else LatinType,
+        shapes = AmanShapes, content = content)
 }
 
 /** Applies the language picked inside the app (Arabic, Turkish or English) with correct RTL. */

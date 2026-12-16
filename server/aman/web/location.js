@@ -60,17 +60,20 @@ const Loc = {
     this.layer.clearLayers();
     const pts = [];
     const rows = [];
+    let followAt = null;
     for (const p of r.points) {
       const d = await this.open(p);
       const name = (this.kids && this.kids[p.child_id]) || "";
       if (!d) { rows.push(this.row(p, name, null)); continue; }
       pts.push([d.lat, d.lon]);
+      if (this.follow === p.child_id) followAt = [d.lat, d.lon];
       L.circle([d.lat, d.lon], { radius: Math.min(d.acc || 0, 2000), color: "#0f766e", weight: 1, fillOpacity: 0.08 }).addTo(this.layer);
       this.pin(d.lat, d.lon, name + " · " + ago(p.created), p.reason === "sos" ? "#dc2626" : null).addTo(this.layer);
       rows.push(this.row(p, name, d));
     }
     if (this.listEl) this.listEl.replaceChildren(...(rows.length ? rows : [h("div", { class: "card muted" }, t("loc_none"))]));
-    if (fit && pts.length) this.map.fitBounds(pts, { maxZoom: 16, padding: [40, 40] });
+    if (followAt) this.map.setView(followAt, 17);
+    else if (fit && pts.length) this.map.fitBounds(pts, { maxZoom: 16, padding: [40, 40] });
   },
 
   row(p, name, d) {
@@ -87,7 +90,9 @@ const Loc = {
   },
 
   async locate(cid) {
+    this.follow = cid; // centre on this child now and when the fresh position arrives
     const r = await act(() => api("POST", "/location/locate", { child_id: cid }));
+    this.refresh(false);
     toast(r.devices ? t("loc_asked") : t("loc_offline"));
   },
 
@@ -162,7 +167,8 @@ const Loc = {
     this.histInfo.textContent = pts.length ? t("loc_points_n", { n: pts.length }) : t("loc_none_day");
     if (unreadable) this.histInfo.textContent += " · " + t("loc_unreadable_n", { n: unreadable });
     const all = pts.concat(this.zones.map(z => [z.lat, z.lon]));
-    if (fit && all.length) this.map.fitBounds(all, { maxZoom: 16, padding: [40, 40] });
+    if (last && (this.follow === this.cid || fit)) this.map.setView([last.d.lat, last.d.lon], fit && this.follow !== this.cid ? 16 : 17);
+    else if (fit && all.length) this.map.fitBounds(all, { maxZoom: 16, padding: [40, 40] });
   },
 
   /* ---- safe places */

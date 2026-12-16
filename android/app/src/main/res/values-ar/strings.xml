@@ -101,6 +101,8 @@
     <string name="used_of_limit">استُخدم %1$s من %2$s</string>
     <string name="lock_now">قفل الآن</string>
     <string name="unlock">فتح القفل</string>
+    <string name="bonus_15_short">15 دقيقة</string>
+    <string name="loc_center">أظهر طفلي</string>
     <string name="plus_15">+15 دقيقة</string>
     <string name="bonus_added">أُضيفت 15 دقيقة لليوم</string>
     <string name="locked_now">تم قفل الهاتف</string>
