@@ -387,6 +387,7 @@ private fun HealthRow(d: DeviceInfo) {
         }
         h.location?.let { item(it, R.string.perm_location_short) }
         h.battery?.let { Pill("🔋 $it%", MaterialTheme.colorScheme.outline) }
+        if (h.deviceOwner) Pill("🛡️ " + stringResource(R.string.owner_mode_on), MaterialTheme.colorScheme.tertiary)
     }
     if (h.accessibilityStalled) Text(stringResource(R.string.a11y_stalled_parent), style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.error)

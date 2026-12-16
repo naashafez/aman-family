@@ -1,5 +1,6 @@
 package com.amanfamily.app.ui.child
 
+import androidx.compose.material.icons.filled.Layers
 import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
@@ -122,6 +123,7 @@ fun SetupScreen(nav: NavHostController) {
     val admin = remember(tick) { Protection.adminOn(ctx) }
     val notif = remember(tick) { Protection.notificationsOn(ctx) }
     val battery = remember(tick) { Protection.batteryExempt(ctx) }
+    val overlayOk = remember(tick) { Settings.canDrawOverlays(ctx) }
     val locFg = remember(tick) { Locator.permitted(ctx) }
     val locAll = remember(tick) { locFg && Locator.background(ctx) }
     val strictDns = remember(tick) { Protection.privateDnsStrict(ctx) }
@@ -153,6 +155,11 @@ fun SetupScreen(nav: NavHostController) {
                 modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.open_app_info)) } }) else null) {
             Oem.returnWhen(ctx) { Protection.accessibilityOn(ctx) }
             if (!Oem.open(ctx, Oem.accessibilityIntents(ctx))) open(Protection.accessibilityIntent()) })
+        // Lets the app cover the phone at once if protection is ever switched off.
+        add(WizStep("overlay", Icons.Default.Layers, R.string.perm_overlay, R.string.perm_overlay_desc, R.string.how_overlay, overlayOk, false) {
+            Oem.returnWhen(ctx) { Settings.canDrawOverlays(ctx) }
+            open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + ctx.packageName)),
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)) })
         add(WizStep("battery", Icons.Default.BatterySaver, R.string.perm_battery, R.string.perm_battery_desc,
             when (brand) { Oem.Brand.XIAOMI -> R.string.how_battery_xiaomi; Oem.Brand.SAMSUNG -> R.string.how_battery_samsung
                 else -> R.string.how_battery }, battery, false) {

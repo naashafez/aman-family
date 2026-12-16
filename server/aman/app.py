@@ -1426,6 +1426,45 @@ def create_app(database_url: str | None = None) -> FastAPI:
                         "unread": unread})
         return {"conversations": out, "me": me.member}
 
+    def mark(db: DbSession, me: Me, conv: str, *, read: int = 0, delivered: int = 0) -> bool:
+        """Move this member's received / read marks forward. True when anything changed."""
+        delivered = max(delivered, read)
+        r = db.scalar(select(ChatRead).where(ChatRead.family_id == me.family_id, ChatRead.conv == conv,
+                                             ChatRead.member == me.member))
+        if not r:
+            r = ChatRead(family_id=me.family_id, conv=conv, member=me.member, seq=0, delivered=0)
+            db.add(r)
+        old = (r.seq or 0, r.delivered or 0)
+        r.seq = max(old[0], read)
+        r.delivered = max(old[1], delivered, r.seq)
+        return (r.seq, r.delivered) != old
+
+    def receipts(db: DbSession, family_id: str, conv: str) -> list[dict]:
+        """Who can receive this conversation, and how far each has received and read."""
+        members = conv_members(db, family_id, conv)
+        with_app = {k.member for k in live_keys(db, family_id, members)}
+        marks = {r.member: r for r in db.scalars(select(ChatRead).where(ChatRead.family_id == family_id,
+                                                                         ChatRead.conv == conv))}
+        names = {"acct:" + a.id: a.name for a in db.scalars(select(Account).join(
+            Membership, Membership.account_id == Account.id).where(Membership.family_id == family_id))}
+        names.update({"child:" + c.id: c.name for c in db.scalars(select(Child).where(Child.family_id == family_id))})
+        return [{"member": m, "name": names.get(m, ""),
+                 "delivered": max((marks[m].delivered or 0), marks[m].seq or 0) if m in marks else 0,
+                 "read": (marks[m].seq or 0) if m in marks else 0}
+                for m in members if m in with_app]
+
+    def tell_receipts(db: DbSession, family_id: str, conv: str) -> None:
+        keys, _ = peers_of(db, conv_members(db, family_id, conv))
+        try:
+            anyio.from_thread.run(hub.notify, keys, {"t": "chat_receipt", "conv": conv})
+        except Exception:  # noqa: BLE001 - best effort; apps also refresh when they open the chat
+            log.warning("receipt notice failed", exc_info=True)
+
+    @app.get("/v1/chat/receipts")
+    def chat_receipts(conv: str, me: Member, db: Db):
+        conv = conv_ok(db, me, conv)
+        return {"receipts": receipts(db, me.family_id, conv)}
+
     @app.get("/v1/chat/recipients")
     def chat_recipients(conv: str, me: Member, db: Db):
         conv = conv_ok(db, me, conv)
@@ -1443,7 +1482,12 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 q = q.where(ChatMessage.seq < before)
             rows = list(reversed(db.scalars(q.order_by(ChatMessage.seq.desc()).limit(min(limit, 200))).all()))
         ids = my_key_ids(db, me)
-        return {"messages": [message_json(m, ids) for m in rows]}
+        # Fetching messages means one of this member's apps has them: the senders get their second tick.
+        top = max((m.seq for m in rows if m.sender != me.member), default=0)
+        if top and mark(db, me, conv, delivered=top):
+            db.commit()
+            tell_receipts(db, me.family_id, conv)
+        return {"messages": [message_json(m, ids) for m in rows], "receipts": receipts(db, me.family_id, conv)}
 
     @app.post("/v1/chat/messages")
     def chat_send(body: ChatSend, me: Member, db: Db):
@@ -1471,12 +1515,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         db.flush()
         for f in files:
             f.message_id = m.id
-        read = db.scalar(select(ChatRead).where(ChatRead.family_id == me.family_id, ChatRead.conv == conv,
-                                                ChatRead.member == me.member))
-        if read:
-            read.seq = max(read.seq, m.seq)
-        else:
-            db.add(ChatRead(family_id=me.family_id, conv=conv, member=me.member, seq=m.seq))
+        mark(db, me, conv, read=m.seq)
         db.commit()
         hub_keys, tokens = peers_of(db, [x for x in members if x != me.member])
         own, _ = peers_of(db, [me.member])  # the sender's other apps
@@ -1504,13 +1543,17 @@ def create_app(database_url: str | None = None) -> FastAPI:
     @app.post("/v1/chat/read", status_code=204)
     def chat_read(body: ChatReadIn, me: Member, db: Db):
         conv_ok(db, me, body.conv)
-        r = db.scalar(select(ChatRead).where(ChatRead.family_id == me.family_id, ChatRead.conv == body.conv,
-                                             ChatRead.member == me.member))
-        if r:
-            r.seq = max(r.seq, body.seq)
-        else:
-            db.add(ChatRead(family_id=me.family_id, conv=body.conv, member=me.member, seq=body.seq))
-        db.commit()
+        if mark(db, me, body.conv, read=body.seq):
+            db.commit()
+            tell_receipts(db, me.family_id, body.conv)
+
+    @app.post("/v1/chat/delivered", status_code=204)
+    def chat_delivered(body: ChatReadIn, me: Member, db: Db):
+        """An app got a message without opening the chat (a notification): the sender gets the second tick."""
+        conv_ok(db, me, body.conv)
+        if mark(db, me, body.conv, delivered=body.seq):
+            db.commit()
+            tell_receipts(db, me.family_id, body.conv)
 
     @app.post("/v1/chat/files")
     async def chat_upload(request: Request, conv: str, authorization: Annotated[str | None, Header()] = None):

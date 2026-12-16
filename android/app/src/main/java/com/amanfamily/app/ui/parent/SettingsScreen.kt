@@ -99,6 +99,21 @@ fun SettingsScreen(nav: NavHostController) {
                     app.scope.launch { com.amanfamily.app.guard.EveningSummary.maybeSend(app, force = true) }
                 }) { Text(stringResource(R.string.summary_now)) }
             }
+            SectionCard(title = stringResource(R.string.owner_mode_title)) {
+                // The strongest protection Android offers: one command from a computer, once, on the child's phone.
+                val cmd = "adb shell dpm set-device-owner ${com.amanfamily.app.BuildConfig.APPLICATION_ID}/com.amanfamily.app.guard.AdminReceiver"
+                val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+                Text(stringResource(R.string.owner_mode_desc), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.owner_mode_steps), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(cmd, style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                        modifier = Modifier.fillMaxWidth())
+                }
+                androidx.compose.material3.TextButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(cmd)) }) {
+                    Text(stringResource(R.string.copy))
+                }
+            }
             SectionCard(title = stringResource(R.string.parent_pin)) {
                 Text(stringResource(R.string.parent_pin_desc), style = MaterialTheme.typography.bodyMedium)
                 Button(onClick = { pinDialog = true }) {

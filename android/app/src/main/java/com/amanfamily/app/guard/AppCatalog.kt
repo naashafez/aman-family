@@ -46,7 +46,7 @@ class AppCatalog(private val context: Context) {
     fun isCallApp(pkg: String): Boolean = pkg in CALL_APPS || pkg == dialerPackage || pkg.endsWith(".incallui")
     private val dialerPackage: String? get() =
         runCatching { context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage }.getOrNull()
-    fun isSettings(pkg: String): Boolean = pkg in SETTINGS || pkg in INSTALLERS
+    fun isSettings(pkg: String): Boolean = pkg in SETTINGS || pkg in INSTALLERS || pkg in GUARDED
     val launchers: Set<String> get() = essentialCache.intersect(homePackages())
 
     /** Apps a child can open from the launcher, excluding this app. */
@@ -111,6 +111,16 @@ class AppCatalog(private val context: Context) {
         )
         val SETTINGS = setOf("com.android.settings", "com.samsung.android.settings", "com.miui.securitycenter",
             "com.coloros.safecenter", "com.huawei.systemmanager", "com.oplus.safecenter")
+        /**
+         * Other places where a permission, battery rule or the app itself can be switched off: Android's
+         * permission manager, Digital Wellbeing ("pause app") and the phone makers' battery and cleaner apps.
+         * Only screens that name this app are closed; everything else in them keeps working.
+         */
+        val GUARDED = setOf("com.android.permissioncontroller", "com.google.android.permissioncontroller",
+            "com.google.android.apps.wellbeing", "com.samsung.android.wellbeing", "com.samsung.android.lool",
+            "com.samsung.android.sm", "com.samsung.android.sm_cn", "com.miui.powerkeeper", "com.miui.cleanmaster",
+            "com.miui.permcenter", "com.oplus.battery", "com.coloros.oppoguardelf", "com.coloros.phonemanager",
+            "com.transsion.phonemaster", "com.vivo.permissionmanager", "com.iqoo.secure", "com.hihonor.systemmanager")
         val INSTALLERS = setOf("com.android.packageinstaller", "com.google.android.packageinstaller",
             "com.samsung.android.packageinstaller", "com.miui.packageinstaller")
 

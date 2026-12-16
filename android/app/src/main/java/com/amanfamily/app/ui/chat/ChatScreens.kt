@@ -1,5 +1,11 @@
 package com.amanfamily.app.ui.chat
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Done
+import com.amanfamily.app.chat.Receipt
+import com.amanfamily.app.chat.tickOf
+import com.amanfamily.app.chat.Tick
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.FamilyRestroom
@@ -161,6 +167,9 @@ fun ChatScreen(nav: NavHostController, conv: String, isChild: Boolean, isParent:
     var sending by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<ChatMsg?>(null) }
+    var info by remember { mutableStateOf<ChatMsg?>(null) }
+    val allReceipts by Chat.receipts.collectAsState()
+    val receipts = allReceipts[conv].orEmpty()
     val list = rememberLazyListState()
     val lock = remember { Mutex() }
     val title = when {
@@ -254,7 +263,8 @@ fun ChatScreen(nav: NavHostController, conv: String, isChild: Boolean, isParent:
                         items(msgs, key = { it.id }) { m ->
                             val o = opened[m.id] ?: Opened(Opened.State.BROKEN)
                             val mine = m.sender == Chat.me
-                            Bubble(m, o, mine, onLongPress = { if (!m.deleted && (mine || isParent)) toDelete = m })
+                            Bubble(m, o, mine, if (mine && !m.deleted) tickOf(m.seq, m.sender, receipts) else null,
+                                onLongPress = { if (!m.deleted && (mine || isParent)) info = m })
                         }
                     }
                 }
@@ -288,6 +298,9 @@ fun ChatScreen(nav: NavHostController, conv: String, isChild: Boolean, isParent:
         }
     }
 
+    info?.let { m ->
+        MessageInfo(m, receipts, onDelete = { info = null; toDelete = m }, onDismiss = { info = null })
+    }
     toDelete?.let { m ->
         ConfirmDialog(stringResource(R.string.chat_delete), stringResource(R.string.chat_delete_q), stringResource(R.string.delete), onConfirm = {
             toDelete = null
@@ -309,7 +322,7 @@ private fun errorTextPlain(ctx: android.content.Context, e: Throwable): String =
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Bubble(m: ChatMsg, o: Opened, mine: Boolean, onLongPress: () -> Unit) {
+private fun Bubble(m: ChatMsg, o: Opened, mine: Boolean, tick: Tick?, onLongPress: () -> Unit) {
     val color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
     // a small "tail" corner on the sender's side, like modern messengers
     val shape = if (mine) RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp) else RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp)
@@ -333,11 +346,57 @@ private fun Bubble(m: ChatMsg, o: Opened, mine: Boolean, onLongPress: () -> Unit
                 Opened.State.BROKEN -> Text(stringResource(R.string.chat_broken), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(m.created * 1000)),
-                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.align(Alignment.End))
+            Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(m.created * 1000)),
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                tick?.let { Spacer(Modifier.size(4.dp)); TickIcon(it) }
+            }
         }
     }
+}
+
+private val ReadGreen = androidx.compose.ui.graphics.Color(0xFF16A34A)
+
+@Composable
+private fun TickIcon(t: Tick, size: androidx.compose.ui.unit.Dp = 16.dp) {
+    Icon(if (t == Tick.SENT) Icons.Default.Done else Icons.Default.DoneAll,
+        stringResource(when (t) { Tick.SENT -> R.string.chat_tick_sent; Tick.DELIVERED -> R.string.chat_tick_delivered; Tick.READ -> R.string.chat_tick_read }),
+        Modifier.size(size).semantics { contentDescription = "tick-" + t.name.lowercase() },
+        tint = if (t == Tick.READ) ReadGreen else MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** Who has this message and who has read it, like a messenger's "message info". */
+@Composable
+private fun MessageInfo(m: ChatMsg, receipts: List<Receipt>, onDelete: () -> Unit, onDismiss: () -> Unit) {
+    val others = receipts.filter { it.member != m.sender }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.chat_info)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (others.isEmpty()) Text(stringResource(R.string.chat_info_none), style = MaterialTheme.typography.bodyMedium)
+                others.forEach { r ->
+                    val t = when { r.read >= m.seq -> Tick.READ; r.delivered >= m.seq -> Tick.DELIVERED; else -> Tick.SENT }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics { contentDescription = "receipt-${r.name}" }) {
+                        TickIcon(t, 20.dp)
+                        Spacer(Modifier.size(10.dp))
+                        Column {
+                            Text(r.name.ifBlank { "—" }, style = MaterialTheme.typography.titleSmall)
+                            Text(stringResource(when (t) { Tick.READ -> R.string.chat_tick_read; Tick.DELIVERED -> R.string.chat_tick_delivered; Tick.SENT -> R.string.chat_tick_waiting }),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (t == Tick.READ) ReadGreen else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onDelete) {
+                Text(stringResource(R.string.chat_delete), color = MaterialTheme.colorScheme.error)
+            }
+        },
+    )
 }
 
 private val thumbLock = Mutex()

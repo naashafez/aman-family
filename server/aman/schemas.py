@@ -324,6 +324,7 @@ class HealthBody(Strict):
     call_screening: bool | None = None  # the app may screen calls from unknown numbers
     accessibility_stalled: bool = False  # on in Settings but stopped by the phone: switch it off and on
     last_error: str | None = Field(default=None, max_length=600)  # the app's last crash, for support
+    device_owner: bool = False  # maximum protection: Android itself keeps the app on and its permissions locked
 
 
 class DeviceEventBody(Strict):

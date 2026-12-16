@@ -260,6 +260,15 @@ async function api(m, p, body, tok) {
   await page.waitForSelector('.bubble.mine >> text=Dinner at 7 🍲');
   const got = JSON.parse(peer('wait', conv, 'Dinner at 7', '20'));
   if (got.from !== 'Sara' || got.files.length) throw new Error('phone could not read the message ' + JSON.stringify(got));
+  step('chat ticks: two when the phone has it, green when it was read');
+  await page.waitForSelector('.bubble.mine:has-text("Dinner at 7") [data-tick=delivered]', { timeout: 15000 });
+  const lastSeq = (await api('GET', `/v1/chat/messages?conv=${encodeURIComponent(conv)}`, null, dt)).messages.pop().seq;
+  await api('POST', '/v1/chat/read', { conv, seq: lastSeq }, dt);
+  await page.waitForSelector('.bubble.mine:has-text("Dinner at 7") [data-tick=read]', { timeout: 15000 });
+  await page.click('.bubble.mine:has-text("Dinner at 7") [data-tick=read]');
+  await page.waitForSelector('[data-chat-info] [data-receipt=Omar]');
+  await page.screenshot({ path: out + '/05c-chat-info.png' });
+  await page.click('[data-chat-info] button');
   const note = path.join(tmp, 'homework.pdf');
   fs.writeFileSync(note, Buffer.alloc(300000, 7));
   await page.fill('[data-chat-input]', 'your homework');

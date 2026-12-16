@@ -40,6 +40,7 @@ object Protection {
 
     /** Lets go of the uninstall guard so Android allows removing the app (used when the phone leaves the family). */
     fun releaseAdmin(c: Context) {
+        OwnerMode.release(c)  // maximum protection first: an owner app cannot drop its admin rights
         runCatching { if (adminOn(c)) c.getSystemService(DevicePolicyManager::class.java).removeActiveAdmin(adminComponent(c)) }
     }
 
@@ -74,6 +75,7 @@ object Protection {
         timezone = TimeZone.getDefault().id,
         location = com.amanfamily.app.location.Locator.permitted(c) && com.amanfamily.app.location.Locator.background(c),
         callScreening = if (CallScreener.available(c)) CallScreener.held(c) else null,
+        deviceOwner = OwnerMode.active(c),
     )
 
     // ---- intents for the setup wizard

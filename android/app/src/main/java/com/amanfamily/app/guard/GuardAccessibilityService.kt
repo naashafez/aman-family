@@ -47,6 +47,8 @@ class GuardAccessibilityService : AccessibilityService() {
         overlay = LockOverlay(this)
         running = true
         current = this
+        app.prefs.guardEverOn = true
+        OwnerMode.apply(this)
         runCatching { registerReceiver(shutdown, android.content.IntentFilter(Intent.ACTION_SHUTDOWN)) }
         loop = scope.launch {
             var tick = 0
@@ -85,7 +87,15 @@ class GuardAccessibilityService : AccessibilityService() {
             return
         }
         if (guard.catalog.isSettings(pkg)) {
-            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || pkg in AppCatalog.INSTALLERS) protectSettings(pkg)
+            // Android's own "allow?" questions from this app must stay usable.
+            if (event.className?.toString()?.contains("GrantPermissions") == true) return
+            // Settings pages often open inside the same screen (no new window): look again when the content
+            // changes, at most a few times a second, so a toggle for this app is never reachable.
+            val now = android.os.SystemClock.uptimeMillis()
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || now - lastSettingsCheck > 350) {
+                lastSettingsCheck = now
+                protectSettings(pkg)
+            }
             return
         }
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) check(pkg)
@@ -133,6 +143,8 @@ class GuardAccessibilityService : AccessibilityService() {
      * installer that mention this app (app info, accessibility toggle, device admin, uninstall)
      * are closed unless a guardian unlocked the device with the PIN.
      */
+    private var lastSettingsCheck = 0L
+
     private fun protectSettings(pkg: String) {
         val p = guard.policy ?: return
         if (!p.uninstallProtection) return

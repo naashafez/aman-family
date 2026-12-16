@@ -564,6 +564,41 @@ echo "the app updated itself ($AFTER)"
 adb shell am start -W -n $PKG/com.amanfamily.app.MainActivity >/dev/null 2>&1 || true
 sleep 3
 
+echo "== protection switched off: the phone is covered until it is switched back on"
+adb shell appops set $PKG SYSTEM_ALERT_WINDOW allow || true
+A11Y=$(adb shell settings get secure enabled_accessibility_services | tr -d '\r')
+adb shell settings put secure enabled_accessibility_services com.example/.None
+COVERED=no
+for i in $(seq 1 30); do
+  if adb shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -2 | grep -q ProtectionOffActivity; then COVERED=yes; break; fi
+  sleep 2
+done
+shot 15-protection-off
+adb shell settings put secure enabled_accessibility_services "$A11Y"
+[ "$COVERED" = yes ] || fail "switching protection off did not cover the phone"
+GONE=no
+for i in $(seq 1 30); do
+  if ! adb shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -2 | grep -q ProtectionOffActivity; then GONE=yes; break; fi
+  sleep 1
+done
+[ "$GONE" = yes ] || fail "the cover stayed after protection came back"
+echo "protection-off cover shown and lifted"
+
+echo "== maximum protection: as device owner the app cannot be uninstalled and the clock is locked"
+adb shell dpm set-device-owner $PKG/com.amanfamily.app.guard.AdminReceiver || fail "could not make the app device owner"
+set_day_limits "None"   # any rule change makes the phone sync and apply its safeguards
+LOCKED=no
+for i in $(seq 1 30); do
+  if adb shell dumpsys device_policy | grep -q "no_config_date_time"; then LOCKED=yes; break; fi
+  sleep 2
+done
+[ "$LOCKED" = yes ] || { adb shell dumpsys device_policy | head -60; fail "device-owner safeguards were not applied"; }
+UN=$(adb shell pm uninstall $PKG 2>&1 || true)
+echo "uninstall attempt: $UN"
+echo "$UN" | grep -q "DELETE_FAILED" || fail "the app could be uninstalled under maximum protection"
+adb shell pm list packages | grep -q "$PKG" || fail "the app is gone"
+echo "maximum protection holds"
+
 echo "== no crashes"
 # adb sometimes drops the emulator for a moment after the update installed: wait for it and read again
 for i in 1 2 3; do adb logcat -d > "$OUT/logcat.txt" && break; sleep 3; adb wait-for-device || true; done

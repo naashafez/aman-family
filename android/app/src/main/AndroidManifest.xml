@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Voice and video calls between the parent and the child (asked only when a call starts). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -95,6 +96,9 @@
         <activity android:name=".guard.FindActivity" android:exported="false" android:showWhenLocked="true"
             android:turnScreenOn="true" android:excludeFromRecents="true" android:launchMode="singleTop"
             android:taskAffinity="com.amanfamily.find" />
+        <activity android:name=".guard.ProtectionOffActivity" android:exported="false" android:showWhenLocked="true"
+            android:turnScreenOn="true" android:excludeFromRecents="true" android:launchMode="singleTask"
+            android:taskAffinity="com.amanfamily.watch" />
         <receiver android:name=".guard.AppDecisionReceiver" android:exported="false" />
         <receiver
             android:name=".call.CallActionReceiver"

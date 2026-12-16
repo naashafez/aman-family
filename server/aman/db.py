@@ -299,7 +299,7 @@ class ChatFile(Base):
 
 
 class ChatRead(Base):
-    """How far each member has read in a conversation, for unread badges."""
+    """How far each member has received and read in a conversation: unread badges and message ticks."""
     __tablename__ = "chat_reads"
     __table_args__ = (UniqueConstraint("family_id", "conv", "member"),)
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
@@ -307,6 +307,7 @@ class ChatRead(Base):
     conv: Mapped[str] = mapped_column(String(48))
     member: Mapped[str] = mapped_column(String(48))
     seq: Mapped[int] = mapped_column(BigInteger, default=0)
+    delivered: Mapped[int] = mapped_column(BigInteger, default=0)  # highest message one of their apps fetched
 
 
 class LocationPoint(Base):
@@ -373,6 +374,7 @@ ADDED_COLUMNS: list[tuple[str, str, str]] = [
     ("devices", "offline_alerted", "INTEGER DEFAULT 0"),
     ("families", "report_week", "VARCHAR(10) DEFAULT ''"),
     ("children", "photo", "INTEGER DEFAULT 0"),
+    ("chat_reads", "delivered", "BIGINT DEFAULT 0"),
 ]
 
 

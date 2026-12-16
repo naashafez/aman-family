@@ -1,5 +1,7 @@
 package com.amanfamily.app.chat
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.update
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -90,7 +92,23 @@ data class ChatConv(
 @Serializable data class ChatConvs(val conversations: List<ChatConv>, val me: String)
 @Serializable data class ChatRecipient(@SerialName("key_id") val keyId: String, val member: String, @SerialName("public_key") val publicKey: String)
 @Serializable private data class Recipients(val keys: List<ChatRecipient>)
-@Serializable private data class Messages(val messages: List<ChatMsg>)
+@Serializable private data class Messages(val messages: List<ChatMsg>, val receipts: List<Receipt>? = null)
+/** How far one member of a conversation has received and read it (message ticks). */
+@Serializable data class Receipt(val member: String, val name: String = "", val delivered: Long = 0, val read: Long = 0)
+@Serializable private data class Receipts(val receipts: List<Receipt>)
+
+/** One tick: sent; two: every other member's app has it; two green: everyone read it. */
+enum class Tick { SENT, DELIVERED, READ }
+
+fun tickOf(seq: Long, sender: String, receipts: List<Receipt>): Tick {
+    val others = receipts.filter { it.member != sender }
+    return when {
+        others.isEmpty() -> Tick.SENT
+        others.all { it.read >= seq } -> Tick.READ
+        others.all { it.delivered >= seq } -> Tick.DELIVERED
+        else -> Tick.SENT
+    }
+}
 @Serializable private data class KeyId(@SerialName("key_id") val keyId: String)
 @Serializable private data class Uploaded(val id: String)
 @Serializable private data class KeyIn(@SerialName("public_key") val publicKey: String)
@@ -129,6 +147,8 @@ object Chat {
         private set
     private val _notices = MutableSharedFlow<Notice>(extraBufferCapacity = 32)
     val notices: SharedFlow<Notice> = _notices
+    private val _receipts = MutableStateFlow<Map<String, List<Receipt>>>(emptyMap())
+    val receipts: StateFlow<Map<String, List<Receipt>>> = _receipts
     private val _unread = MutableStateFlow(0)
     val unread: StateFlow<Int> = _unread
 
@@ -216,7 +236,21 @@ object Chat {
 
     suspend fun messages(conv: String, after: Long = 0, before: Long = 0): List<ChatMsg> {
         val extra = if (after > 0) "&after=$after" else if (before > 0) "&before=$before" else ""
-        return AmanJson.decodeFromString<Messages>(api().raw("GET", "/v1/chat/messages?conv=${q(conv)}$extra")).messages
+        val r = AmanJson.decodeFromString<Messages>(api().raw("GET", "/v1/chat/messages?conv=${q(conv)}$extra"))
+        r.receipts?.let { rec -> _receipts.update { it + (conv to rec) } }
+        return r.messages
+    }
+
+    suspend fun loadReceipts(conv: String) {
+        runCatching {
+            val rec = AmanJson.decodeFromString<Receipts>(api().raw("GET", "/v1/chat/receipts?conv=${q(conv)}")).receipts
+            _receipts.update { it + (conv to rec) }
+        }
+    }
+
+    /** The hub says someone received or read messages in [conv]. */
+    fun onReceipt(conv: String) {
+        if (::app.isInitialized && activeConv == conv) app.scope.launch { loadReceipts(conv) }
     }
 
     suspend fun open(m: ChatMsg): Opened {
@@ -356,6 +390,13 @@ object Chat {
         init(context)
         _notices.tryEmit(n)
         if (n.deleted != null || n.sender == me || (me.isEmpty() && n.sender.isEmpty())) return
+        // Tell the sender this phone has the message (their second tick), even before it is opened.
+        if (activeConv != n.conv) app.scope.launch {
+            runCatching {
+                if (n.seq > 0) api().raw("POST", "/v1/chat/delivered", AmanJson.encodeToString(ReadIn(n.conv, n.seq)))
+                else messages(n.conv)  // a push carries no number: fetching marks the newest as received
+            }
+        }
         if (activeConv == n.conv) return
         _unread.value = _unread.value + 1
         notify(context, n)

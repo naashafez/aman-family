@@ -54,6 +54,19 @@ class LinkService : Service() {
                     androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
             }
         }
+        if (app.prefs.role == Role.CHILD && watching == null) {
+            // Protection switched off: cover the phone within seconds, and again whenever the screen comes on.
+            watching = scope.launch {
+                while (isActive) { runCatching { com.amanfamily.app.guard.ProtectionWatch.check(app) }; delay(8_000) }
+            }
+            screen = object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: Context, i: Intent) { runCatching { com.amanfamily.app.guard.ProtectionWatch.check(app) } }
+            }.also {
+                androidx.core.content.ContextCompat.registerReceiver(this, it,
+                    android.content.IntentFilter(Intent.ACTION_USER_PRESENT).apply { addAction(Intent.ACTION_SCREEN_ON) },
+                    androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+            }
+        }
         if (!looping) {
             looping = true
             scope.launch {
@@ -66,6 +79,7 @@ class LinkService : Service() {
                     if (app.prefs.role == Role.CHILD && tick % 5 == 0 && !com.amanfamily.app.guard.GuardAccessibilityService.running)
                         runCatching { com.amanfamily.app.guard.DeviceSync.get(app).sync() }
                     if (app.prefs.role == Role.CHILD) runCatching { com.amanfamily.app.guard.TimeLeft.refresh(app) }
+                    if (app.prefs.role == Role.CHILD && tick % 10 == 0) runCatching { com.amanfamily.app.guard.OwnerMode.apply(app) }
                     if (app.prefs.role == Role.PARENT && tick % 5 == 0)
                         runCatching { com.amanfamily.app.guard.EveningSummary.maybeSend(app) }
                     tick++
@@ -78,6 +92,8 @@ class LinkService : Service() {
 
     private var looping = false
     private var packages: android.content.BroadcastReceiver? = null
+    private var screen: android.content.BroadcastReceiver? = null
+    private var watching: kotlinx.coroutines.Job? = null
 
     private fun notification(): Notification {
         val nm = getSystemService(NotificationManager::class.java)
@@ -96,6 +112,7 @@ class LinkService : Service() {
 
     override fun onDestroy() {
         packages?.let { runCatching { unregisterReceiver(it) } }; packages = null
+        screen?.let { runCatching { unregisterReceiver(it) } }; screen = null
         running = false
         scope.cancel()
         super.onDestroy()

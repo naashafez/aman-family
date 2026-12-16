@@ -35,6 +35,9 @@ const Call = {
       case "chat":
         if (typeof Chat !== "undefined") Chat.onNotice(m);
         break;
+      case "chat_receipt":
+        if (typeof Chat !== "undefined") Chat.onReceipt(m);
+        break;
       case "location":
         if (typeof Loc !== "undefined") Loc.onNotice(m);
         break;

@@ -175,6 +175,10 @@ class CallActivity : ComponentActivity() {
                             SmallButton(if (s.muted) Icons.Default.MicOff else Icons.Default.Mic, stringResource(R.string.call_mute), s.muted) { Calls.toggleMute() }
                             SmallButton(if (s.speaker) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
                                 stringResource(R.string.call_speaker), s.speaker) { Calls.toggleSpeaker() }
+                            if (s.mode == "watch" && s.outgoing) {
+                                SmallButton(Icons.Default.Cameraswitch,
+                                    stringResource(if (s.remoteBack) R.string.watch_use_front else R.string.watch_use_back), false) { Calls.remoteCamera(!s.remoteBack) }
+                            }
                             if (s.video && !s.oneWay) {
                                 SmallButton(if (s.cameraOn) Icons.Default.Videocam else Icons.Default.VideocamOff,
                                     stringResource(R.string.call_camera), !s.cameraOn) { Calls.toggleCamera() }

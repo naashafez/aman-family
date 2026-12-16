@@ -15,5 +15,6 @@ class BootReceiver : BroadcastReceiver() {
         SyncWorker.schedule(app)
         com.amanfamily.app.call.LinkService.start(app) // calls and messages keep arriving after a restart
         if (app.prefs.role == Role.CHILD && app.prefs.vpnWanted) DnsVpnService.start(app)
+        if (app.prefs.role == Role.CHILD) { runCatching { OwnerMode.apply(app) }; ProtectionWatch.check(app) }
     }
 }

@@ -137,3 +137,9 @@ button.link{border:0;background:none;padding:0 4px;color:var(--muted);cursor:poi
 .stats > div { background: var(--bg, #F6F5FB); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 2px; }
 .stats b { font-size: 1.15rem; }
 .call .notice{margin-top:10px;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.14);color:#fff;max-width:420px;text-align:center}
+
+.tick{font-size:12px;font-weight:700;color:var(--muted);padding:0 2px}
+.when .tick{letter-spacing:-2px}
+.tick.read{color:#16a34a}
+dialog[data-chat-info]{min-width:280px;border:none}
+dialog[data-chat-info] .row{padding:6px 0}

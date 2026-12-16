@@ -100,13 +100,46 @@ const ChatCrypto = {
 };
 
 const Chat = {
-  conv: null, msgs: [], list: null, me: null, urls: [], plain: new Map(), files: new Map(), unread: 0, busy: Promise.resolve(),
+  conv: null, msgs: [], list: null, me: null, receipts: [], urls: [], plain: new Map(), files: new Map(), unread: 0, busy: Promise.resolve(),
   MAX: 50 * 1024 * 1024,
 
   /** A live notice from the WebSocket hub ({t:"chat", conv, seq, from, deleted?}). */
   onNotice(m) {
     if (this.conv === m.conv && document.body.contains(this.list)) { this.refresh(m.deleted); return; }
-    if (!m.deleted && m.sender !== this.me) { toast(t("chat_new_from", { name: m.from || "" })); this.badge(); }
+    if (!m.deleted && m.sender !== this.me) {
+      toast(t("chat_new_from", { name: m.from || "" })); this.badge();
+      if (m.seq) api("POST", "/chat/delivered", { conv: m.conv, seq: m.seq }).catch(() => {});  // the sender's second tick
+    }
+  },
+
+  /** Someone received or read messages ({t:"chat_receipt", conv}). */
+  async onReceipt(m) {
+    if (this.conv !== m.conv || !document.body.contains(this.list)) return;
+    try { this.receipts = (await api("GET", `/chat/receipts?conv=${encodeURIComponent(m.conv)}`)).receipts; } catch (_) { return; }
+    await this.draw(true);
+  },
+
+  /** One tick: sent; two: everyone's app has it; two green: everyone read it. */
+  tick(m) {
+    const others = this.receipts.filter(r => r.member !== m.sender);
+    if (!others.length) return "sent";
+    if (others.every(r => r.read >= m.seq)) return "read";
+    if (others.every(r => r.delivered >= m.seq)) return "delivered";
+    return "sent";
+  },
+
+  info(m) {
+    const others = this.receipts.filter(r => r.member !== m.sender);
+    const rows = others.length ? others.map(r => {
+      const st = r.read >= m.seq ? "read" : r.delivered >= m.seq ? "delivered" : "waiting";
+      return h("div", { class: "row between", "data-receipt": r.name },
+        h("strong", null, r.name || "—"),
+        h("span", { class: "tick " + st }, (st === "waiting" ? "✓ " : "✓✓ ") + t("chat_tick_" + st)));
+    }) : [h("p", { class: "muted" }, t("chat_info_none"))];
+    const dlg = h("dialog", { class: "card", "data-chat-info": "" }, h("h2", null, t("chat_info")), ...rows,
+      h("div", { class: "row", style: "margin-top:12px" }, h("button", { onclick: () => { dlg.close(); dlg.remove(); } }, t("ok"))));
+    document.body.append(dlg);
+    dlg.showModal();
   },
 
   async badge() {
@@ -201,6 +234,7 @@ const Chat = {
     if (deletedId) { const m = this.msgs.find(x => x.id === deletedId); if (m) { m.deleted = true; m.body = null; } }
     const r = await api("GET", `/chat/messages?conv=${encodeURIComponent(conv)}${last ? "&after=" + last : ""}`);
     if (conv !== this.conv) return;
+    if (r.receipts) this.receipts = r.receipts;
     const have = new Set(this.msgs.map(m => m.id));
     this.msgs.push(...r.messages.filter(m => !have.has(m.id)));
     await this.draw();
@@ -239,7 +273,10 @@ const Chat = {
         if (p.text) parts.push(h("div", { class: "txt", dir: "auto" }, p.text));
         for (const f of p.files || []) parts.push(this.attachment(f));
       } else parts.push(h("div", { class: "muted" }, t("chat_" + p.state)));
+      const tk = mine && !m.deleted ? this.tick(m) : null;
       parts.push(h("div", { class: "when" }, new Date(m.created * 1000).toLocaleString(LANG, { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" }),
+        tk ? h("button", { class: "link tick " + tk, "data-tick": tk, title: t("chat_tick_" + tk), onclick: () => this.info(m) }, tk === "sent" ? "✓" : "✓✓") : null,
+        !mine && !m.deleted && ME_ROLE_PARENT ? h("button", { class: "link", title: t("chat_info"), onclick: () => this.info(m) }, "ⓘ") : null,
         !m.deleted && (mine || ME_ROLE_PARENT) ? h("button", { class: "link", title: t("chat_delete"), onclick: () => this.remove(m) }, "✕") : null));
       nodes.push(h("div", { class: "bubble" + (mine ? " mine" : ""), "data-msg": m.id, "data-state": p.state }, parts));
     }

@@ -114,6 +114,11 @@ class Prefs(context: Context) {
         get() = sp.getStringSet("manual_steps", emptySet()) ?: emptySet()
         set(v) = sp.edit { putStringSet("manual_steps", v) }
 
+    /** The protection service ran at least once on this phone (from then on, switching it off covers the phone). */
+    var guardEverOn: Boolean
+        get() = sp.getBoolean("guard_ever_on", false)
+        set(v) = sp.edit { putBoolean("guard_ever_on", v) }
+
     var setupUntil: Long
         get() = sp.getLong("setup_until", 0)
         set(v) = sp.edit { putLong("setup_until", v) }

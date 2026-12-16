@@ -77,6 +77,8 @@ data class CallState(
     val ringing: Boolean = false,
     /** Caller side: how many of the other side's phones were connected when we called (-1 = not known yet). */
     val reach: Int = -1,
+    /** Watching: which of the child's cameras the parent asked for. */
+    val remoteBack: Boolean = true,
 ) {
     val oneWay: Boolean get() = mode != "call"
 }
@@ -233,6 +235,7 @@ object Calls {
                 com.amanfamily.app.chat.Chat.onNotice(app, com.amanfamily.app.chat.Notice(conv,
                     m["seq"]?.jsonPrimitive?.longOrNull ?: 0, s("from").orEmpty(), s("sender").orEmpty(), s("deleted")))
             }
+            "chat_receipt" -> s("conv")?.let { com.amanfamily.app.chat.Chat.onReceipt(it) }
             // A parent asks where the child is (child phone), or a new position arrived (parent phone).
             "update" -> scope.launch { com.amanfamily.app.update.Updater.auto(app, askedByParent = true) }
             "find" -> if (app.prefs.role == Role.CHILD) com.amanfamily.app.guard.FindPhone.start(app)
@@ -276,6 +279,11 @@ object Calls {
             }
             "signal" -> if (s.callId == s("call")) {
                 val data = m["data"] as? JsonObject ?: return
+                // The watching parent picks the front or back camera of this phone.
+                data["camera"]?.jsonPrimitive?.contentOrNull?.let { cam ->
+                    if (s.mode == "watch" && !s.outgoing) runCatching { engine?.useCamera(cam == "back") }
+                    return
+                }
                 runCatching { engine?.onSignal(data) }.onFailure { Log.w(TAG, "signal", it) }
             }
             "ended" -> if (s.callId == s("call")) finish(s("reason") ?: "hangup")
@@ -354,6 +362,15 @@ object Calls {
     }
 
     fun switchCamera() = scope.launch { engine?.switchCamera() }
+
+    /** Parent watching the child's camera: ask the child's phone for its front or back camera. */
+    fun remoteCamera(back: Boolean) = scope.launch {
+        val s = _state.value
+        val id = s.callId ?: return@launch
+        if (s.mode != "watch" || !s.outgoing) return@launch
+        send(msg("signal") { put("call", id); put("data", buildJsonObject { put("camera", if (back) "back" else "front") }) })
+        _state.update { it.copy(remoteBack = back) }
+    }
 
     private fun startEngine(video: Boolean) {
         engine?.close()

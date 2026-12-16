@@ -37,7 +37,10 @@ class DeviceSync(context: Context) {
             prefs.saveState(fresh)
             settlePending(fresh)
             runCatching { TimeLeft.refresh(app) }
-            if (old?.policyVersion != fresh.policyVersion) Log.i("AmanSync", "policy v${fresh.policyVersion}")
+            if (old?.policyVersion != fresh.policyVersion) {
+                Log.i("AmanSync", "policy v${fresh.policyVersion}")
+                runCatching { OwnerMode.apply(app) }
+            }
             notifyDecisions(old, fresh)
             app.scope.launch {
                 runCatching { com.amanfamily.app.chat.Chat.ensureKey() }  // so parents can seal safe places for this phone

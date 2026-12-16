@@ -57,6 +57,7 @@ class RtcEngine(
     private val audioTrack: AudioTrack
     private var videoSource: VideoSource? = null
     private var capturer: CameraVideoCapturer? = null
+    @Volatile private var usingBack = false
     private var textureHelper: SurfaceTextureHelper? = null
     var localVideo: VideoTrack? = null
         private set
@@ -113,6 +114,7 @@ class RtcEngine(
         val enumerator = Camera2Enumerator(context)
         val wanted: (String) -> Boolean = if (backCamera) enumerator::isBackFacing else enumerator::isFrontFacing
         val name = enumerator.deviceNames.firstOrNull(wanted) ?: enumerator.deviceNames.firstOrNull() ?: return
+        usingBack = enumerator.isBackFacing(name)
         val cap = enumerator.createCapturer(name, null) ?: return
         val helper = SurfaceTextureHelper.create("aman-camera", egl.eglBaseContext)
         val source = factory(context).createVideoSource(false)
@@ -186,7 +188,22 @@ class RtcEngine(
     // -------------------------------------------------------------- controls
     fun setMuted(muted: Boolean) { audioTrack.setEnabled(!muted) }
     fun setCameraOn(on: Boolean) { localVideo?.setEnabled(on) }
-    fun switchCamera() { capturer?.switchCamera(null) }
+    fun switchCamera() { capturer?.switchCamera(object : CameraVideoCapturer.CameraSwitchHandler {
+        override fun onCameraSwitchDone(front: Boolean) { usingBack = !front }
+        override fun onCameraSwitchError(error: String?) {}
+    }) }
+
+    /** Use the front or back camera (asked by the parent who watches). */
+    fun useCamera(back: Boolean) {
+        val cap = capturer ?: return
+        if (back == usingBack) return
+        val enumerator = Camera2Enumerator(context)
+        val name = enumerator.deviceNames.firstOrNull { if (back) enumerator.isBackFacing(it) else enumerator.isFrontFacing(it) } ?: return
+        cap.switchCamera(object : CameraVideoCapturer.CameraSwitchHandler {
+            override fun onCameraSwitchDone(front: Boolean) { usingBack = !front }
+            override fun onCameraSwitchError(error: String?) {}
+        }, name)
+    }
 
     @Suppress("DEPRECATION")
     fun setSpeaker(on: Boolean) { audio.isSpeakerphoneOn = on }

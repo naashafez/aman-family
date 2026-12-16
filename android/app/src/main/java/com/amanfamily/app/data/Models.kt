@@ -121,6 +121,8 @@ data class DeviceHealth(
     @SerialName("call_screening") val callScreening: Boolean? = null,
     @SerialName("accessibility_stalled") val accessibilityStalled: Boolean = false,
     @SerialName("last_error") val lastError: String? = null,
+    /** Maximum protection: this app is the phone's device owner. */
+    @SerialName("device_owner") val deviceOwner: Boolean = false,
 )
 
 @Serializable
