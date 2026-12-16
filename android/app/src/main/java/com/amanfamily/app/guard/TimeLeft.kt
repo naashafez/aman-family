@@ -18,8 +18,8 @@ import com.amanfamily.app.data.Role
  * status bar, and warns once a few minutes before the time runs out so nothing ends by surprise.
  */
 object TimeLeft {
-    private const val ID = 7310
-    private const val WARN_ID = 7311
+    private const val ID = 7330
+    private const val WARN_ID = 7331
     const val WARN_AT = 5
 
     @Volatile private var shown: String? = null

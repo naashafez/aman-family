@@ -89,7 +89,7 @@ data class CallState(
 object Calls {
     private const val TAG = "AmanCall"
     const val CHANNEL = "calls"
-    private const val NOTIFICATION_ID = 7301
+    private const val NOTIFICATION_ID = 7320  // must differ from LinkService (7301): a service notice cannot be cancelled
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
     private val http = OkHttpClient.Builder().pingInterval(15, TimeUnit.SECONDS).readTimeout(0, TimeUnit.MILLISECONDS).build()
@@ -291,13 +291,15 @@ object Calls {
     /** [to] is a child id (parent calling) or "parents" (child calling). */
     fun call(context: Context, to: String, name: String, video: Boolean, mode: String = "call") {
         ensureConnected(context)
+        // The call screen opens at once: switch to "calling" before it draws, so it never sees an idle state and closes.
+        val cur = _state.value
+        android.util.Log.i("AmanCall", "call to=$to mode=$mode phase=${cur.phase} ready=$ready")
+        if (cur.phase != Phase.IDLE && cur.phase != Phase.ENDED) return
+        val v = video || mode == "watch"
+        // Listening starts with our microphone off so the child's surroundings are heard, not us.
+        if (!_state.compareAndSet(cur, CallState(Phase.OUTGOING, null, name, v, speaker = mode != "call" || v, mode = mode,
+                outgoing = true, muted = mode == "listen", cameraOn = mode == "call"))) return
         scope.launch {
-            android.util.Log.i("AmanCall", "call to=$to mode=$mode phase=${_state.value.phase} ready=$ready")
-            if (_state.value.phase != Phase.IDLE && _state.value.phase != Phase.ENDED) return@launch
-            val v = video || mode == "watch"
-            // Listening starts with our microphone off so the child's surroundings are heard, not us.
-            _state.value = CallState(Phase.OUTGOING, null, name, v, speaker = mode != "call" || v, mode = mode, outgoing = true,
-                muted = mode == "listen", cameraOn = mode == "call")
             CallService.start(app, v && mode == "call")
             startRingback()
             val m = msg("call") { put("to", to); put("video", v); put("mode", mode) }
