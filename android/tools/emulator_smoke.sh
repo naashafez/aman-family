@@ -55,6 +55,29 @@ scroll_up() {
   sleep 1
 }
 
+# True when an element with this exact text or description is on screen now.
+on_screen() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb pull /sdcard/ui.xml "$OUT/ui-check.xml" >/dev/null 2>&1 || return 1
+  python3 - "$OUT/ui-check.xml" "$1" <<'PY'
+import sys, xml.etree.ElementTree as ET
+try:
+    nodes = list(ET.parse(sys.argv[1]).getroot().iter("node"))
+except Exception:
+    sys.exit(1)
+sys.exit(0 if any(sys.argv[2] in (n.get("text"), n.get("content-desc")) for n in nodes) else 1)
+PY
+}
+
+# Tap $1 until $2 shows (a tap can miss while a screen is still settling, as a person's can).
+tap_until() { # label next
+  for _ in 1 2 3; do
+    tap_text "$1"; sleep 2
+    on_screen "$2" && return 0
+  done
+  return 0  # the caller's own check reports what is missing
+}
+
 # Tap the centre of the first on-screen element whose text or description equals $1.
 tap_text() { # label [exact]  - "exact" never falls back to a substring match
   local label="$1" mode="${2:-}" tries=0
@@ -311,7 +334,14 @@ sleep 2
 adb shell am start -n $PKG/com.amanfamily.app.MainActivity >/dev/null
 sleep 3
 tap_text "Call" exact
-for i in $(seq 1 30); do grep -q DONE "$OUT/call2.log" && break; sleep 1; done
+for i in $(seq 1 30); do
+  grep -q DONE "$OUT/call2.log" && break
+  # no call screen after a few seconds: the tap landed while the home screen was still moving, tap again
+  if [ $i = 8 ] && ! adb shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -2 | grep -q CallActivity; then
+    echo "(tap again)"; tap_text "Call" exact
+  fi
+  sleep 1
+done
 shot 10-outgoing-call
 cat "$OUT/call2.log"
 grep -q "RING child" "$OUT/call2.log" || fail "the child's call never rang the parent"
@@ -345,7 +375,7 @@ CHATPEER="$(dirname "$0")/../../server/tools/chat_peer.py"
 PARENTKEY="$OUT/parent-chat.pem"
 adb shell am start -n $PKG/com.amanfamily.app.MainActivity >/dev/null
 sleep 3
-tap_text "Messages"
+tap_until "Messages" "My parents"
 tap_text "My parents" exact
 sleep 3
 python3 - "$OUT/dot.png" <<'PY'
