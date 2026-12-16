@@ -105,7 +105,7 @@ const Chat = {
 
   /** A live notice from the WebSocket hub ({t:"chat", conv, seq, from, deleted?}). */
   onNotice(m) {
-    if (this.conv === m.conv && document.body.contains(this.list)) { this.refresh(m.deleted); return; }
+    if (this.conv === m.conv && document.body.contains(this.list)) { this.refresh(m.deleted); this.loadScheduled(); return; }
     if (!m.deleted && m.sender !== this.me) {
       toast(t("chat_new_from", { name: m.from || "" })); this.badge();
       if (m.seq) api("POST", "/chat/delivered", { conv: m.conv, seq: m.seq }).catch(() => {});  // the sender's second tick
@@ -183,21 +183,25 @@ const Chat = {
     this.list = h("div", { class: "chat-list", "data-chat-list": conv });
     const text = h("textarea", { rows: 1, placeholder: t("chat_placeholder"), "data-chat-input": "", maxLength: 4000 });
     const file = h("input", { type: "file", multiple: true, hidden: true, "data-chat-file": "" });
+    // Camera on phones and tablets (a computer offers its file picker instead).
+    const cam = h("input", { type: "file", accept: "image/*,video/*", capture: "environment", hidden: true, "data-chat-camera": "" });
+    this.waitBar = h("button", { class: "ghost sched-bar", hidden: true, "data-chat-scheduled": "", onclick: () => this.showScheduled() });
     const status = h("div", { class: "muted chat-status" });
     const sendNow = async () => {
-      const files = [...file.files];
+      const files = [...file.files, ...cam.files];
       if (!text.value.trim() && !files.length) return;
       if (files.some(f => f.size > this.MAX - 64)) { toast(t("chat_too_large")); return; }
       sendBtn.disabled = true;
       try {
         await this.send(text.value.trim(), files, (n, total) => { status.textContent = t("chat_uploading", { n, total }); });
-        text.value = ""; file.value = "";
+        text.value = ""; file.value = ""; cam.value = "";
       } catch (e) { toast(errText(e)); }
       status.textContent = ""; sendBtn.disabled = false; text.focus();
     };
     const sendBtn = h("button", { class: "pri", onclick: sendNow, "data-chat-send": "" }, t("chat_send"));
     text.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendNow(); } });
     file.addEventListener("change", () => { if (file.files.length) sendNow(); });
+    cam.addEventListener("change", () => { if (cam.files.length) sendNow(); });
     render(shell("messages",
       h("div", { class: "row between chat-head" },
         h("div", { class: "row" },
@@ -211,13 +215,74 @@ const Chat = {
             onclick: () => Call.start(child.id, child.name, true) }, "🎥"),
           h("button", { class: "ghost", onclick: () => go("#/chat") }, t("nav_messages")))),
       h("p", { class: "muted" }, t("chat_e2e")),
+      this.waitBar,
       h("div", { class: "card chat" }, this.list,
         status,
         h("div", { class: "chat-compose" },
           h("button", { class: "ghost", title: t("chat_attach"), "aria-label": t("chat_attach"), onclick: () => file.click() }, "📎"),
-          file, text, sendBtn))));
+          h("button", { class: "ghost", title: t("chat_camera"), "aria-label": t("chat_camera"), onclick: () => cam.click() }, "📷"),
+          h("button", { class: "ghost", title: t("chat_schedule"), "aria-label": t("chat_schedule"), "data-chat-schedule": "",
+            onclick: () => this.scheduleDialog(text) }, "⏰"),
+          file, cam, text, sendBtn))));
     await this.refresh();
+    this.loadScheduled();
     text.focus();
+  },
+
+  /** Reminders a parent wrote to be sent later. */
+  async loadScheduled() {
+    const conv = this.conv;
+    let r;
+    try { r = await api("GET", "/chat/scheduled?conv=" + encodeURIComponent(conv)); } catch (_) { return; }
+    if (conv !== this.conv) return;
+    this.waiting = [];
+    for (const s of r.scheduled) this.waiting.push({ s, p: await this.open({ ...s, deleted: false }) });
+    this.waitBar.hidden = !this.waiting.length;
+    this.waitBar.textContent = "⏰ " + t("chat_scheduled_n", { n: this.waiting.length });
+  },
+
+  showScheduled() {
+    const fmt = s => new Date(s.send_at * 1000).toLocaleString(LANG, { dateStyle: "medium", timeStyle: "short" });
+    const dlg = h("dialog", { class: "card", "data-scheduled-list": "" }, h("h2", null, t("chat_scheduled_title")),
+      ...this.waiting.map(({ s, p }) => h("div", { class: "row between", style: "padding:6px 0" },
+        h("div", null, h("div", { class: "muted" }, fmt(s)), h("div", { dir: "auto" }, p.state === "ok" ? p.text : t("chat_unreadable"))),
+        h("button", { class: "bad", onclick: async () => {
+          try { await api("DELETE", "/chat/scheduled/" + s.id); } catch (e) { toast(errText(e)); }
+          dlg.close(); dlg.remove(); this.loadScheduled();
+        } }, t("cancel")))),
+      h("div", { class: "row", style: "margin-top:12px" }, h("button", { onclick: () => { dlg.close(); dlg.remove(); } }, t("ok"))));
+    document.body.append(dlg);
+    dlg.showModal();
+  },
+
+  scheduleDialog(textEl) {
+    const soon = new Date(Date.now() + 3600e3); soon.setMinutes(0, 0, 0);
+    const pad = n => String(n).padStart(2, "0");
+    const body = h("textarea", { rows: 3, maxLength: 4000, placeholder: t("chat_placeholder"), "data-schedule-text": "" });
+    body.value = textEl.value.trim();
+    const when = h("input", { type: "datetime-local", required: true, "data-schedule-at": "",
+      value: `${soon.getFullYear()}-${pad(soon.getMonth() + 1)}-${pad(soon.getDate())}T${pad(soon.getHours())}:00` });
+    const close = () => { dlg.close(); dlg.remove(); };
+    const dlg = h("dialog", { class: "card", "data-schedule-dialog": "" }, h("h2", null, t("chat_schedule")),
+      h("p", { class: "muted" }, t("chat_schedule_hint")), body, h("label", { class: "f" }, t("chat_schedule_time"), when),
+      h("div", { class: "row", style: "margin-top:12px" },
+        h("button", { class: "pri", "data-schedule-ok": "", onclick: async () => {
+          const at = Math.floor(new Date(when.value).getTime() / 1000);
+          if (!body.value.trim()) return;
+          if (!(at > Date.now() / 1000 + 30)) { toast(t("chat_schedule_past")); return; }
+          try {
+            await ChatCrypto.ensure();
+            const rec = (await api("GET", "/chat/recipients?conv=" + encodeURIComponent(this.conv))).keys;
+            const msg = await ChatCrypto.encrypt(this.conv, { text: body.value.trim(), files: [] }, rec);
+            msg.files = [];
+            await api("POST", "/chat/scheduled", { send_at: at, message: msg });
+            if (textEl.value.trim() === body.value.trim()) textEl.value = "";
+            close(); toast(t("chat_scheduled_ok")); this.loadScheduled();
+          } catch (e) { toast(errText(e)); }
+        } }, t("chat_schedule_ok")),
+        h("button", { onclick: close }, t("cancel"))));
+    document.body.append(dlg);
+    dlg.showModal();
   },
 
   cleanup() { this.urls.forEach(u => URL.revokeObjectURL(u)); this.urls = []; this.plain.clear(); this.files.clear(); },

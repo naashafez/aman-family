@@ -298,6 +298,24 @@ class ChatFile(Base):
     created: Mapped[int] = mapped_column(Integer, default=now)
 
 
+class ChatScheduled(Base):
+    """A message a parent wrote now to be delivered later (a reminder). Encrypted like any message: the
+    server keeps the ciphertext and the time, never the content, and publishes it when it is due."""
+    __tablename__ = "chat_scheduled"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    family_id: Mapped[str] = mapped_column(ForeignKey("families.id", ondelete="CASCADE"), index=True)
+    conv: Mapped[str] = mapped_column(String(48))
+    sender: Mapped[str] = mapped_column(String(48))
+    sender_name: Mapped[str] = mapped_column(String(80), default="")
+    owner: Mapped[str] = mapped_column(String(80))  # the app that wrote it (sess:<hash>)
+    sender_key: Mapped[str] = mapped_column(String(36), default="")
+    header: Mapped[str] = mapped_column(Text, default="{}")
+    body: Mapped[str] = mapped_column(Text, default="")
+    keys: Mapped[str] = mapped_column(Text, default="{}")
+    send_at: Mapped[int] = mapped_column(Integer, index=True)
+    created: Mapped[int] = mapped_column(Integer, default=now)
+
+
 class ChatRead(Base):
     """How far each member has received and read in a conversation: unread badges and message ticks."""
     __tablename__ = "chat_reads"

@@ -143,3 +143,6 @@ button.link{border:0;background:none;padding:0 4px;color:var(--muted);cursor:poi
 .tick.read{color:#16a34a}
 dialog[data-chat-info]{min-width:280px;border:none}
 dialog[data-chat-info] .row{padding:6px 0}
+.sched-bar{display:block;width:100%;text-align:start;margin-bottom:8px;background:var(--card)}
+.sched-bar[hidden]{display:none}
+dialog[data-schedule-dialog] textarea,dialog[data-schedule-dialog] input{width:100%}

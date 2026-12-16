@@ -28,7 +28,7 @@ from starlette.concurrency import run_in_threadpool
 from . import push
 from .calls import CallHub, ice_servers
 from .db import (
-    Account, ChatFile, ChatKey, ChatMessage, ChatRead, Child, LocationPoint, LocationZones, Device, Event, Family, Grant, Invite, Membership, PairingCode, Payment, Session,
+    Account, ChatFile, ChatKey, ChatMessage, ChatRead, ChatScheduled, Child, LocationPoint, LocationZones, Device, Event, Family, Grant, Invite, Membership, PairingCode, Payment, Session,
     Subscription, Task, Ticket, TicketMessage, TimeRequest, UnlockCode, UsageDay, make_engine, make_sessionmaker, new_id, now,
 )
 from .schemas import (
@@ -36,7 +36,7 @@ from .schemas import (
     AppsBody, BonusBody, ChildIn, ChildPatch, Decision, DeviceEventBody, HealthBody, JoinFamily,
     LockBody, Login, PairBody, PinBody, Policy, Profile, PushToken, Register, RequestIn, TaskDecision,
     TaskIn, TaskSubmit, UnlockBody, UsageBody, default_policy,
-    ChatKeyIn, ChatReadIn, ChatSend, LocateIn, LocationIn, ZonesIn, PointsBody, RedeemBody, AppDecision, FindIn, today_limit,
+    ChatKeyIn, ChatReadIn, ChatSend, LocateIn, LocationIn, ZonesIn, PointsBody, RedeemBody, AppDecision, FindIn, today_limit, ChatScheduleIn,
 )
 from .security import (
     RateLimiter, digest, hash_password, hash_pin, new_numeric_code, new_token, verify_password,
@@ -1212,10 +1212,19 @@ def create_app(database_url: str | None = None) -> FastAPI:
             except Exception:  # noqa: BLE001 - keep watching
                 pass
 
+    async def _schedule_loop():
+        while True:
+            await asyncio.sleep(20)
+            try:
+                await run_in_threadpool(app.state.publish_scheduled)
+            except Exception:  # noqa: BLE001 - keep sending
+                log.warning("scheduled messages failed", exc_info=True)
+
     @app.on_event("startup")
     async def _start_watchdog():
         if os.environ.get("AMAN_OFFLINE_WATCH", "1") != "0":
             app.state.offline_task = asyncio.create_task(_offline_loop())
+            app.state.schedule_task = asyncio.create_task(_schedule_loop())
     app.state.calls = hub
 
     @app.websocket("/v1/calls/ws")
@@ -1508,8 +1517,14 @@ def create_app(database_url: str | None = None) -> FastAPI:
             if not f or f.family_id != me.family_id or f.conv != conv or f.uploader != me.member or f.message_id:
                 fail("not_found", 404)
             files.append(f)
+        m = post_message(db, me, conv, sender.id, body.header.model_dump_json(), body.body, keys, files)
+        return message_json(m, {sender.id})
+
+    def post_message(db: DbSession, me: Me, conv: str, sender_key: str, header: str, body: str,
+                     keys: dict, files: list) -> ChatMessage:
+        members = conv_members(db, me.family_id, conv)
         m = ChatMessage(family_id=me.family_id, conv=conv, sender=me.member, sender_name=me.name,
-                        sender_key=sender.id, header=body.header.model_dump_json(), body=body.body,
+                        sender_key=sender_key, header=header, body=body,
                         keys=json.dumps(keys), files=json.dumps([f.id for f in files]))
         db.add(m)
         db.flush()
@@ -1521,7 +1536,84 @@ def create_app(database_url: str | None = None) -> FastAPI:
         own, _ = peers_of(db, [me.member])  # the sender's other apps
         notify(members, hub_keys + own, tokens,
                {"t": "chat", "conv": conv, "seq": m.seq, "from": me.name, "sender": me.member})
-        return message_json(m, {sender.id})
+        return m
+
+    # ------------------------------------------------------------ scheduled messages (reminders)
+    def scheduled_json(s: ChatScheduled, key_ids: set[str]) -> dict:
+        keys = loads(s.keys, {})
+        mine = next((keys[k] for k in key_ids if k in keys), None)
+        return {"id": s.id, "conv": s.conv, "send_at": s.send_at, "created": s.created, "sender": s.sender,
+                "sender_name": s.sender_name, "sender_key": s.sender_key, "header": loads(s.header, {}),
+                "body": s.body if mine else None, "key": mine, "deleted": False, "files": [], "seq": 0}
+
+    @app.post("/v1/chat/scheduled")
+    def chat_schedule(body: ChatScheduleIn, me: Member, db: Db):
+        if me.kind != "parent":
+            fail("forbidden", 403)
+        if not chat_limiter.allow(me.owner):
+            fail("rate_limited", 429)
+        if body.message.files:
+            fail("invalid_input", 422)  # reminders are text: attachments are linked when a message is sent
+        if not now() + 30 <= body.send_at <= now() + 366 * 86400:
+            fail("invalid_input", 422)
+        conv = conv_ok(db, me, body.message.conv)
+        sender = db.scalar(select(ChatKey).where(ChatKey.owner == me.owner))
+        if not sender:
+            fail("no_key", 409)
+        valid = {k.id for k in live_keys(db, me.family_id, conv_members(db, me.family_id, conv))}
+        keys = {k: w for k, w in body.message.keys.items() if k in valid}
+        if sender.id not in keys:
+            fail("invalid_input", 422)
+        if db.scalar(select(func.count()).select_from(ChatScheduled).where(ChatScheduled.family_id == me.family_id)) >= 200:
+            fail("too_many", 409)
+        s = ChatScheduled(family_id=me.family_id, conv=conv, sender=me.member, sender_name=me.name, owner=me.owner,
+                          sender_key=sender.id, header=body.message.header.model_dump_json(), body=body.message.body,
+                          keys=json.dumps(keys), send_at=body.send_at)
+        db.add(s)
+        db.commit()
+        return scheduled_json(s, {sender.id})
+
+    @app.get("/v1/chat/scheduled")
+    def chat_scheduled(conv: str, me: Member, db: Db):
+        if me.kind != "parent":
+            return {"scheduled": []}
+        conv = conv_ok(db, me, conv)
+        rows = db.scalars(select(ChatScheduled).where(ChatScheduled.family_id == me.family_id, ChatScheduled.conv == conv)
+                          .order_by(ChatScheduled.send_at)).all()
+        ids = my_key_ids(db, me)
+        return {"scheduled": [scheduled_json(s, ids) for s in rows]}
+
+    @app.delete("/v1/chat/scheduled/{sid}", status_code=204)
+    def chat_unschedule(sid: str, me: Member, db: Db):
+        s = db.get(ChatScheduled, sid)
+        if not s or s.family_id != me.family_id or me.kind != "parent":
+            fail("not_found", 404)
+        db.delete(s)
+        db.commit()
+
+    def publish_scheduled(at: int | None = None) -> int:
+        """Send every reminder that is due (also catches up after the server was down)."""
+        t = at or now()
+        done = 0
+        with Sessions() as db:
+            for s in db.scalars(select(ChatScheduled).where(ChatScheduled.send_at <= t).limit(200)).all():
+                fam = db.get(Family, s.family_id)
+                keys = loads(s.keys, {})
+                # Only apps that can still receive (a phone removed since then drops out).
+                valid = {k.id for k in live_keys(db, s.family_id, conv_members(db, s.family_id, s.conv))}
+                keys = {k: w for k, w in keys.items() if k in valid or k == s.sender_key}
+                conv_alive = s.conv == "family" or (db.get(Child, s.conv[6:]) is not None)
+                if fam and conv_alive and keys:
+                    sender = Me(s.family_id, s.sender, s.owner, s.sender_name, "parent", None, s.sender)
+                    db.delete(s)
+                    post_message(db, sender, s.conv, s.sender_key, s.header, s.body, keys, [])
+                    done += 1
+                else:
+                    db.delete(s)
+                    db.commit()
+        return done
+
+    app.state.publish_scheduled = publish_scheduled
 
     @app.delete("/v1/chat/messages/{mid}", status_code=204)
     def chat_delete(mid: str, me: Member, db: Db):
@@ -1617,7 +1709,9 @@ def create_app(database_url: str | None = None) -> FastAPI:
         mq = delete(ChatMessage).where(ChatMessage.family_id == family_id)
         kq = delete(ChatKey).where(ChatKey.family_id == family_id)
         rq = delete(ChatRead).where(ChatRead.family_id == family_id)
+        sq = delete(ChatScheduled).where(ChatScheduled.family_id == family_id)
         if child_id:
+            sq = sq.where(ChatScheduled.conv == "child:" + child_id)
             conv = "child:" + child_id
             fq = fq.where(ChatFile.conv == conv)
             mq = mq.where(ChatMessage.conv == conv)
@@ -1626,7 +1720,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         for f in db.scalars(fq):
             (files_dir() / f.id).unlink(missing_ok=True)
             db.delete(f)
-        for q in (mq, kq, rq):
+        for q in (mq, kq, rq, sq):
             db.execute(q)
         lq = delete(LocationPoint).where(LocationPoint.family_id == family_id)
         zq = delete(LocationZones).where(LocationZones.family_id == family_id)

@@ -269,6 +269,18 @@ async function api(m, p, body, tok) {
   await page.waitForSelector('[data-chat-info] [data-receipt=Omar]');
   await page.screenshot({ path: out + '/05c-chat-info.png' });
   await page.click('[data-chat-info] button');
+  step('scheduled message: a reminder waits, encrypted, until its time; it can be cancelled');
+  await page.click('[data-chat-schedule]');
+  await page.fill('[data-schedule-text]', 'Math lesson at 5 📚');
+  await page.click('[data-schedule-ok]');
+  await page.waitForSelector('[data-chat-scheduled]:not([hidden])');
+  const waitingNow = (await api('GET', `/v1/chat/scheduled?conv=${encodeURIComponent(conv)}`, null, await page.evaluate(() => localStorage.getItem('aman.token')))).scheduled;
+  if (waitingNow.length !== 1 || waitingNow[0].send_at < Date.now() / 1000) throw new Error('reminder not stored ' + JSON.stringify(waitingNow));
+  await page.click('[data-chat-scheduled]');
+  await page.waitForSelector('[data-scheduled-list] >> text=Math lesson at 5');
+  await page.screenshot({ path: out + '/05e-scheduled.png' });
+  await page.click('[data-scheduled-list] button.bad');
+  await page.waitForSelector('[data-chat-scheduled][hidden]', { state: 'attached' });
   const note = path.join(tmp, 'homework.pdf');
   fs.writeFileSync(note, Buffer.alloc(300000, 7));
   await page.fill('[data-chat-input]', 'your homework');

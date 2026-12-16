@@ -245,6 +245,17 @@
     <string name="owner_mode_desc">Android itself then keeps AMAN on the child\'s phone: it cannot be uninstalled or force-stopped, its permissions cannot be taken back, the clock cannot be changed and safe mode is off. Removing the phone from the family undoes it.</string>
     <string name="owner_mode_steps">Once, from a computer: 1) On the child\'s phone remove its accounts (Google, Xiaomi, Samsung) for a moment. 2) Turn on USB debugging. 3) Connect it and run the command below. 4) Add the accounts back.</string>
     <string name="copy">Copy</string>
+    <string name="chat_camera">Camera</string>
+    <string name="chat_camera_photo">Take a photo</string>
+    <string name="chat_camera_video">Record a video</string>
+    <string name="chat_schedule">Schedule a message</string>
+    <string name="chat_schedule_hint">It is sent automatically at the time you choose, like a reminder for a lesson or a task.</string>
+    <string name="chat_schedule_time">Time</string>
+    <string name="chat_schedule_past">Choose a time in the future</string>
+    <string name="chat_schedule_ok">Schedule</string>
+    <string name="chat_scheduled_ok">Scheduled ✓</string>
+    <string name="chat_scheduled_title">Scheduled messages</string>
+    <string name="chat_scheduled_n">%1$d scheduled messages</string>
     <string name="plus_15">+15 min</string>
     <string name="bonus_added">15 minutes added for today</string>
     <string name="locked_now">Phone locked</string>

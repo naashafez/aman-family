@@ -244,6 +244,17 @@
     <string name="owner_mode_desc">Android, AMAN\'ı çocuğun telefonunda kendisi korur: kaldırılamaz, durdurulamaz, izinleri geri alınamaz, saat değiştirilemez ve güvenli mod kapanır. Telefonu aileden çıkarmak bunu geri alır.</string>
     <string name="owner_mode_steps">Bir kez, bilgisayardan: 1) Çocuğun telefonundaki hesapları (Google, Xiaomi, Samsung) geçici olarak kaldır. 2) USB hata ayıklamayı aç. 3) Bağla ve aşağıdaki komutu çalıştır. 4) Hesapları geri ekle.</string>
     <string name="copy">Kopyala</string>
+    <string name="chat_camera">Kamera</string>
+    <string name="chat_camera_photo">Fotoğraf çek</string>
+    <string name="chat_camera_video">Video kaydet</string>
+    <string name="chat_schedule">Mesaj zamanla</string>
+    <string name="chat_schedule_hint">Seçtiğin zamanda kendiliğinden gönderilir; ders ya da görev hatırlatması gibi.</string>
+    <string name="chat_schedule_time">Saat</string>
+    <string name="chat_schedule_past">Gelecekte bir zaman seç</string>
+    <string name="chat_schedule_ok">Zamanla</string>
+    <string name="chat_scheduled_ok">Zamanlandı ✓</string>
+    <string name="chat_scheduled_title">Zamanlanmış mesajlar</string>
+    <string name="chat_scheduled_n">%1$d zamanlanmış mesaj</string>
     <string name="plus_15">+15 dk</string>
     <string name="bonus_added">Bugün için 15 dakika eklendi</string>
     <string name="locked_now">Telefon kilitlendi</string>

@@ -1,5 +1,7 @@
 package com.amanfamily.app.ui.chat
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.runtime.collectAsState
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Done
@@ -168,6 +170,14 @@ fun ChatScreen(nav: NavHostController, conv: String, isChild: Boolean, isParent:
     var menu by remember { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<ChatMsg?>(null) }
     var info by remember { mutableStateOf<ChatMsg?>(null) }
+    var camMenu by remember { mutableStateOf(false) }
+    var scheduling by remember { mutableStateOf(false) }
+    var showScheduled by remember { mutableStateOf(false) }
+    val waiting = remember { mutableStateListOf<Pair<com.amanfamily.app.chat.ScheduledMsg, Opened>>() }
+    suspend fun loadScheduled() {
+        if (!isParent) return
+        runCatching { Chat.scheduled(conv) }.onSuccess { waiting.clear(); waiting.addAll(it) }
+    }
     val allReceipts by Chat.receipts.collectAsState()
     val receipts = allReceipts[conv].orEmpty()
     val list = rememberLazyListState()
@@ -195,7 +205,7 @@ fun ChatScreen(nav: NavHostController, conv: String, isChild: Boolean, isParent:
         onDispose { if (Chat.activeConv == conv) Chat.activeConv = null }
     }
     // Publish this phone's key first so messages sent from now on can be opened here.
-    LaunchedEffect(conv) { runCatching { Chat.ensureKey() }; refresh() }
+    LaunchedEffect(conv) { runCatching { Chat.ensureKey() }; refresh(); loadScheduled() }
     LaunchedEffect(conv) {
         Chat.notices.collect { n ->
             if (n.conv != conv) return@collect
@@ -204,6 +214,7 @@ fun ChatScreen(nav: NavHostController, conv: String, isChild: Boolean, isParent:
                 if (i >= 0) { msgs[i] = msgs[i].copy(deleted = true); opened[id] = Opened(Opened.State.DELETED) }
             }
             refresh()
+            loadScheduled()
         }
     }
     LaunchedEffect(conv) { while (true) { kotlinx.coroutines.delay(20_000); refresh() } }  // safety net without live notices
@@ -232,6 +243,32 @@ fun ChatScreen(nav: NavHostController, conv: String, isChild: Boolean, isParent:
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) sendNow(uris.take(10))
     }
+    // Camera: take a photo or record a video right here and send it, like a messenger.
+    var shot by remember { mutableStateOf<Uri?>(null) }
+    val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val u = shot; if (ok && u != null) sendNow(listOf(u))
+    }
+    val takeVideo = rememberLauncherForActivityResult(ActivityResultContracts.CaptureVideo()) { ok ->
+        val u = shot; if (ok && u != null) sendNow(listOf(u))
+    }
+    var camVideo by remember { mutableStateOf(false) }
+    fun launchCamera(video: Boolean) {
+        val dir = java.io.File(ctx.cacheDir, "chat").apply { mkdirs() }
+        val f = java.io.File(dir, "camera-" + System.currentTimeMillis() + if (video) ".mp4" else ".jpg")
+        val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+        shot = u
+        runCatching { if (video) takeVideo.launch(u) else takePhoto.launch(u) }
+            .onFailure { Toast.makeText(ctx, R.string.err_unknown, Toast.LENGTH_SHORT).show() }
+    }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) launchCamera(camVideo)
+    }
+    fun camera(video: Boolean) {
+        camVideo = video
+        if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED) launchCamera(video)
+        else cameraPermission.launch(android.Manifest.permission.CAMERA)
+    }
 
     // Like a messenger: call the other side straight from the conversation.
     val callTarget: Pair<String, String>? = when {
@@ -252,6 +289,12 @@ fun ChatScreen(nav: NavHostController, conv: String, isChild: Boolean, isParent:
         }
     }) { mod ->
         Column(mod.fillMaxSize().imePadding()) {
+            if (waiting.isNotEmpty()) androidx.compose.material3.Surface(onClick = { showScheduled = true },
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "chat-scheduled" }) {
+                Text("⏰ " + stringResource(R.string.chat_scheduled_n, waiting.size), Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    style = MaterialTheme.typography.labelLarge)
+            }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     error != null -> ErrorState(errorText(error!!), { scope.launch { refresh() } })
@@ -286,6 +329,20 @@ fun ChatScreen(nav: NavHostController, conv: String, isChild: Boolean, isParent:
                             menu = false
                             pickFile.launch(arrayOf("*/*"))
                         })
+                        if (isParent) DropdownMenuItem(text = { Text("⏰ " + stringResource(R.string.chat_schedule)) }, onClick = {
+                            menu = false
+                            scheduling = true
+                        })
+                    }
+                }
+                Box {
+                    IconButton(onClick = { camMenu = true }, enabled = !sending,
+                        modifier = Modifier.semantics { contentDescription = "chat-camera" }) {
+                        Icon(Icons.Default.PhotoCamera, stringResource(R.string.chat_camera))
+                    }
+                    DropdownMenu(camMenu, { camMenu = false }) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.chat_camera_photo)) }, onClick = { camMenu = false; camera(false) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.chat_camera_video)) }, onClick = { camMenu = false; camera(true) })
                     }
                 }
                 OutlinedTextField(text, { if (it.length <= 4000) text = it }, Modifier.weight(1f).semantics { contentDescription = "chat-input" },
@@ -298,6 +355,38 @@ fun ChatScreen(nav: NavHostController, conv: String, isChild: Boolean, isParent:
         }
     }
 
+    val scheduledOk = stringResource(R.string.chat_scheduled_ok)
+    if (scheduling) ScheduleDialog(text, onDismiss = { scheduling = false }) { body, at ->
+        scheduling = false
+        scope.launch {
+            runCatching { Chat.schedule(conv, body, at) }
+                .onSuccess { if (body == text.trim()) text = ""; loadScheduled(); snack.showSnackbar(scheduledOk) }
+                .onFailure { snack.showSnackbar(errorTextPlain(ctx, it)) }
+        }
+    }
+    if (showScheduled) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { showScheduled = false },
+        title = { Text(stringResource(R.string.chat_scheduled_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                if (waiting.isEmpty()) Text(stringResource(R.string.chat_empty))
+                waiting.forEach { (s, o) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(s.sendAt * 1000)),
+                                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Text(if (o.state == Opened.State.OK) o.text else stringResource(R.string.chat_unreadable),
+                                style = MaterialTheme.typography.bodyMedium)
+                        }
+                        androidx.compose.material3.TextButton(onClick = {
+                            scope.launch { runCatching { Chat.unschedule(s.id) }; loadScheduled() }
+                        }) { Text(stringResource(R.string.cancel), color = MaterialTheme.colorScheme.error) }
+                    }
+                }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { showScheduled = false }) { Text(stringResource(R.string.ok)) } },
+    )
     info?.let { m ->
         MessageInfo(m, receipts, onDelete = { info = null; toDelete = m }, onDismiss = { info = null })
     }
@@ -452,4 +541,55 @@ private fun sizeText(n: Long): String = when {
     n >= 1024 * 1024 -> "%.1f MB".format(n / 1024.0 / 1024.0)
     n >= 1024 -> "${n / 1024} KB"
     else -> "$n B"
+}
+
+/** Write a reminder and pick the day and time it is sent. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun ScheduleDialog(initial: String, onDismiss: () -> Unit, onSchedule: (String, Long) -> Unit) {
+    var body by remember { mutableStateOf(initial.trim()) }
+    val start = remember { java.time.LocalDateTime.now().plusHours(1).withMinute(0).withSecond(0).withNano(0) }
+    var date by remember { mutableStateOf(start.toLocalDate()) }
+    var time by remember { mutableStateOf("%02d:%02d".format(start.hour, start.minute)) }
+    var pickDate by remember { mutableStateOf(false) }
+    val at = remember(date, time) {
+        val (hh, mm) = time.split(":").map { it.toInt() }
+        date.atTime(hh, mm).atZone(java.time.ZoneId.systemDefault()).toEpochSecond()
+    }
+    val future = at > System.currentTimeMillis() / 1000 + 30
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.chat_schedule)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.chat_schedule_hint), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(body, { if (it.length <= 4000) body = it }, Modifier.fillMaxWidth().semantics { contentDescription = "schedule-text" },
+                    placeholder = { Text(stringResource(R.string.chat_placeholder)) }, minLines = 2, maxLines = 5)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.OutlinedButton(onClick = { pickDate = true }, modifier = Modifier.weight(1f)) {
+                        Text(date.format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)))
+                    }
+                    com.amanfamily.app.ui.TimeField(stringResource(R.string.chat_schedule_time), time, { time = it }, Modifier.weight(1f))
+                }
+                if (!future) Text(stringResource(R.string.chat_schedule_past), color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = { onSchedule(body.trim(), at) }, enabled = body.isNotBlank() && future,
+                modifier = Modifier.semantics { contentDescription = "schedule-ok" }) { Text(stringResource(R.string.chat_schedule_ok)) }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+    if (pickDate) {
+        val state = androidx.compose.material3.rememberDatePickerState(
+            initialSelectedDateMillis = date.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli())
+        androidx.compose.material3.DatePickerDialog(onDismissRequest = { pickDate = false }, confirmButton = {
+            androidx.compose.material3.TextButton(onClick = {
+                state.selectedDateMillis?.let { date = java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneOffset.UTC).toLocalDate() }
+                pickDate = false
+            }) { Text(stringResource(R.string.ok)) }
+        }) { androidx.compose.material3.DatePicker(state) }
+    }
 }

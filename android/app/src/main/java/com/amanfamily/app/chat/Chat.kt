@@ -97,6 +97,14 @@ data class ChatConv(
 @Serializable data class Receipt(val member: String, val name: String = "", val delivered: Long = 0, val read: Long = 0)
 @Serializable private data class Receipts(val receipts: List<Receipt>)
 
+/** A reminder a parent wrote to be sent later (kept encrypted on the server until then). */
+@Serializable data class ScheduledMsg(
+    val id: String, val conv: String, @SerialName("send_at") val sendAt: Long, val created: Long = 0,
+    val sender: String = "", val header: ChatHeader? = null, val body: String? = null, val key: String? = null,
+) { fun asMsg() = ChatMsg(id, conv, 0, created, sender, header = header, body = body, key = key) }
+@Serializable private data class ScheduledList(val scheduled: List<ScheduledMsg>)
+@Serializable private data class ScheduleIn(@SerialName("send_at") val sendAt: Long, val message: SendIn)
+
 /** One tick: sent; two: every other member's app has it; two green: everyone read it. */
 enum class Tick { SENT, DELIVERED, READ }
 
@@ -315,6 +323,30 @@ object Chat {
         val bytes = context.contentResolver.openInputStream(o.uri)!!.use { it.readBytes() }
         return Triple(bytes, o.name, o.mime)
     }
+
+    /** Reminders waiting to be sent in [conv] (parents only), with their text. */
+    suspend fun scheduled(conv: String): List<Pair<ScheduledMsg, Opened>> {
+        val list = AmanJson.decodeFromString<ScheduledList>(api().raw("GET", "/v1/chat/scheduled?conv=${q(conv)}")).scheduled
+        return list.map { it to open(it.asMsg()) }
+    }
+
+    /** Encrypts [text] now for everyone in [conv]; the server sends it at [atEpochSec]. */
+    suspend fun schedule(conv: String, text: String, atEpochSec: Long) = withContext(Dispatchers.IO) {
+        ensureKey()
+        val payload = AmanJson.encodeToString(ChatPayload(text, emptyList()))
+        suspend fun attempt() {
+            val rec = AmanJson.decodeFromString<Recipients>(api().raw("GET", "/v1/chat/recipients?conv=${q(conv)}")).keys
+            val sealed = ChatCrypto.encrypt(conv, payload, rec.associate { it.keyId to it.publicKey })
+            api().raw("POST", "/v1/chat/scheduled", AmanJson.encodeToString(ScheduleIn(atEpochSec,
+                SendIn(conv, ChatHeader(1, sealed.eph, sealed.iv), sealed.body, sealed.keys, emptyList()))))
+        }
+        try { attempt() } catch (e: ApiException) {
+            if (e.code != "no_key") throw e
+            sp().edit { remove("key_id") }; ensureKey(); attempt()
+        }
+    }
+
+    suspend fun unschedule(id: String) { api().raw("DELETE", "/v1/chat/scheduled/$id") }
 
     /** Encrypts and sends a message with optional attachments. */
     suspend fun send(context: Context, conv: String, text: String, attachments: List<Outgoing>): ChatMsg = withContext(Dispatchers.IO) {

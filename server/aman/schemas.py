@@ -439,6 +439,11 @@ class ChatSend(Strict):
         return wrapped_keys(v)
 
 
+class ChatScheduleIn(Strict):
+    send_at: int = Field(gt=0)  # epoch seconds
+    message: ChatSend
+
+
 class ChatReadIn(Strict):
     conv: str = Field(pattern=CONV)
     seq: int = Field(ge=0)

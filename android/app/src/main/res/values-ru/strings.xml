@@ -244,6 +244,17 @@
     <string name="owner_mode_desc">Android сам удерживает AMAN на телефоне ребёнка: его нельзя удалить или остановить, нельзя отозвать разрешения или изменить время, безопасный режим отключён. Удаление телефона из семьи всё отменяет.</string>
     <string name="owner_mode_steps">Один раз с компьютера: 1) Временно удалите аккаунты с телефона ребёнка (Google, Xiaomi, Samsung). 2) Включите отладку по USB. 3) Подключите и выполните команду. 4) Верните аккаунты.</string>
     <string name="copy">Копировать</string>
+    <string name="chat_camera">Камера</string>
+    <string name="chat_camera_photo">Сделать фото</string>
+    <string name="chat_camera_video">Снять видео</string>
+    <string name="chat_schedule">Запланировать сообщение</string>
+    <string name="chat_schedule_hint">Отправится само в выбранное время — как напоминание об уроке или деле.</string>
+    <string name="chat_schedule_time">Время</string>
+    <string name="chat_schedule_past">Выберите время в будущем</string>
+    <string name="chat_schedule_ok">Запланировать</string>
+    <string name="chat_scheduled_ok">Запланировано ✓</string>
+    <string name="chat_scheduled_title">Запланированные сообщения</string>
+    <string name="chat_scheduled_n">Запланировано: %1$d</string>
     <string name="plus_15">+15 мин</string>
     <string name="bonus_added">Добавлено 15 минут на сегодня</string>
     <string name="locked_now">Телефон заблокирован</string>

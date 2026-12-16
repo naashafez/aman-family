@@ -244,6 +244,17 @@
     <string name="owner_mode_desc">Android garde lui-même AMAN sur le téléphone de l\'enfant : impossible de le désinstaller, de le forcer à s\'arrêter, de retirer ses autorisations ou de changer l\'heure, et le mode sans échec est désactivé. Retirer le téléphone de la famille annule tout.</string>
     <string name="owner_mode_steps">Une fois, depuis un ordinateur : 1) Retirez un instant les comptes du téléphone (Google, Xiaomi, Samsung). 2) Activez le débogage USB. 3) Branchez-le et lancez la commande. 4) Rajoutez les comptes.</string>
     <string name="copy">Copier</string>
+    <string name="chat_camera">Caméra</string>
+    <string name="chat_camera_photo">Prendre une photo</string>
+    <string name="chat_camera_video">Filmer une vidéo</string>
+    <string name="chat_schedule">Programmer un message</string>
+    <string name="chat_schedule_hint">Il part tout seul à l\'heure choisie, comme un rappel de cours ou de tâche.</string>
+    <string name="chat_schedule_time">Heure</string>
+    <string name="chat_schedule_past">Choisissez une heure à venir</string>
+    <string name="chat_schedule_ok">Programmer</string>
+    <string name="chat_scheduled_ok">Programmé ✓</string>
+    <string name="chat_scheduled_title">Messages programmés</string>
+    <string name="chat_scheduled_n">%1$d messages programmés</string>
     <string name="plus_15">+15 min</string>
     <string name="bonus_added">15 minutes ajoutées pour aujourd\'hui</string>
     <string name="locked_now">Téléphone verrouillé</string>

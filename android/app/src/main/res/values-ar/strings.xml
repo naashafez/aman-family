@@ -244,6 +244,17 @@
     <string name="owner_mode_desc">عندها يحمي أندرويد نفسه تطبيق أمان على هاتف الطفل: لا يمكن حذفه ولا إيقافه بالقوة، ولا سحب أذوناته، ولا تغيير الساعة، ويتعطل الوضع الآمن. إزالة الهاتف من العائلة تلغي ذلك كله.</string>
     <string name="owner_mode_steps">مرة واحدة من الكمبيوتر: ١) احذف الحسابات من هاتف الطفل مؤقتًا (جوجل، شاومي، سامسونج). ٢) فعّل تصحيح USB. ٣) وصّله وشغّل الأمر التالي. ٤) أعد إضافة الحسابات.</string>
     <string name="copy">نسخ</string>
+    <string name="chat_camera">الكاميرا</string>
+    <string name="chat_camera_photo">التقاط صورة</string>
+    <string name="chat_camera_video">تسجيل فيديو</string>
+    <string name="chat_schedule">جدولة رسالة</string>
+    <string name="chat_schedule_hint">تُرسل تلقائيًا في الوقت الذي تختاره، مثل تذكير بدرس أو بمهمة.</string>
+    <string name="chat_schedule_time">الوقت</string>
+    <string name="chat_schedule_past">اختر وقتًا في المستقبل</string>
+    <string name="chat_schedule_ok">جدولة</string>
+    <string name="chat_scheduled_ok">تمت الجدولة ✓</string>
+    <string name="chat_scheduled_title">الرسائل المجدولة</string>
+    <string name="chat_scheduled_n">%1$d رسائل مجدولة</string>
     <string name="plus_15">+15 دقيقة</string>
     <string name="bonus_added">أُضيفت 15 دقيقة لليوم</string>
     <string name="locked_now">تم قفل الهاتف</string>
