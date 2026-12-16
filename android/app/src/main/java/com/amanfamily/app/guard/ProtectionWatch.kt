@@ -74,7 +74,8 @@ object ProtectionWatch {
 
     fun check(c: Context) {
         if (!needed(c)) { NotificationManagerCompat.from(c).cancel(NOTE_ID); return }
-        if (ProtectionOffActivity.visible || AmanApp.resumedScreens > 0) return  // e.g. a parent entering the PIN
+        if (ProtectionOffActivity.visible) return
+        if (AmanApp.resumedScreens > 0) { Log.i(TAG, "protection off, AMAN is open"); return }  // e.g. a parent entering the PIN
         Log.w(TAG, "protection is off: covering the phone")
         val open = Intent(c, ProtectionOffActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)

@@ -567,6 +567,8 @@ sleep 3
 echo "== protection switched off: the phone is covered until it is switched back on"
 adb shell appops set $PKG SYSTEM_ALERT_WINDOW allow || true
 A11Y=$(adb shell settings get secure enabled_accessibility_services | tr -d '\r')
+adb shell input keyevent KEYCODE_HOME   # AMAN's own screens stay usable (a parent may be typing the PIN)
+sleep 1
 adb shell settings put secure enabled_accessibility_services com.example/.None
 COVERED=no
 for i in $(seq 1 30); do
@@ -574,6 +576,7 @@ for i in $(seq 1 30); do
   sleep 2
 done
 shot 15-protection-off
+[ "$COVERED" = yes ] || adb logcat -d | grep -E "AmanWatch|BAL|background activity" | tail -15 || true
 adb shell settings put secure enabled_accessibility_services "$A11Y"
 [ "$COVERED" = yes ] || fail "switching protection off did not cover the phone"
 GONE=no
