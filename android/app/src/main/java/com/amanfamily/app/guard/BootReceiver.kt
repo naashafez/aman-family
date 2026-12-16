@@ -11,6 +11,7 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val app = AmanApp.get(context)
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) com.amanfamily.app.update.Updater.installDone(app)
         if (app.prefs.role == Role.NONE) return
         SyncWorker.schedule(app)
         com.amanfamily.app.call.LinkService.start(app) // calls and messages keep arriving after a restart

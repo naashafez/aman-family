@@ -66,10 +66,17 @@ object ProtectionWatch {
         if (app.prefs.role != Role.CHILD || !app.prefs.guardEverOn) return false
         val s = app.prefs.state.value ?: return false
         if (!s.policy.uninstallProtection || s.policy.paused) return false
+        if (Protection.accessibilityOn(c)) return false
         val now = System.currentTimeMillis()
-        if (app.prefs.setupUntil > now || app.prefs.pinUnlockedUntil.value > now || fixUntil > now) return false
-        if (com.amanfamily.app.update.Updater.installing(c)) return false
-        return !Protection.accessibilityOn(c)
+        val grace = when {
+            app.prefs.setupUntil > now -> "setup"
+            app.prefs.pinUnlockedUntil.value > now -> "pin"
+            fixUntil > now -> "fixing"
+            com.amanfamily.app.update.Updater.installing(c) -> "updating"
+            else -> null
+        }
+        if (grace != null) { Log.i(TAG, "protection off, allowed for now: $grace"); return false }
+        return true
     }
 
     fun check(c: Context) {

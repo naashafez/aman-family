@@ -72,10 +72,16 @@ object Updater {
     private fun sp(c: Context) = c.getSharedPreferences("aman_update", Context.MODE_PRIVATE)
 
     /** While our own update is being installed, the guard lets the installer screens through. */
-    fun installing(c: Context) = sp(c).getLong("installing_until", 0) > System.currentTimeMillis()
+    /** True while Android's installer is updating this app; ends as soon as the new version runs. */
+    fun installing(c: Context) = sp(c).getLong("installing_until", 0) > System.currentTimeMillis() &&
+        sp(c).getLong("installing_from", BuildConfig.VERSION_CODE.toLong()) == BuildConfig.VERSION_CODE.toLong()
 
-    private fun allowInstallerFor(c: Context, minutes: Int) =
-        sp(c).edit().putLong("installing_until", System.currentTimeMillis() + minutes * 60_000L).apply()
+    /** Android finished installing us: the installer is no longer allowed past the guard. */
+    fun installDone(c: Context) = sp(c).edit().remove("installing_until").remove("installing_from").apply()
+
+    private fun allowInstallerFor(c: Context, minutes: Int) = sp(c).edit()
+        .putLong("installing_until", System.currentTimeMillis() + minutes * 60_000L)
+        .putLong("installing_from", BuildConfig.VERSION_CODE.toLong()).apply()
 
     private fun base() = BuildConfig.API_URL.trimEnd('/')
 
