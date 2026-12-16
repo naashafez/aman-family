@@ -91,6 +91,11 @@ class Prefs(context: Context) {
         set(v) = sp.edit { putLong("protected_since", v) }
 
     /** While the setup wizard is open, Settings screens are not protected so permissions can be granted. */
+    /** Setup steps the phone cannot check (maker settings such as autostart) that the parent marked as done. */
+    var manualSteps: Set<String>
+        get() = sp.getStringSet("manual_steps", emptySet()) ?: emptySet()
+        set(v) = sp.edit { putStringSet("manual_steps", v) }
+
     var setupUntil: Long
         get() = sp.getLong("setup_until", 0)
         set(v) = sp.edit { putLong("setup_until", v) }

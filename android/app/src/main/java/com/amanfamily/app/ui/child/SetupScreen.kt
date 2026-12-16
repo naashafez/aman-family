@@ -10,6 +10,17 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.amanfamily.app.guard.Oem
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -67,8 +78,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Guided setup on the child's phone. Every permission is explained and granted by the person
- * holding the phone (normally the parent during setup); nothing is enabled silently.
+ * Guided setup on the child's phone, one step at a time, with what to tap on this make of phone. Every
+ * permission is explained and granted by the person holding the phone (normally the parent during setup);
+ * nothing is enabled silently. Where it can, the app comes back by itself once a switch is turned on.
  */
 @Composable
 fun SetupScreen(nav: NavHostController) {
@@ -121,42 +133,91 @@ fun SetupScreen(nav: NavHostController) {
     val required = usage && a11y
 
     val adminExplanation = stringResource(R.string.admin_explanation)
+    val brand = Oem.brand
+    var manual by remember { mutableStateOf(app.prefs.manualSteps) }
+    var skipped by rememberSaveable { mutableStateOf(setOf<String>()) }
+    var showAll by rememberSaveable { mutableStateOf(false) }
+    fun markManual(id: String) { manual = manual + id; app.prefs.manualSteps = manual; tick++ }
+
+    // Every step: what it is, how to do it on this phone, whether it is done, and what "Open" does.
+    val steps = buildList {
+        if (Build.VERSION.SDK_INT >= 33) add(WizStep("notif", Icons.Default.Notifications, R.string.perm_notifications,
+            R.string.perm_notifications_desc, R.string.how_notifications, notif, false) {
+            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) })
+        add(WizStep("usage", Icons.Default.QueryStats, R.string.perm_usage, R.string.perm_usage_desc, R.string.how_usage, usage, true) {
+            Oem.returnWhen(ctx) { Protection.usageAccessOn(ctx) }
+            open(Protection.usageAccessIntent(ctx), Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) })
+        add(WizStep("a11y", Icons.Default.Visibility, R.string.perm_accessibility, R.string.perm_accessibility_desc,
+            if (Build.VERSION.SDK_INT >= 33) R.string.how_accessibility_restricted else R.string.how_accessibility, a11y, true,
+            extra = if (Build.VERSION.SDK_INT >= 33) ({ FilledTonalButton(onClick = { open(Protection.appDetailsIntent(ctx)) },
+                modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.open_app_info)) } }) else null) {
+            Oem.returnWhen(ctx) { Protection.accessibilityOn(ctx) }
+            if (!Oem.open(ctx, Oem.accessibilityIntents(ctx))) open(Protection.accessibilityIntent()) })
+        add(WizStep("battery", Icons.Default.BatterySaver, R.string.perm_battery, R.string.perm_battery_desc,
+            when (brand) { Oem.Brand.XIAOMI -> R.string.how_battery_xiaomi; Oem.Brand.SAMSUNG -> R.string.how_battery_samsung
+                else -> R.string.how_battery }, battery, false) {
+            Oem.returnWhen(ctx) { Protection.batteryExempt(ctx) }
+            open(Protection.batteryIntent(ctx), Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) })
+        // Maker settings the phone cannot report: the parent confirms them with "I did it".
+        if (brand == Oem.Brand.XIAOMI) {
+            add(WizStep("miui_battery", Icons.Default.BatterySaver, R.string.oem_nolimits_title, R.string.oem_nolimits_desc,
+                R.string.how_nolimits_xiaomi, "miui_battery" in manual, false, manual = true) { Oem.open(ctx, listOf(Oem.appDetails(ctx))) })
+            add(WizStep("miui_popups", Icons.Default.OpenInNew, R.string.oem_popups_title, R.string.oem_popups_desc,
+                R.string.how_popups_xiaomi, "miui_popups" in manual, false, manual = true) { Oem.open(ctx, Oem.miuiPermissions(ctx)) })
+        }
+        if (brand != Oem.Brand.OTHER && brand != Oem.Brand.SAMSUNG) add(WizStep("autostart", Icons.Default.PlayCircle,
+            R.string.oem_autostart_title, R.string.oem_autostart_desc, R.string.how_autostart, "autostart" in manual, false, manual = true) {
+            Oem.open(ctx, Oem.autostartIntents(ctx)) })
+        add(WizStep("location", Icons.Default.LocationOn, R.string.perm_location,
+            if (locFg && !locAll) R.string.perm_location_always_desc else R.string.perm_location_desc,
+            if (locFg) R.string.how_location_always else R.string.how_location, locAll, false) {
+            if (!locFg) locLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            else if (Build.VERSION.SDK_INT >= 29) bgLocLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) })
+        add(WizStep("vpn", Icons.Default.Language, R.string.perm_vpn, R.string.perm_vpn_desc, R.string.how_vpn, vpn, false) {
+            val prep = VpnService.prepare(ctx)
+            if (prep != null) vpnLauncher.launch(prep) else { app.prefs.vpnWanted = true; DnsVpnService.start(ctx); tick++ } })
+        add(WizStep("admin", Icons.Default.AdminPanelSettings, R.string.perm_admin, R.string.perm_admin_desc, R.string.how_admin, admin, false) {
+            open(Protection.adminIntent(ctx, adminExplanation)) })
+        if (callsWanted) add(WizStep("calls", Icons.Default.Call, R.string.perm_calls, R.string.perm_calls_desc, R.string.how_calls, calls, false) {
+            com.amanfamily.app.guard.CallScreener.requestIntent(ctx)?.let { runCatching { roleLauncher.launch(it) } } })
+        if (brand != Oem.Brand.OTHER) add(WizStep("recents", Icons.Default.Lock, R.string.oem_recents_title, R.string.oem_recents_desc,
+            R.string.how_recents, "recents" in manual, false, manual = true) { markManual("recents") })
+    }
+    val doneCount = steps.count { it.done }
+    val current = steps.firstOrNull { !it.done && it.id !in skipped }
+
     AmanScaffold(stringResource(R.string.setup_title)) { mod ->
         Column(mod.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.setup_intro), style = MaterialTheme.typography.bodyMedium)
-            Step(Icons.Default.QueryStats, R.string.perm_usage, R.string.perm_usage_desc, usage, true) {
-                open(Protection.usageAccessIntent(ctx), Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-            }
-            Step(Icons.Default.Visibility, R.string.perm_accessibility, R.string.perm_accessibility_desc, a11y, true) {
-                open(Protection.accessibilityIntent())
-            }
-            if (Build.VERSION.SDK_INT >= 33 && !required) SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
-                Text(stringResource(R.string.restricted_title), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.restricted_desc), style = MaterialTheme.typography.bodySmall)
-                FilledTonalButton(onClick = { open(Protection.appDetailsIntent(ctx)) }, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.open_app_info))
+            Text(stringResource(R.string.wizard_progress, doneCount, steps.size), style = MaterialTheme.typography.titleMedium)
+            LinearProgressIndicator(progress = { doneCount / steps.size.toFloat() }, modifier = Modifier.fillMaxWidth().height(8.dp))
+            if (current != null && !showAll) {
+                // One step at a time, big and clear.
+                SectionCard(container = MaterialTheme.colorScheme.primaryContainer) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(current.icon, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(12.dp))
+                        Text(stringResource(current.title) + if (current.required) " *" else "", style = MaterialTheme.typography.titleLarge)
+                    }
+                    Text(stringResource(current.desc), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(current.how), style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.semantics { contentDescription = "wizard-how" })
+                    if (current.id != "recents") Button(onClick = current.open, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                        Text(stringResource(if (current.manual) R.string.wizard_open_settings else R.string.wizard_do_it))
+                    }
+                    current.extra?.invoke()
+                    if (current.manual) FilledTonalButton(onClick = { markManual(current.id) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.wizard_i_did_it))
+                    }
+                    if (!current.manual) Text(stringResource(R.string.wizard_comes_back), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!current.required) TextButton(onClick = { skipped = skipped + current.id }, modifier = Modifier.align(Alignment.End)) {
+                        Text(stringResource(R.string.wizard_skip))
+                    }
                 }
-            }
-            Step(Icons.Default.Language, R.string.perm_vpn, R.string.perm_vpn_desc, vpn, false) {
-                val prep = VpnService.prepare(ctx)
-                if (prep != null) vpnLauncher.launch(prep) else { app.prefs.vpnWanted = true; DnsVpnService.start(ctx); tick++ }
-            }
-            Step(Icons.Default.AdminPanelSettings, R.string.perm_admin, R.string.perm_admin_desc, admin, false) {
-                open(Protection.adminIntent(ctx, adminExplanation))
-            }
-            if (Build.VERSION.SDK_INT >= 33) Step(Icons.Default.Notifications, R.string.perm_notifications, R.string.perm_notifications_desc, notif, false) {
-                notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-            Step(Icons.Default.LocationOn, R.string.perm_location,
-                if (locFg && !locAll) R.string.perm_location_always_desc else R.string.perm_location_desc, locAll, false) {
-                if (!locFg) locLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                else if (Build.VERSION.SDK_INT >= 29) bgLocLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-            }
-            if (callsWanted) Step(Icons.Default.Call, R.string.perm_calls, R.string.perm_calls_desc, calls, false) {
-                com.amanfamily.app.guard.CallScreener.requestIntent(ctx)?.let { runCatching { roleLauncher.launch(it) } }
-            }
-            Step(Icons.Default.BatterySaver, R.string.perm_battery, R.string.perm_battery_desc, battery, false) {
-                open(Protection.batteryIntent(ctx), Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            } else if (current == null) {
+                SectionCard(container = MaterialTheme.colorScheme.primaryContainer) {
+                    Text(stringResource(R.string.wizard_all_done), style = MaterialTheme.typography.titleLarge)
+                }
             }
             if (strictDns) SectionCard(container = MaterialTheme.colorScheme.errorContainer) {
                 Text(stringResource(R.string.private_dns_warning))
@@ -169,9 +230,20 @@ fun SetupScreen(nav: NavHostController) {
                 },
                 enabled = required, modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(if (required) R.string.setup_finish else R.string.setup_required_missing)) }
+            TextButton(onClick = { showAll = !showAll }) {
+                Text(stringResource(if (showAll) R.string.wizard_one_by_one else R.string.wizard_show_all))
+            }
+            if (showAll) steps.forEach { st ->
+                Step(st.icon, st.title, st.desc, st.done, st.required) { st.open() }
+            }
         }
     }
 }
+
+private class WizStep(
+    val id: String, val icon: ImageVector, val title: Int, val desc: Int, val how: Int, val done: Boolean, val required: Boolean,
+    val manual: Boolean = false, val extra: (@Composable () -> Unit)? = null, val open: () -> Unit,
+)
 
 @Composable
 private fun Step(icon: ImageVector, title: Int, desc: Int, done: Boolean, required: Boolean, onClick: () -> Unit) {
