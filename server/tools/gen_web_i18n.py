@@ -341,6 +341,7 @@ S = {
 "loc_accuracy": ("دقة {m} م", "±{m} m", "±{m} m"),
 "loc_locked_other": ("مشفّر لجهاز آخر من أجهزتكم", "encrypted for another of your devices", "başka bir cihazınız için şifreli"),
 "loc_open_map": ("افتح في الخريطة", "Open in map", "Haritada aç"),
+"loc_directions": ("توجّه إليه", "Directions", "Yol tarifi"),
 "loc_history": ("المسار والأماكن", "Route & places", "Rota ve yerler"),
 "loc_day": ("اليوم:", "Day:", "Gün:"),
 "loc_points_n": ("{n} نقطة في هذا اليوم", "{n} points this day", "Bu gün {n} nokta"),

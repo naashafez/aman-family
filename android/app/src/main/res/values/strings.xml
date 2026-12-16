@@ -167,6 +167,10 @@
     <string name="how_vpn">Tap the button, then \"OK\".</string>
     <string name="how_admin">Tap the button, then \"Activate\".</string>
     <string name="how_calls">Tap the button and choose AMAN Family.</string>
+    <string name="report_short">Report</string>
+    <string name="video_short">Video</string>
+    <string name="loc_navigate">Directions</string>
+    <string name="loc_no_maps">No maps app on this phone</string>
     <string name="plus_15">+15 min</string>
     <string name="bonus_added">15 minutes added for today</string>
     <string name="locked_now">Phone locked</string>

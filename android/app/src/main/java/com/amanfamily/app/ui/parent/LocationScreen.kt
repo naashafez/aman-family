@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.MyLocation
 import com.amanfamily.app.location.Zones
 import com.amanfamily.app.location.RoutePoint
@@ -127,6 +128,7 @@ fun LocationScreen(nav: NavHostController, childId: String?) {
     val child = detail.data ?: family.data?.children?.firstOrNull { it.id == childId }
     val askedMsg = stringResource(R.string.loc_asked)
     val offlineMsg = stringResource(R.string.loc_offline)
+    val noMapsMsg = stringResource(R.string.loc_no_maps)
 
     // "Where is my child now": centre the map on the newest position, and again when the fresh one arrives.
     var focus by remember { mutableIntStateOf(0) }
@@ -165,6 +167,14 @@ fun LocationScreen(nav: NavHostController, childId: String?) {
                     androidx.compose.material3.Button(onClick = { namingRoute = true }, enabled = draft.size >= 2,
                         modifier = Modifier.semantics { contentDescription = "route-done" }) { Text(stringResource(R.string.route_done)) }
                 }
+                // Drive or walk to the child: hands the newest position to the phone's maps app (the parent picks which).
+                val dest = pts.lastOrNull { it.data != null }?.data
+                if (childId != null && dest != null && !drawing) androidx.compose.material3.ExtendedFloatingActionButton(
+                    onClick = { if (!openDirections(ctx, dest.lat, dest.lon, child?.name ?: "")) act.run { snack.showSnackbar(noMapsMsg) } },
+                    icon = { Icon(Icons.Default.Directions, null) },
+                    text = { Text(stringResource(R.string.loc_navigate)) },
+                    modifier = Modifier.align(Alignment.BottomStart).padding(12.dp).semantics { contentDescription = "navigate-to" },
+                )
                 androidx.compose.material3.SmallFloatingActionButton(
                     onClick = { follow = true; focus++ },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).semantics { contentDescription = "center-map" },
@@ -178,6 +188,10 @@ fun LocationScreen(nav: NavHostController, childId: String?) {
                         SectionCard {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(c.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                val last = byChild[c.id].orEmpty().lastOrNull { it.data != null }?.data
+                                if (last != null) IconButton(onClick = { if (!openDirections(ctx, last.lat, last.lon, c.name)) act.run { snack.showSnackbar(noMapsMsg) } }) {
+                                    Icon(Icons.Default.Directions, stringResource(R.string.loc_navigate))
+                                }
                                 OutlinedButton(onClick = { locate(c.id) }) { Text(stringResource(R.string.loc_where_now)) }
                             }
                             val mine = byChild[c.id].orEmpty()
@@ -311,6 +325,29 @@ fun LocationScreen(nav: NavHostController, childId: String?) {
             dismissButton = { TextButton(onClick = { namingRoute = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+}
+
+/**
+ * Opens directions to a place in a maps app. Google Maps is asked to start navigating straight away;
+ * every other maps app (Waze, Yandex, Organic Maps...) gets the place and offers its own route.
+ * With several apps the parent chooses; the phone can remember the choice.
+ */
+fun openDirections(ctx: Context, lat: Double, lon: Double, label: String): Boolean {
+    val geo = android.net.Uri.parse("geo:$lat,$lon?q=$lat,$lon(${android.net.Uri.encode(label.ifBlank { "📍" })})")
+    val apps = ctx.packageManager.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_VIEW, geo), 0)
+        .map { it.activityInfo.packageName }.distinct()
+    val intents = apps.map { pkg ->
+        val uri = if (pkg == "com.google.android.apps.maps") android.net.Uri.parse("google.navigation:q=$lat,$lon") else geo
+        android.content.Intent(android.content.Intent.ACTION_VIEW, uri).setPackage(pkg)
+    }
+    val launch = when {
+        intents.isEmpty() -> android.content.Intent(android.content.Intent.ACTION_VIEW, geo)
+        intents.size == 1 -> intents[0]
+        else -> android.content.Intent.createChooser(intents[0], ctx.getString(R.string.loc_navigate))
+            .putExtra(android.content.Intent.EXTRA_INITIAL_INTENTS, intents.drop(1).toTypedArray())
+    }
+    return try { ctx.startActivity(launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); true }
+    catch (_: android.content.ActivityNotFoundException) { false }
 }
 
 @Composable

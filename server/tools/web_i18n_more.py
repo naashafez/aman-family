@@ -300,6 +300,7 @@ M.update({
     "loc_accuracy": ("±{m} m", "±{m} m", "±{m} м"),
     "loc_locked_other": ("cifrada para otro de tus dispositivos", "chiffrée pour un autre de vos appareils", "зашифровано для другого вашего устройства"),
     "loc_open_map": ("Abrir en el mapa", "Ouvrir dans la carte", "Открыть на карте"),
+    "loc_directions": ("Cómo llegar", "Itinéraire", "Маршрут"),
     "loc_history": ("Ruta y lugares", "Trajet et lieux", "Маршрут и места"), "loc_day": ("Día:", "Jour :", "День:"),
     "loc_points_n": ("{n} puntos este día", "{n} points ce jour", "{n} точек за день"),
     "loc_none_day": ("No hay ubicaciones este día", "Aucune position ce jour", "Нет точек за этот день"),

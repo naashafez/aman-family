@@ -86,6 +86,8 @@ const Loc = {
           d ? " · " + t("loc_accuracy", { m: Math.round(d.acc || 0) }) + (d.bat != null ? " · 🔋" + d.bat + "%" : "") : " · " + t("loc_locked_other"))),
       h("div", { class: "row" },
         d ? h("a", { class: "btn ghost", href: `https://www.openstreetmap.org/?mlat=${d.lat}&mlon=${d.lon}#map=17/${d.lat}/${d.lon}`, target: "_blank", rel: "noopener" }, t("loc_open_map")) : null,
+        // Directions: on a phone this opens the maps app and starts the route to the child.
+        d ? h("a", { class: "btn", "data-directions": p.child_id, href: `https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lon}`, target: "_blank", rel: "noopener" }, "🧭 " + t("loc_directions")) : null,
         h("button", { onclick: () => go("#/map/" + p.child_id) }, t("loc_history"))));
   },
 

@@ -166,6 +166,10 @@
     <string name="how_vpn">اضغط الزر ثم \"موافق\".</string>
     <string name="how_admin">اضغط الزر ثم \"تفعيل\".</string>
     <string name="how_calls">اضغط الزر واختر أمان العائلة.</string>
+    <string name="report_short">التقرير</string>
+    <string name="video_short">فيديو</string>
+    <string name="loc_navigate">توجّه إليه</string>
+    <string name="loc_no_maps">لا يوجد تطبيق خرائط على هذا الجوال</string>
     <string name="plus_15">+15 دقيقة</string>
     <string name="bonus_added">أُضيفت 15 دقيقة لليوم</string>
     <string name="locked_now">تم قفل الهاتف</string>

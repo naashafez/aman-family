@@ -1,5 +1,7 @@
 package com.amanfamily.app.ui.parent
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -207,16 +209,17 @@ private fun FamilyHero(children: List<ChildSummary>, nav: NavHostController) {
         Text(if (children.isEmpty()) stringResource(R.string.no_children_short)
             else stringResource(R.string.children_protected, protectedCount, children.size),
             style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.9f))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // One row: messages, map and the report, so the children's cards start higher on the screen.
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HeroButton(Icons.AutoMirrored.Filled.Chat, stringResource(R.string.chat_title), unreadChat, "open-messages", Modifier.weight(1f)) {
                 nav.navigate(Routes.CHATS)
             }
             HeroButton(Icons.Default.LocationOn, stringResource(R.string.loc_title), 0, "open-map", Modifier.weight(1f)) {
                 nav.navigate(Routes.MAP)
             }
-        }
-        if (children.isNotEmpty()) HeroButton(Icons.Default.Insights, stringResource(R.string.weekly_report), 0, "open-report", Modifier.fillMaxWidth()) {
-            nav.navigate(Routes.REPORT)
+            if (children.isNotEmpty()) HeroButton(Icons.Default.Insights, stringResource(R.string.report_short), 0, "open-report", Modifier.weight(1f)) {
+                nav.navigate(Routes.REPORT)
+            }
         }
     }
 }
@@ -224,15 +227,18 @@ private fun FamilyHero(children: List<ChildSummary>, nav: NavHostController) {
 @Composable
 private fun HeroButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, badge: Int, tag: String,
                        modifier: Modifier, onClick: () -> Unit) {
-    Row(modifier.clip(MaterialTheme.shapes.medium).background(Color.White.copy(alpha = 0.18f)).clickable(onClick = onClick)
-        .semantics { contentDescription = tag }.padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = Color.White)
-        Spacer(Modifier.width(8.dp))
-        Text(label, color = Color.White, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f), maxLines = 1)
-        if (badge > 0) Box(Modifier.clip(CircleShape).background(Color.White).padding(horizontal = 7.dp, vertical = 1.dp)) {
-            Text("$badge", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+    Column(modifier.clip(MaterialTheme.shapes.medium).background(Color.White.copy(alpha = 0.18f)).clickable(onClick = onClick)
+        .semantics { contentDescription = tag }.padding(horizontal = 6.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Box {
+            Icon(icon, null, tint = Color.White)
+            if (badge > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-6).dp).clip(CircleShape).background(Color.White)
+                .padding(horizontal = 5.dp)) {
+                Text(if (badge > 9) "9+" else "$badge", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+            }
         }
+        Spacer(Modifier.height(2.dp))
+        Text(label, color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -251,63 +257,55 @@ private fun ChildCard(c: ChildSummary, nav: NavHostController, onOpen: () -> Uni
     }
     SectionCard(Modifier.fillMaxWidth()) {
         Row(Modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
-            ChildPhoto(c.id, c.photo, c.name, c.avatar, 60.dp, ring = statusColor)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(c.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ChildPhoto(c.id, c.photo, c.name, c.avatar, 48.dp, ring = statusColor)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(c.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     Pill(stringResource(statusText), statusColor)
                     if (c.points > 0) Pill("★ ${c.points}", MaterialTheme.colorScheme.tertiary)
                 }
                 Text(if (limit == null) stringResource(R.string.no_daily_limit)
                     else stringResource(R.string.used_of_limit, minutesText(c.today.usedMinutes), minutesText(limit)),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
             }
-            UsageRing(c.today.usedMinutes, limit, size = 64.dp, stroke = 7.dp) {
+            UsageRing(c.today.usedMinutes, limit, size = 48.dp, stroke = 5.dp) {
                 Text(minutesText(c.today.usedMinutes), style = MaterialTheme.typography.labelSmall)
             }
         }
-        // Row 1: talk to the child. Row 2: time and lock, each half the width so the words never break.
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-            SmallRound(Icons.AutoMirrored.Filled.Chat, stringResource(R.string.chat_message), BrandGradient) {
+        // Everything the parent does from home, in one row: talk, video, more time, lock.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            val each = Modifier.weight(1f)
+            SmallRound(Icons.AutoMirrored.Filled.Chat, stringResource(R.string.chat_message), BrandGradient, each) {
                 nav.navigate(com.amanfamily.app.ui.chat.chatRoute("child:" + c.id))
             }
-            SmallRound(Icons.Default.Call, stringResource(R.string.call_voice), FreshGradient) {
+            SmallRound(Icons.Default.Call, stringResource(R.string.call_voice), FreshGradient, each) {
                 com.amanfamily.app.call.CallActivity.start(ctx, c.id, c.name, false)
             }
-            SmallRound(Icons.Default.Videocam, stringResource(R.string.call_video), CoolGradient) {
+            SmallRound(Icons.Default.Videocam, stringResource(R.string.video_short), CoolGradient, each) {
                 com.amanfamily.app.call.CallActivity.start(ctx, c.id, c.name, true)
             }
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FilledTonalButton(onClick = onBonus, modifier = Modifier.weight(1f).height(48.dp)) {
-                Icon(Icons.Default.Add, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.bonus_15_short), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Button(onClick = onLock, modifier = Modifier.weight(1f).height(48.dp),
-                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                    containerColor = if (c.locked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)) {
-                Icon(if (c.locked) Icons.Default.LockOpen else Icons.Default.Lock, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(if (c.locked) R.string.unlock else R.string.lock_now), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    fontWeight = FontWeight.Bold)
-            }
+            SmallRound(Icons.Default.MoreTime, stringResource(R.string.plus_15), SolidColor(Color(0xFFF59E0B)), each, onClick = onBonus)
+            SmallRound(if (c.locked) Icons.Default.LockOpen else Icons.Default.Lock,
+                stringResource(if (c.locked) R.string.unlock else R.string.lock_now),
+                SolidColor(if (c.locked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary), each, bold = true, onClick = onLock)
         }
     }
 }
 
 @Composable
 private fun SmallRound(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String,
-                       brush: androidx.compose.ui.graphics.Brush, onClick: () -> Unit) {
-    Column(Modifier.clip(MaterialTheme.shapes.small).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 4.dp),
+                       brush: androidx.compose.ui.graphics.Brush, modifier: Modifier = Modifier, bold: Boolean = false, onClick: () -> Unit) {
+    Column(modifier.clip(MaterialTheme.shapes.small).clickable(onClick = onClick).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(48.dp).clip(CircleShape).background(brush), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(44.dp).clip(CircleShape).background(brush), contentAlignment = Alignment.Center) {
             Icon(icon, null, Modifier.size(22.dp), tint = Color.White)
         }
         Spacer(Modifier.height(4.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            fontWeight = if (bold) FontWeight.Bold else null, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
