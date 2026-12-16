@@ -470,7 +470,10 @@ sleep 3
 
 echo "== no crashes"
 adb logcat -d > "$OUT/logcat.txt"
-if grep -E "FATAL EXCEPTION" -A3 "$OUT/logcat.txt" | grep -q "$PKG"; then fail "app crashed"; fi
+if grep -E "FATAL EXCEPTION" -A3 "$OUT/logcat.txt" | grep -q "$PKG"; then
+  grep -E "FATAL EXCEPTION" -A30 "$OUT/logcat.txt" | head -60
+  fail "app crashed"
+fi
 EVENTS=$(api GET "/v1/notifications?limit=50" '' "$TOKEN" | jq_ "[e['kind'] for e in d['events']]")
 echo "family events: $EVENTS"
 echo "EMULATOR E2E PASSED"
