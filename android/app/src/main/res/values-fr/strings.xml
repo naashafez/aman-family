@@ -255,6 +255,10 @@
     <string name="chat_scheduled_ok">Programmé ✓</string>
     <string name="chat_scheduled_title">Messages programmés</string>
     <string name="chat_scheduled_n">%1$d messages programmés</string>
+    <string name="self_repair_on">Réparation automatique</string>
+    <string name="self_repair_title">Réparation automatique (recommandée, facile)</string>
+    <string name="self_repair_desc">Si la protection est désactivée sur le téléphone de l\'enfant, ou si le téléphone l\'arrête (fréquent sur Xiaomi, POCO et Samsung), AMAN la réactive seule en quelques secondes. Aucun compte à retirer.</string>
+    <string name="self_repair_steps">Une fois, depuis un ordinateur : 1) Sur le téléphone de l\'enfant, activez le débogage USB (sur Xiaomi/POCO aussi « Débogage USB (paramètres de sécurité) »). 2) Branchez-le et lancez la commande ci-dessous. C\'est fait.</string>
     <string name="plus_15">+15 min</string>
     <string name="bonus_added">15 minutes ajoutées pour aujourd\'hui</string>
     <string name="locked_now">Téléphone verrouillé</string>

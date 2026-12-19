@@ -255,6 +255,10 @@
     <string name="chat_scheduled_ok">Programado ✓</string>
     <string name="chat_scheduled_title">Mensajes programados</string>
     <string name="chat_scheduled_n">%1$d mensajes programados</string>
+    <string name="self_repair_on">Reparación automática</string>
+    <string name="self_repair_title">Reparación automática (recomendada, fácil)</string>
+    <string name="self_repair_desc">Si la protección se desactiva en el teléfono del niño, o el teléfono la detiene (frecuente en Xiaomi, POCO y Samsung), AMAN la vuelve a activar sola en segundos. No hay que quitar cuentas.</string>
+    <string name="self_repair_steps">Una vez, desde un ordenador: 1) En el teléfono del niño activa la depuración USB (en Xiaomi/POCO también \'Depuración USB (ajustes de seguridad)\'). 2) Conéctalo y ejecuta el comando de abajo. Listo.</string>
     <string name="plus_15">+15 min</string>
     <string name="bonus_added">15 minutos añadidos para hoy</string>
     <string name="locked_now">Teléfono bloqueado</string>

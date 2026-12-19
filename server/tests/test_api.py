@@ -1,3 +1,4 @@
+import time
 import os
 
 import pytest
@@ -187,9 +188,24 @@ def test_health_alert_when_protection_lost(client):
     dtok = pair(client, tok, cid)["token"]
     on = {"accessibility": True, "usage_access": True, "vpn": True, "device_admin": True, "timezone": "Asia/Riyadh"}
     assert client.put("/v1/device/health", json=on, headers=H(dtok)).status_code == 204
+    alerts = lambda: [e for e in client.get("/v1/notifications?alerts_only=true", headers=H(tok)).json()["events"]  # noqa: E731
+                      if e["kind"] == "protection_off"]
+    # A short drop (the phone restarting the app) is not an alert...
     client.put("/v1/device/health", json=dict(on, accessibility=False), headers=H(dtok))
-    ev = client.get("/v1/notifications?alerts_only=true", headers=H(tok)).json()["events"]
-    assert ev[0]["kind"] == "protection_off" and ev[0]["data"]["lost"] == ["accessibility"]
+    assert client.app.state.check_protection(int(time.time()) + 60) == 0
+    client.put("/v1/device/health", json=on, headers=H(dtok))
+    assert client.app.state.check_protection(int(time.time()) + 600) == 0
+    assert [e["kind"] for e in alerts()] == []
+    # ...protection that stays off is, once
+    client.put("/v1/device/health", json=dict(on, accessibility=False), headers=H(dtok))
+    assert client.app.state.check_protection(int(time.time()) + 200) == 1
+    assert client.app.state.check_protection(int(time.time()) + 400) == 0
+    ev = alerts()
+    assert len(ev) == 1 and ev[0]["kind"] == "protection_off" and ev[0]["data"]["lost"] == ["accessibility"]
+    # flapping again soon after does not alert again
+    client.put("/v1/device/health", json=on, headers=H(dtok))
+    client.put("/v1/device/health", json=dict(on, accessibility=False), headers=H(dtok))
+    assert client.app.state.check_protection(int(time.time()) + 600) == 0
     assert client.post("/v1/notifications/read", headers=H(tok)).status_code == 204
     assert client.get("/v1/family", headers=H(tok)).json()["unread_alerts"] == 0
     dev = client.get(f"/v1/children/{cid}", headers=H(tok)).json()["devices"][0]

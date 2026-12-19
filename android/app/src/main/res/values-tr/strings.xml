@@ -255,6 +255,10 @@
     <string name="chat_scheduled_ok">Zamanlandı ✓</string>
     <string name="chat_scheduled_title">Zamanlanmış mesajlar</string>
     <string name="chat_scheduled_n">%1$d zamanlanmış mesaj</string>
+    <string name="self_repair_on">Otomatik onarım</string>
+    <string name="self_repair_title">Otomatik onarım (önerilir, kolay)</string>
+    <string name="self_repair_desc">Çocuğun telefonunda koruma kapatılırsa veya telefon onu durdurursa (Xiaomi, POCO ve Samsung\'da sık görülür), AMAN birkaç saniye içinde kendiliğinden tekrar açar. Hesap kaldırmak gerekmez.</string>
+    <string name="self_repair_steps">Bir kez, bilgisayardan: 1) Çocuğun telefonunda USB hata ayıklamayı aç (Xiaomi/POCO\'da ayrıca \'USB hata ayıklama (Güvenlik ayarları)\'). 2) Bağla ve aşağıdaki komutu çalıştır. Bitti.</string>
     <string name="plus_15">+15 dk</string>
     <string name="bonus_added">Bugün için 15 dakika eklendi</string>
     <string name="locked_now">Telefon kilitlendi</string>

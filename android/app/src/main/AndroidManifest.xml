@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Only when granted once from a computer (auto-repair): lets the app switch its protection back on. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Voice and video calls between the parent and the child (asked only when a call starts). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />

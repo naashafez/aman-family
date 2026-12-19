@@ -46,6 +46,7 @@ import com.amanfamily.app.data.Role
 import com.amanfamily.app.ui.AmanTheme
 import com.amanfamily.app.ui.LocaleHelper
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * If the protection service is switched off on the child's phone (from a place the guard could not
@@ -61,12 +62,33 @@ object ProtectionWatch {
     @Volatile var fixUntil = 0L
 
     /** True when the phone must be covered right now. */
-    fun needed(c: Context): Boolean {
+    fun needed(c: Context): Boolean = !Protection.accessibilityOn(c) && guarding(c)
+
+    @Volatile private var lastRepair = 0L
+
+    /** With auto-repair the phone switches its protection back on (or restarts a stalled one) by itself. */
+    private fun repaired(c: Context): Boolean {
+        if (!Protection.canRepair(c)) return false
+        val off = !Protection.accessibilityOn(c)
+        if (!off && !Protection.accessibilityStalled(c)) return false
+        if (!guarding(c)) return false
+        val now = System.currentTimeMillis()
+        if (now - lastRepair < 20_000) return true
+        lastRepair = now
+        Log.w(TAG, if (off) "protection was switched off: switching it back on" else "protection stalled: restarting it")
+        Protection.repairAccessibility(c, restart = !off)
+        if (off) AmanApp.get(c).scope.launch {
+            DeviceSync.get(c).report("tamper_attempt", detail = "accessibility_off_repaired", throttleMs = 10 * 60_000)
+        }
+        return true
+    }
+
+    /** The phone is a guarded child phone and no grace (setup, PIN, fixing, updating) applies right now. */
+    private fun guarding(c: Context): Boolean {
         val app = AmanApp.get(c)
         if (app.prefs.role != Role.CHILD || !app.prefs.guardEverOn) return false
         val s = app.prefs.state.value ?: return false
         if (!s.policy.uninstallProtection || s.policy.paused) return false
-        if (Protection.accessibilityOn(c)) return false
         val now = System.currentTimeMillis()
         val grace = when {
             app.prefs.setupUntil > now -> "setup"
@@ -80,6 +102,7 @@ object ProtectionWatch {
     }
 
     fun check(c: Context) {
+        if (repaired(c)) { NotificationManagerCompat.from(c).cancel(NOTE_ID); return }
         if (!needed(c)) { NotificationManagerCompat.from(c).cancel(NOTE_ID); return }
         if (ProtectionOffActivity.visible) return
         if (AmanApp.resumedScreens > 0) { Log.i(TAG, "protection off, AMAN is open"); return }  // e.g. a parent entering the PIN

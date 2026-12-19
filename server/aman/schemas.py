@@ -325,6 +325,7 @@ class HealthBody(Strict):
     accessibility_stalled: bool = False  # on in Settings but stopped by the phone: switch it off and on
     last_error: str | None = Field(default=None, max_length=600)  # the app's last crash, for support
     device_owner: bool = False  # maximum protection: Android itself keeps the app on and its permissions locked
+    self_repair: bool = False  # auto-repair: the app may switch its own protection back on
 
 
 class DeviceEventBody(Strict):

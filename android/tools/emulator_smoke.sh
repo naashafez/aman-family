@@ -587,6 +587,23 @@ done
 [ "$GONE" = yes ] || fail "the cover stayed after protection came back"
 echo "protection-off cover shown and lifted"
 
+echo "== auto-repair: granted once from a computer, the phone switches its protection back on by itself"
+adb shell pm grant $PKG android.permission.WRITE_SECURE_SETTINGS || fail "could not grant auto-repair"
+sleep 5
+adb shell input keyevent KEYCODE_HOME
+sleep 1
+adb shell settings put secure enabled_accessibility_services com.example/.None
+BACK=no
+for i in $(seq 1 30); do
+  if adb shell settings get secure enabled_accessibility_services | grep -q GuardAccessibilityService; then BACK=yes; break; fi
+  sleep 1
+done
+[ "$BACK" = yes ] || { adb logcat -d | grep -E "AmanWatch" | tail -15; adb shell settings put secure enabled_accessibility_services "$A11Y"; fail "auto-repair did not switch protection back on"; }
+sleep 3
+adb shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -2 | grep -q ProtectionOffActivity \
+  && fail "the phone was covered although auto-repair fixed it"
+echo "protection switched itself back on ($(adb shell settings get secure enabled_accessibility_services | tr -d '\r'))"
+
 echo "== maximum protection: as device owner the app cannot be uninstalled and the clock is locked"
 adb shell dpm set-device-owner $PKG/com.amanfamily.app.guard.AdminReceiver || fail "could not make the app device owner"
 set_day_limits "None"   # any rule change makes the phone sync and apply its safeguards

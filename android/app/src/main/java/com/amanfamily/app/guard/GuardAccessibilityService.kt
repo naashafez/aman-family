@@ -267,6 +267,7 @@ class GuardAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         if (::overlay.isInitialized) overlay.hide()
         running = false
+        stoppedAt = android.os.SystemClock.uptimeMillis()
         if (current === this) current = null
         runCatching { unregisterReceiver(shutdown) }
         scope.cancel()
@@ -279,6 +280,9 @@ class GuardAccessibilityService : AccessibilityService() {
         private const val BLOCK_SCREEN_DELAY_MS = 400L
         private const val VERIFY_DELAY_MS = 1_500L
         @Volatile var running = false
+            private set
+        /** When Android last stopped the service (uptime), so a restart in progress is not taken for a stall. */
+        @Volatile var stoppedAt = 0L
             private set
         @Volatile private var current: GuardAccessibilityService? = null
 

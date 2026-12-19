@@ -123,6 +123,7 @@ data class DeviceHealth(
     @SerialName("last_error") val lastError: String? = null,
     /** Maximum protection: this app is the phone's device owner. */
     @SerialName("device_owner") val deviceOwner: Boolean = false,
+    @SerialName("self_repair") val selfRepair: Boolean = false,
 )
 
 @Serializable

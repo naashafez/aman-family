@@ -256,6 +256,10 @@
     <string name="chat_scheduled_ok">Scheduled ✓</string>
     <string name="chat_scheduled_title">Scheduled messages</string>
     <string name="chat_scheduled_n">%1$d scheduled messages</string>
+    <string name="self_repair_on">Auto-repair</string>
+    <string name="self_repair_title">Auto-repair (recommended, easy)</string>
+    <string name="self_repair_desc">If protection is switched off on the child\'s phone, or the phone stops it (common on Xiaomi, POCO and Samsung), AMAN switches it back on by itself within seconds. No accounts to remove.</string>
+    <string name="self_repair_steps">Once, from a computer: 1) On the child\'s phone turn on USB debugging (on Xiaomi/POCO also \'USB debugging (Security settings)\'). 2) Connect it and run the command below. Done.</string>
     <string name="plus_15">+15 min</string>
     <string name="bonus_added">15 minutes added for today</string>
     <string name="locked_now">Phone locked</string>

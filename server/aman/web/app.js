@@ -815,6 +815,7 @@ async function tabDevices(c, body) {
           : [["accessibility", hl.accessibility], ["usage_access", hl.usage_access], ["vpn", hl.vpn], ["device_admin", hl.device_admin]];
         if (hl.location !== undefined && hl.location !== null) checks.push(["location", hl.location]);
         if (hl.device_owner) checks.push(["owner", true]);
+        if (hl.self_repair) checks.push(["repair", true]);
         return h("div", null,
           h("div", { class: "row between" }, h("strong", null, d.name), h("span", { class: "muted" }, t("last_seen", { v: ago(d.last_seen) }))),
           h("div", { class: "muted" }, [d.model, d.os_version && (/^(Android|Windows)/.test(d.os_version) ? d.os_version : "Android " + d.os_version), d.app_version && "v" + d.app_version, hl.battery != null && t("battery_n", { n: hl.battery })].filter(Boolean).join(" · ")),

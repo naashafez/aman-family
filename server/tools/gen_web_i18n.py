@@ -84,6 +84,7 @@ S = {
 "chat_info": ("معلومات الرسالة", "Message info", "Mesaj bilgisi"),
 "chat_info_none": ("لا أحد غيرك في هذه المحادثة لديه التطبيق بعد.", "No one else has the app in this chat yet.", "Bu sohbette henüz başka kimsede uygulama yok."),
 "prot_owner": ("🛡️ حماية قصوى", "🛡️ Maximum protection", "🛡️ Maksimum koruma"),
+"prot_repair": ("🔧 إصلاح تلقائي", "🔧 Auto-repair", "🔧 Otomatik onarım"),
 "monthly_report": ("التقرير الشهري", "Monthly report", "Aylık rapor"),
 "report_week": ("أسبوع", "Week", "Hafta"),
 "report_month": ("شهر", "Month", "Ay"),

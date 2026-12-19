@@ -50,6 +50,10 @@ INVITE_TTL = 48 * 60 * 60
 MAX_CHILDREN = 12
 LOW_BATTERY = 15  # percent: the parents hear once when the phone drops to this, unless it is charging
 OFFLINE_MINUTES = int(os.environ.get("AMAN_OFFLINE_MINUTES", "90"))
+# Protection must stay off this long before the parents are alerted, and one phone alerts at most this often.
+PROTECTION_GRACE = int(os.environ.get("AMAN_PROTECTION_GRACE", "180"))
+PROTECTION_COOLDOWN = int(os.environ.get("AMAN_PROTECTION_COOLDOWN", "1800"))
+PROTECTIONS = ("accessibility", "usage_access", "vpn", "device_admin")
 REPORT_WEEKDAY = int(os.environ.get("AMAN_REPORT_WEEKDAY", "7"))  # ISO weekday of the weekly report notice (7 = Sunday)
 
 
@@ -981,18 +985,25 @@ def create_app(database_url: str | None = None) -> FastAPI:
         new = body.model_dump()
         d.health = json.dumps(new)
         d.app_version, d.timezone, d.last_seen = body.app_version, str(tz_of(body.timezone)), now()
-        critical = ("accessibility", "usage_access", "vpn", "device_admin")
-        lost = [k for k in critical if old.get(k) and not new[k]]
+        # A protection that drops for a moment (the phone restarting the app, an update) is not worth an alert:
+        # remember when it went and tell the parents only if it is still off a few minutes later.
+        st = loads(d.prot_state, {}) or {}
+        gone, told = st.get("lost", {}), st.get("told", [])
+        for k in PROTECTIONS:
+            if new[k]:
+                gone.pop(k, None)
+                told = [x for x in told if x != k]
+            elif old.get(k) and k not in gone:
+                gone[k] = now()
+        st["lost"], st["told"] = gone, told
+        d.prot_state = json.dumps(st)
         bat, was = new.get("battery"), old.get("battery")
         if (bat is not None and bat <= LOW_BATTERY and not new.get("charging")
                 and (was is None or was > LOW_BATTERY or old.get("charging"))):
             c = db.get(Child, d.child_id)
             emit(db, c.family_id, "battery_low", c.id, {"device": d.name, "battery": bat}, "device:" + d.id,
                  alert=True, title="AMAN", body=f"{c.name}: {bat}%")
-        if lost:
-            c = db.get(Child, d.child_id)
-            emit(db, c.family_id, "protection_off", c.id, {"device": d.name, "lost": lost}, "device:" + d.id,
-                 alert=True, title="AMAN", body=f"{c.name}: {', '.join(lost)}")
+        tell_lost(db, d, now())
         db.commit()
 
     @app.post("/v1/device/events", status_code=204)
@@ -1149,6 +1160,42 @@ def create_app(database_url: str | None = None) -> FastAPI:
 
     hub = CallHub(call_identify, call_targets, push.push_async, call_ended)
 
+    # ------------------------------------------------ protection switched off for real
+    def tell_lost(db: DbSession, d: Device, t: int) -> bool:
+        """Alert the parents about protection that has stayed off for PROTECTION_GRACE seconds, once per
+        switch-off and at most once every PROTECTION_COOLDOWN seconds per phone."""
+        st = loads(d.prot_state, {}) or {}
+        told = st.get("told", [])
+        due = [k for k, since in st.get("lost", {}).items() if t - since >= PROTECTION_GRACE and k not in told]
+        if not due:
+            return False
+        st["told"] = told + due
+        quiet = t - st.get("alerted", 0) < PROTECTION_COOLDOWN
+        if not quiet:
+            st["alerted"] = t
+        d.prot_state = json.dumps(st)
+        if quiet:
+            return False
+        c = db.get(Child, d.child_id)
+        if not c:
+            return False
+        emit(db, c.family_id, "protection_off", c.id, {"device": d.name, "lost": due}, "device:" + d.id,
+             alert=True, title="AMAN", body=f"{c.name}: {', '.join(due)}")
+        return True
+
+    def check_protection(at: int | None = None) -> int:
+        """Alerts for phones whose protection went off and has not come back (they may not report again)."""
+        t = at or now()
+        sent = 0
+        with Sessions() as db:
+            for d in db.scalars(select(Device).where(Device.revoked == 0,
+                                                     Device.prot_state.contains('"lost": {"'))).all():
+                sent += tell_lost(db, d, t)
+            db.commit()
+        return sent
+
+    app.state.check_protection = check_protection
+
     # ------------------------------------------------ lost contact with a child's phone
     def check_offline() -> int:
         """Alert the parents once when a child's phone has been silent for a while (switched off, flat battery,
@@ -1217,6 +1264,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
             await asyncio.sleep(20)
             try:
                 await run_in_threadpool(app.state.publish_scheduled)
+                await run_in_threadpool(check_protection)
             except Exception:  # noqa: BLE001 - keep sending
                 log.warning("scheduled messages failed", exc_info=True)
 

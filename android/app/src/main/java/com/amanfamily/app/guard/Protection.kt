@@ -12,6 +12,7 @@ import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import com.amanfamily.app.BuildConfig
 import com.amanfamily.app.data.DeviceHealth
+import com.amanfamily.app.AmanApp
 import java.util.TimeZone
 
 /** Checks and opens the system settings that the protection depends on. */
@@ -28,7 +29,38 @@ object Protection {
      */
     fun accessibilityStalled(c: Context): Boolean =
         accessibilityOn(c) && !GuardAccessibilityService.running &&
-            android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis() > 20_000
+            android.os.SystemClock.uptimeMillis() -
+            maxOf(android.os.Process.getStartUptimeMillis(), GuardAccessibilityService.stoppedAt) > STALL_MS
+
+    /** Android brings the service back by itself after the app restarts; give it this long before calling it stalled. */
+    private const val STALL_MS = 120_000L
+
+    /**
+     * "Auto-repair": granted once from a computer (adb shell pm grant … WRITE_SECURE_SETTINGS), the app can switch
+     * its own protection back on when it is switched off, and restart it when the phone stalls it.
+     */
+    fun canRepair(c: Context) = c.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /** Switches the guard on (restart = off first, then on: what wakes a stalled service). */
+    fun repairAccessibility(c: Context, restart: Boolean) {
+        val r = c.contentResolver
+        val me = ComponentName(c, GuardAccessibilityService::class.java)
+        fun others() = (Settings.Secure.getString(r, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: "")
+            .split(':').filter { it.isNotBlank() && ComponentName.unflattenFromString(it) != me }
+        fun on() = runCatching {
+            Settings.Secure.putString(r, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                (others() + me.flattenToString()).joinToString(":"))
+            Settings.Secure.putInt(r, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+        }
+        if (!restart) { on(); return }
+        runCatching { Settings.Secure.putString(r, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, others().joinToString(":")) }
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ on() }, 1_000)
+    }
+
+    /** Whether the VPN filter counts as on: just after the app restarts it is still on its way back. */
+    private fun vpnHealthy(c: Context) = vpnOn() || (AmanApp.get(c).prefs.vpnWanted && vpnPrepared(c) &&
+        android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis() < 90_000)
 
     /** Really protecting: switched on and running. */
     fun accessibilityWorking(c: Context) = accessibilityOn(c) && !accessibilityStalled(c)
@@ -64,7 +96,7 @@ object Protection {
         accessibilityStalled = accessibilityStalled(c),
         lastError = com.amanfamily.app.CrashLog.last(c),
         usageAccess = usageAccessOn(c),
-        vpn = vpnOn(),
+        vpn = vpnHealthy(c),
         deviceAdmin = adminOn(c),
         notifications = notificationsOn(c),
         batteryOptimizationIgnored = batteryExempt(c),
@@ -76,6 +108,7 @@ object Protection {
         location = com.amanfamily.app.location.Locator.permitted(c) && com.amanfamily.app.location.Locator.background(c),
         callScreening = if (CallScreener.available(c)) CallScreener.held(c) else null,
         deviceOwner = OwnerMode.active(c),
+        selfRepair = canRepair(c),
     )
 
     // ---- intents for the setup wizard

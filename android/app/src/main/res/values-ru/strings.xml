@@ -255,6 +255,10 @@
     <string name="chat_scheduled_ok">Запланировано ✓</string>
     <string name="chat_scheduled_title">Запланированные сообщения</string>
     <string name="chat_scheduled_n">Запланировано: %1$d</string>
+    <string name="self_repair_on">Автовосстановление</string>
+    <string name="self_repair_title">Автовосстановление (рекомендуется, просто)</string>
+    <string name="self_repair_desc">Если защиту отключат на телефоне ребёнка или телефон сам её остановит (часто на Xiaomi, POCO и Samsung), AMAN сам включит её снова за секунды. Удалять аккаунты не нужно.</string>
+    <string name="self_repair_steps">Один раз с компьютера: 1) На телефоне ребёнка включите отладку по USB (на Xiaomi/POCO также «Отладка по USB (настройки безопасности)»). 2) Подключите его и выполните команду ниже. Готово.</string>
     <string name="plus_15">+15 мин</string>
     <string name="bonus_added">Добавлено 15 минут на сегодня</string>
     <string name="locked_now">Телефон заблокирован</string>
