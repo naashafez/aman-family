@@ -65,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.amanfamily.app.R
+import androidx.compose.ui.unit.sp
 import com.amanfamily.app.data.ApiException
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -186,6 +187,25 @@ fun UsageRing(used: Int, limit: Int?, size: Dp = 120.dp, stroke: Dp = 12.dp, lab
             if (limit != null) drawArc(color, -90f, 360f * anim, false, tl, Size(d, d), style = Stroke(s, cap = StrokeCap.Round))
         }
         label()
+    }
+}
+
+/**
+ * Minutes inside a small ring, always fitting: the number on top ("45", or "2:05" past an hour) and a short
+ * unit under it, instead of a long phrase that spilled out of the circle.
+ */
+@Composable
+fun RingMinutes(minutes: Int) {
+    val h = minutes / 60
+    val big = if (h == 0) "$minutes" else "%d:%02d".format(java.util.Locale.ROOT, h, minutes % 60)
+    val unit = stringResource(if (h == 0) R.string.unit_min_short else R.string.unit_hour_short)
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(big, style = MaterialTheme.typography.labelLarge.copy(
+            fontSize = if (big.length > 4) 11.sp else 14.sp, lineHeight = 14.sp,
+            textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, softWrap = false)
+        Text(unit, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 10.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
     }
 }
 

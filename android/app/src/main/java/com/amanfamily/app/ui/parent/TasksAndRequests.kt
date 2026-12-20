@@ -43,6 +43,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.height
 import androidx.navigation.NavHostController
+import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.Close
 import com.amanfamily.app.AmanApp
 import com.amanfamily.app.R
 import com.amanfamily.app.data.TaskItem
@@ -257,8 +261,25 @@ fun NotificationsScreen(nav: NavHostController) {
     val app = AmanApp.get(ctx)
     val events = rememberRemote { app.parentApi.notifications().events }
     LaunchedEffect(events.data) { if (events.data?.any { !it.read } == true) runCatching { app.parentApi.markRead() } }
-    AmanScaffold(stringResource(R.string.notifications), onBack = { nav.popBackStack() }) { mod ->
-        val list = events.data
+    // Cleared ones leave the list at once; the server keeps them for the reports.
+    var cleared by remember { mutableStateOf(setOf<String>()) }
+    var askAll by remember { mutableStateOf(false) }
+    val list = events.data?.filter { it.id !in cleared }
+    if (askAll) AlertDialog(onDismissRequest = { askAll = false },
+        text = { Text(stringResource(R.string.notif_clear_confirm)) },
+        confirmButton = {
+            TextButton(onClick = {
+                askAll = false
+                cleared = cleared + events.data.orEmpty().map { it.id }
+                app.scope.launch { runCatching { app.parentApi.clearNotifications() } }
+            }, modifier = Modifier.testTag("clear-all-yes")) { Text(stringResource(R.string.notif_clear_all)) }
+        },
+        dismissButton = { TextButton(onClick = { askAll = false }) { Text(stringResource(R.string.cancel)) } })
+    AmanScaffold(stringResource(R.string.notifications), onBack = { nav.popBackStack() }, actions = {
+        if (!list.isNullOrEmpty()) TextButton(onClick = { askAll = true }, modifier = Modifier.testTag("clear-all")) {
+            Text(stringResource(R.string.notif_clear_all))
+        }
+    }) { mod ->
         when {
             list == null && events.loading -> Loading(mod)
             list == null -> ErrorState(errorText(events.error!!), events::reload, mod)
@@ -266,10 +287,17 @@ fun NotificationsScreen(nav: NavHostController) {
             else -> LazyColumn(mod, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(list, key = { it.id }) { e ->
                     SectionCard(container = if (e.alert && !e.read) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surface) {
-                        Row {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(e.childName.ifBlank { stringResource(R.string.family) }, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                             Text(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(e.created * 1000)),
                                 style = MaterialTheme.typography.bodySmall)
+                            IconButton(onClick = {
+                                cleared = cleared + e.id
+                                app.scope.launch { runCatching { app.parentApi.clearNotification(e.id) } }
+                            }, modifier = Modifier.size(36.dp).testTag("clear-${e.id}")) {
+                                Icon(Icons.Default.Close, stringResource(R.string.delete), Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                         Text(Notifier.describe(ctx, e.kind, e.data))
                         if (e.kind == "time_request" || e.kind == "task_submitted") FilledTonalButton(onClick = {

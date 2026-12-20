@@ -95,6 +95,8 @@ M.update({
     "chat_info_none": ("Nadie más en este chat tiene la app todavía.", "Personne d'autre dans ce chat n'a encore l'appli.", "Ни у кого в этом чате ещё нет приложения."),
     "prot_owner": ("🛡️ Protección máxima", "🛡️ Protection maximale", "🛡️ Максимальная защита"),
     "prot_repair": ("🔧 Reparación automática", "🔧 Réparation automatique", "🔧 Автовосстановление"),
+    "notif_clear_all": ("Borrar todo", "Tout effacer", "Очистить всё"),
+    "notif_clear_confirm": ("¿Borrar todas las notificaciones?", "Effacer toutes les notifications ?", "Очистить все уведомления?"),
     "prot_battery_free": ("Funciona en segundo plano", "Fonctionne en arrière-plan", "Работает в фоне"),
     "monthly_report": ("Informe mensual", "Rapport mensuel", "Месячный отчёт"),
     "report_week": ("Semana", "Semaine", "Неделя"),

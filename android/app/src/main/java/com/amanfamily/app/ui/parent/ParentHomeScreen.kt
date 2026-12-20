@@ -124,8 +124,12 @@ fun ParentHomeScreen(nav: NavHostController) {
         snackbar = snack,
         actions = {
             val f = family.data
-            IconButton(onClick = { nav.navigate(Routes.NOTIFICATIONS) }) {
-                BadgedBox(badge = { if ((f?.unreadAlerts ?: 0) > 0) Badge { Text("${f!!.unreadAlerts}") } }) {
+            // The badge sits outside the button: the button clips to a circle and would cut it.
+            val unread = f?.unreadAlerts ?: 0
+            BadgedBox(badge = {
+                if (unread > 0) Badge(Modifier.offset(x = (-10).dp, y = 10.dp)) { Text(if (unread > 99) "99+" else "$unread") }
+            }) {
+                IconButton(onClick = { nav.navigate(Routes.NOTIFICATIONS) }) {
                     Icon(Icons.Default.Notifications, stringResource(R.string.notifications))
                 }
             }
@@ -273,8 +277,8 @@ private fun ChildCard(c: ChildSummary, nav: NavHostController, onOpen: () -> Uni
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)
             }
-            UsageRing(c.today.usedMinutes, limit, size = 48.dp, stroke = 5.dp) {
-                Text(minutesText(c.today.usedMinutes), style = MaterialTheme.typography.labelSmall)
+            UsageRing(c.today.usedMinutes, limit, size = 52.dp, stroke = 5.dp) {
+                com.amanfamily.app.ui.RingMinutes(c.today.usedMinutes)
             }
         }
         // Everything the parent does from home, in one row: talk, video, more time, lock.

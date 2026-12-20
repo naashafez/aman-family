@@ -860,7 +860,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
     # --------------------------------------------------- notifications ----
     @app.get("/v1/notifications")
     def notifications(ctx: Parent, db: Db, alerts_only: bool = False, limit: int = 50):
-        q = select(Event).where(Event.family_id == ctx.family.id)
+        q = select(Event).where(Event.family_id == ctx.family.id, Event.hidden == 0)
         if alerts_only:
             q = q.where(Event.alert == 1)
         rows = db.scalars(q.order_by(Event.created.desc()).limit(max(1, min(limit, 200)))).all()
@@ -873,6 +873,20 @@ def create_app(database_url: str | None = None) -> FastAPI:
     def read_all(ctx: Parent, db: Db):
         for e in db.scalars(select(Event).where(Event.family_id == ctx.family.id, Event.read == 0)):
             e.read = 1
+        db.commit()
+
+    @app.delete("/v1/notifications/{eid}", status_code=204)
+    def clear_one(eid: str, ctx: Parent, db: Db):
+        e = db.get(Event, eid)
+        if not e or e.family_id != ctx.family.id:
+            fail("not_found", 404)
+        e.hidden, e.read = 1, 1
+        db.commit()
+
+    @app.delete("/v1/notifications", status_code=204)
+    def clear_all(ctx: Parent, db: Db):
+        for e in db.scalars(select(Event).where(Event.family_id == ctx.family.id, Event.hidden == 0)):
+            e.hidden, e.read = 1, 1
         db.commit()
 
     # ---------------------------------------------------------- device ----

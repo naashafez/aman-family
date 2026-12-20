@@ -259,6 +259,10 @@
     <string name="self_repair_title">الإصلاح التلقائي (موصى به وسهل)</string>
     <string name="self_repair_desc">إذا أُوقفت الحماية في هاتف الطفل، أو أوقفها الهاتف نفسه (يحدث كثيرًا في شاومي وبوكو وسامسونج)، يعيد أمان تشغيلها وحده خلال ثوانٍ. لا حاجة لحذف أي حساب.</string>
     <string name="self_repair_steps">مرة واحدة من الكمبيوتر: ١) فعّل تصحيح USB في هاتف الطفل (وفي شاومي/بوكو فعّل أيضًا «تصحيح USB (إعدادات الأمان)»). ٢) وصّله وشغّل الأمر التالي. انتهى.</string>
+    <string name="unit_min_short">دقيقة</string>
+    <string name="unit_hour_short">ساعة</string>
+    <string name="notif_clear_all">مسح الكل</string>
+    <string name="notif_clear_confirm">مسح كل الإشعارات؟</string>
     <string name="plus_15">+15 دقيقة</string>
     <string name="bonus_added">أُضيفت 15 دقيقة لليوم</string>
     <string name="locked_now">تم قفل الهاتف</string>

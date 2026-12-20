@@ -320,6 +320,13 @@ async function api(m, p, body, tok) {
   await page.goto(B + '/app/#/notifications');
   await page.waitForSelector('text=Device Omar phone paired to Omar');
   await page.screenshot({ path: out + '/06-notifications.png' });
+  // one notification is cleared with its ✕ and stays gone after a reload
+  const before = await page.$$eval('[data-clear]', b => b.length);
+  await page.click('[data-clear]');
+  await page.waitForFunction(n => document.querySelectorAll('[data-clear]').length === n - 1, before);
+  await page.reload();
+  await page.waitForSelector('[data-clear-all]');
+  if (await page.$$eval('[data-clear]', b => b.length) !== before - 1) throw new Error('cleared notification came back');
   step('settings: PIN');
   await page.goto(B + '/app/#/settings');
   await page.fill('input[type=password]', '4826');

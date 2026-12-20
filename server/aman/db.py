@@ -204,6 +204,7 @@ class Event(Base):
     alert: Mapped[int] = mapped_column(Integer, default=0)
     read: Mapped[int] = mapped_column(Integer, default=0)
     created: Mapped[int] = mapped_column(Integer, default=now)
+    hidden: Mapped[int] = mapped_column(Integer, default=0)  # cleared from the feed; kept for the reports
 
 
 class Subscription(Base):
@@ -393,6 +394,7 @@ ADDED_COLUMNS: list[tuple[str, str, str]] = [
     ("devices", "lock_full", "INTEGER DEFAULT 0"),
     ("devices", "offline_alerted", "INTEGER DEFAULT 0"),
     ("devices", "prot_state", "TEXT DEFAULT '{}'"),
+    ("events", "hidden", "INTEGER DEFAULT 0"),
     ("families", "report_week", "VARCHAR(10) DEFAULT ''"),
     ("children", "photo", "INTEGER DEFAULT 0"),
     ("chat_reads", "delivered", "BIGINT DEFAULT 0"),

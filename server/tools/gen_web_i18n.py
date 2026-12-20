@@ -85,6 +85,8 @@ S = {
 "chat_info_none": ("لا أحد غيرك في هذه المحادثة لديه التطبيق بعد.", "No one else has the app in this chat yet.", "Bu sohbette henüz başka kimsede uygulama yok."),
 "prot_owner": ("🛡️ حماية قصوى", "🛡️ Maximum protection", "🛡️ Maksimum koruma"),
 "prot_repair": ("🔧 إصلاح تلقائي", "🔧 Auto-repair", "🔧 Otomatik onarım"),
+"notif_clear_all": ("مسح الكل", "Clear all", "Tümünü temizle"),
+"notif_clear_confirm": ("مسح كل الإشعارات؟", "Clear all notifications?", "Tüm bildirimler temizlensin mi?"),
 "prot_battery_free": ("العمل في الخلفية", "Runs in background", "Arka planda çalışır"),
 "monthly_report": ("التقرير الشهري", "Monthly report", "Aylık rapor"),
 "report_week": ("أسبوع", "Week", "Hafta"),

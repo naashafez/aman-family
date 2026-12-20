@@ -925,11 +925,18 @@ async function viewNotifications() {
       h("div", { class: "row" },
         h("button", { class: "ghost" + (alertsOnly ? "" : " on"), onclick: () => go("#/notifications") }, t("all")),
         h("button", { class: "ghost" + (alertsOnly ? " on" : ""), onclick: () => go("#/notifications/alerts") }, t("alerts")),
-        h("button", { onclick: async () => { await act(() => api("POST", "/notifications/read"), t("done")); route(); } }, t("mark_read")))),
+        h("button", { onclick: async () => { await act(() => api("POST", "/notifications/read"), t("done")); route(); } }, t("mark_read")),
+        r.events.length ? h("button", { class: "bad", "data-clear-all": "1", onclick: async () => {
+          if (await confirmBox(t("notif_clear_confirm"), true)) { await act(() => api("DELETE", "/notifications"), t("done")); route(); }
+        } }, t("notif_clear_all")) : null)),
     h("div", { class: "card" }, r.events.length ? h("div", { class: "list" }, r.events.map(e => h("div", null,
       h("div", { class: "row between" },
         h("span", null, e.alert && !e.read ? h("span", { class: "pill bad" }, t("new")) : null, " ", describeEvent(e)),
-        h("span", { class: "muted" }, fmtTime(e.created))))))
+        h("span", { class: "row" }, h("span", { class: "muted" }, fmtTime(e.created)),
+          h("button", { class: "ghost icon", title: t("delete"), "aria-label": t("delete"), "data-clear": e.id, onclick: async (ev) => {
+            await act(() => api("DELETE", "/notifications/" + e.id));
+            ev.target.closest(".list > div").remove();
+          } }, "✕"))))))
       : h("p", { class: "muted" }, t("no_notifications")))));
 }
 

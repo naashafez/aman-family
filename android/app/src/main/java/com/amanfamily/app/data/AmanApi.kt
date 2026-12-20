@@ -74,6 +74,8 @@ class AmanApi(val client: ApiClient) {
         client.get("/v1/notifications?alerts_only=$alertsOnly&limit=100")
 
     suspend fun markRead() = client.send("POST", "/v1/notifications/read")
+    suspend fun clearNotification(id: String) = client.send("DELETE", "/v1/notifications/$id")
+    suspend fun clearNotifications() = client.send("DELETE", "/v1/notifications")
 
     // ---- device
     suspend fun pair(code: String, name: String, model: String, os: String, appVersion: String, tz: String): PairResponse =
