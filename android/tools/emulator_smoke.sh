@@ -623,6 +623,21 @@ echo "$UN" | grep -q "DELETE_FAILED" || fail "the app could be uninstalled under
 adb shell pm list packages | grep -q "$PKG" || fail "the app is gone"
 echo "maximum protection holds"
 
+echo "== one-click setup kit: one run from a computer turns every permission on"
+adb shell appops set $PKG GET_USAGE_STATS default
+adb shell appops set $PKG SYSTEM_ALERT_WINDOW default
+adb shell dumpsys deviceidle whitelist -$PKG >/dev/null 2>&1 || true
+# run the kit's own commands, exactly as written in the Windows file
+sed -n '/^REM steps-begin/,/^REM steps-end/p' "$(dirname "$0")/setup_kit/AMAN-Setup.bat" | tr -d '\r' \
+  | grep '^"%ADB%" shell ' | sed -e 's/^"%ADB%" shell //' -e 's/ >nul 2>&1$//' -e "s/%PKG%/$PKG/g" -e 's/^"\(.*\)"$/\1/' \
+  | while IFS= read -r cmd; do adb shell "$cmd" </dev/null >/dev/null 2>&1 || true; done
+adb shell appops get $PKG GET_USAGE_STATS | grep -q allow || fail "setup kit: usage access not on"
+adb shell appops get $PKG SYSTEM_ALERT_WINDOW | grep -q allow || fail "setup kit: overlay not on"
+adb shell dumpsys deviceidle whitelist | grep -q "$PKG" || fail "setup kit: battery exemption not on"
+adb shell settings get secure enabled_accessibility_services | grep -q GuardAccessibilityService || fail "setup kit: protection not on"
+adb shell dumpsys package $PKG | grep -q "WRITE_SECURE_SETTINGS: granted=true" || fail "setup kit: auto-repair not granted"
+echo "setup kit turned everything on"
+
 echo "== no crashes"
 # adb sometimes drops the emulator for a moment after the update installed: wait for it and read again
 for i in 1 2 3; do adb logcat -d > "$OUT/logcat.txt" && break; sleep 3; adb wait-for-device || true; done
