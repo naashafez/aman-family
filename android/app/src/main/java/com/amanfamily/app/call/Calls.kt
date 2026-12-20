@@ -32,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -142,7 +143,10 @@ object Calls {
         runCatching {
             app.getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(
                 object : android.net.ConnectivityManager.NetworkCallback() {
-                    override fun onAvailable(network: android.net.Network) { scope.launch { checkLine() } }
+                    override fun onAvailable(network: android.net.Network) {
+                        Heartbeat.awake(app, 15_000)
+                        scope.launch { checkLine() }
+                    }
                 })
         }
     }
@@ -166,6 +170,16 @@ object Calls {
     fun wake(context: Context) {
         if (!::app.isInitialized) app = AmanApp.get(context)
         scope.launch { checkLine() }
+    }
+
+    /** For the heartbeat: connect if needed, check the line, and return once it answered (or was replaced). */
+    suspend fun verify(context: Context) {
+        if (!::app.isInitialized) app = AmanApp.get(context)
+        LinkService.start(context)
+        watchNetwork()
+        scope.launch { rejected = false; checkLine() }.join()
+        // a fresh connection takes a moment: wait for "ready" while the phone is held awake
+        withTimeoutOrNull(10_000) { while (!ready && token() != null) delay(250) }
     }
 
     fun disconnect() = scope.launch {
@@ -196,6 +210,8 @@ object Calls {
         val p = _state.value.phase
         if (p == Phase.OUTGOING || p == Phase.INCOMING || p == Phase.CONNECTING) finish("network")
         if (rejected || token() == null) return@launch
+        // The phone may be asleep: without this, the retry below would wait until the screen comes on.
+        Heartbeat.awake(app, 45_000)
         reconnect?.cancel()
         reconnect = scope.launch {
             delay(backoffMs)
@@ -240,8 +256,6 @@ object Calls {
             "update" -> scope.launch { com.amanfamily.app.update.Updater.auto(app, askedByParent = true) }
             "find" -> if (app.prefs.role == Role.CHILD) com.amanfamily.app.guard.FindPhone.start(app)
             "locate" -> scope.launch { com.amanfamily.app.location.Locator.share(app, "request") }
-            // The parents look for this phone: ring loudly, even on silent.
-            "find" -> if (app.prefs.role == Role.CHILD) com.amanfamily.app.guard.FindPhone.start(app)
             // The parent changed something (lock, rules, extra time): apply it now, not at the next sync.
             "sync" -> scope.launch {
                 com.amanfamily.app.guard.DeviceSync.get(app).sync(force = true)

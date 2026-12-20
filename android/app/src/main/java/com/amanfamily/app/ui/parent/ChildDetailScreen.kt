@@ -384,6 +384,8 @@ private fun HealthRow(d: DeviceInfo) {
             item(h.usageAccess, R.string.perm_usage_short)
             item(h.vpn, R.string.perm_vpn_short)
             item(h.deviceAdmin, R.string.perm_admin_short)
+            // Not exempt from battery saving: the phone may cut its line while asleep (calls and messages stop)
+            item(h.batteryOptimizationIgnored, R.string.perm_battery)
         }
         h.location?.let { item(it, R.string.perm_location_short) }
         h.battery?.let { Pill("🔋 $it%", MaterialTheme.colorScheme.outline) }

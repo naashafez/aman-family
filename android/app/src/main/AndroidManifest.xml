@@ -3,6 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Only when granted once from a computer (auto-repair): lets the app switch its protection back on. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.INTERNET" />
@@ -102,6 +103,7 @@
             android:turnScreenOn="true" android:excludeFromRecents="true" android:launchMode="singleTask"
             android:taskAffinity="com.amanfamily.watch" />
         <receiver android:name=".guard.AppDecisionReceiver" android:exported="false" />
+        <receiver android:name=".call.Heartbeat$Receiver" android:exported="false" />
         <receiver
             android:name=".call.CallActionReceiver"
             android:exported="false" />

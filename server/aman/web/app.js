@@ -812,7 +812,8 @@ async function tabDevices(c, body) {
         const hl = d.health || {};
         const pc = /^Windows/.test(d.os_version || "");
         const checks = pc ? [["pc_guard", hl.accessibility], ["pc_agent", hl.usage_access]]
-          : [["accessibility", hl.accessibility], ["usage_access", hl.usage_access], ["vpn", hl.vpn], ["device_admin", hl.device_admin]];
+          : [["accessibility", hl.accessibility], ["usage_access", hl.usage_access], ["vpn", hl.vpn], ["device_admin", hl.device_admin],
+             ["battery_free", hl.battery_optimization_ignored]];
         if (hl.location !== undefined && hl.location !== null) checks.push(["location", hl.location]);
         if (hl.device_owner) checks.push(["owner", true]);
         if (hl.self_repair) checks.push(["repair", true]);

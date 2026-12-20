@@ -67,6 +67,25 @@ class LinkService : Service() {
                     androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
             }
         }
+        Heartbeat.schedule(app)
+        if (wake == null) {
+            // Screen on, or the phone leaving deep sleep: check the line at once (it may have been cut while asleep).
+            wake = object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: Context, i: Intent) {
+                    val pm = c.getSystemService(android.os.PowerManager::class.java)
+                    if (i.action == android.os.PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED && pm.isDeviceIdleMode) return
+                    Heartbeat.awake(c, 15_000)
+                    Calls.wake(c)
+                }
+            }.also {
+                androidx.core.content.ContextCompat.registerReceiver(this, it,
+                    android.content.IntentFilter(Intent.ACTION_SCREEN_ON).apply {
+                        addAction(Intent.ACTION_USER_PRESENT)
+                        addAction(android.os.PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
+                    },
+                    androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+            }
+        }
         if (!looping) {
             looping = true
             scope.launch {
@@ -93,6 +112,7 @@ class LinkService : Service() {
     private var looping = false
     private var packages: android.content.BroadcastReceiver? = null
     private var screen: android.content.BroadcastReceiver? = null
+    private var wake: android.content.BroadcastReceiver? = null
     private var watching: kotlinx.coroutines.Job? = null
 
     private fun notification(): Notification {
@@ -113,6 +133,7 @@ class LinkService : Service() {
     override fun onDestroy() {
         packages?.let { runCatching { unregisterReceiver(it) } }; packages = null
         screen?.let { runCatching { unregisterReceiver(it) } }; screen = null
+        wake?.let { runCatching { unregisterReceiver(it) } }; wake = null
         running = false
         scope.cancel()
         super.onDestroy()

@@ -1,8 +1,14 @@
 """A different limit for each weekday, and the monthly report."""
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 from aman.schemas import today_limit
 from test_api import H, add_child, client, pair, register  # noqa: F401 - pytest fixture
+
+
+def local_today() -> date:
+    """'Today' where the test phone is (pair() uses Istanbul), which is not always today in UTC."""
+    return datetime.now(ZoneInfo("Europe/Istanbul")).date()
 
 
 def test_today_limit_picks_the_right_rule():
@@ -27,14 +33,14 @@ def test_day_limits_saved_and_shown(client):
     dtok = pair(client, tok, cid)["token"]
     assert client.get("/v1/device/state", headers=H(dtok)).json()["policy"]["day_limits"] == limits
     kid = client.get(f"/v1/children/{cid}", headers=H(tok)).json()
-    assert kid["today"]["limit_minutes"] == limits[date.today().isoweekday() - 1]
+    assert kid["today"]["limit_minutes"] == limits[local_today().isoweekday() - 1]
 
 
 def test_monthly_report(client):
     tok = register(client)
     cid = add_child(client, tok)
     dtok = pair(client, tok, cid)["token"]
-    client.put("/v1/device/usage", headers=H(dtok), json={"day": date.today().isoformat(), "total_minutes": 90,
+    client.put("/v1/device/usage", headers=H(dtok), json={"day": local_today().isoformat(), "total_minutes": 90,
                                                          "blocked_attempts": 0, "apps": []})
     rep = client.get("/v1/reports/monthly", headers=H(tok)).json()["children"][0]
     assert len(rep["days"]) == 30 and rep["days"][-1]["total_minutes"] == 90
