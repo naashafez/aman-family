@@ -259,11 +259,13 @@
     <string name="self_repair_on">Auto-repair</string>
     <string name="self_repair_title">Auto-repair (recommended, easy)</string>
     <string name="self_repair_desc">If protection is switched off on the child\'s phone, or the phone stops it (common on Xiaomi, POCO and Samsung), AMAN switches it back on by itself within seconds. No accounts to remove.</string>
-    <string name="self_repair_steps">Once, from a computer: 1) On the child\'s phone turn on USB debugging (on Xiaomi/POCO also \'USB debugging (Security settings)\'). 2) Connect it and run the command below. Done.</string>
+    <string name="self_repair_steps">Once, from a computer: 1) On the child\'s phone turn on USB debugging (on Xiaomi/POCO also \'USB debugging (Security settings)\'). 2) Connect it and run the two commands below. Done.</string>
     <string name="unit_min_short">min</string>
     <string name="unit_hour_short">hours</string>
     <string name="notif_clear_all">Clear all</string>
     <string name="notif_clear_confirm">Clear all notifications?</string>
+    <string name="battery_bg_title">Let AMAN run in the background</string>
+    <string name="battery_bg_desc">Otherwise the phone stops calls and messages from your parents while it sleeps. Tap the button, then Allow.</string>
     <string name="plus_15">+15 min</string>
     <string name="bonus_added">15 minutes added for today</string>
     <string name="locked_now">Phone locked</string>

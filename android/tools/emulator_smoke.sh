@@ -313,10 +313,14 @@ tap_text "Answer" exact
 for i in $(seq 1 60); do grep -qE "ACTIVE|DONE|FAIL" "$OUT/call1.log" && break; sleep 1; done
 if [ -n "${AMAN_PW_NODE_PATH:-}" ]; then
   grep -q ACTIVE "$OUT/call1.log" || { cat "$OUT/call1.log"; adb logcat -d | grep -E "AmanCall|org.webrtc" | tail -40; fail "the call never connected (WebRTC)"; }
-  sleep 1
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/call-ui.xml" >/dev/null 2>&1
+  SHOWN=no
+  for i in $(seq 1 10); do  # the screen catches up with the connection a moment later
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/call-ui.xml" >/dev/null 2>&1
+    if grep -q "call-status-active" "$OUT/call-ui.xml"; then SHOWN=yes; break; fi
+    sleep 1
+  done
   shot 09b-call-active
-  grep -q "call-status-active" "$OUT/call-ui.xml" || fail "the phone does not show the call as connected"
+  [ "$SHOWN" = yes ] || fail "the phone does not show the call as connected"
   echo "audio call connected between the browser and the phone"
 fi
 for i in $(seq 1 30); do grep -qE "DONE|FAIL" "$OUT/call1.log" && break; sleep 1; done

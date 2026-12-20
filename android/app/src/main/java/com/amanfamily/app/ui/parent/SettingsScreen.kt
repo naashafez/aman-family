@@ -102,7 +102,10 @@ fun SettingsScreen(nav: NavHostController) {
             SectionCard(title = stringResource(R.string.self_repair_title)) {
                 // Easier than maximum protection: one command, no accounts to remove. The app then switches its
                 // protection back on by itself and restarts it when the phone stops it.
-                val fix = "adb shell pm grant ${com.amanfamily.app.BuildConfig.APPLICATION_ID} android.permission.WRITE_SECURE_SETTINGS"
+                // second line: Android's own battery list, which Xiaomi's "no restrictions" does not cover
+                val pkg = com.amanfamily.app.BuildConfig.APPLICATION_ID
+                val fix = "adb shell pm grant $pkg android.permission.WRITE_SECURE_SETTINGS\n" +
+                    "adb shell dumpsys deviceidle whitelist +$pkg"
                 val clip = androidx.compose.ui.platform.LocalClipboardManager.current
                 Text(stringResource(R.string.self_repair_desc), style = MaterialTheme.typography.bodyMedium)
                 Text(stringResource(R.string.self_repair_steps), style = MaterialTheme.typography.bodySmall,

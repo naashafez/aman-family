@@ -66,6 +66,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -176,6 +177,19 @@ fun ChildHomeScreen(nav: NavHostController) {
                     FilledTonalButton(onClick = {
                         com.amanfamily.app.guard.CallScreener.requestIntent(ctx)?.let { runCatching { roleLauncher.launch(it) } }
                     }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.turn_on)) }
+                }
+
+                // Android's own battery list, separate from the maker's "no restrictions" (Xiaomi, POCO): without it
+                // the phone cuts AMAN's line in deep sleep. One tap on "Allow" fixes it.
+                val sleepy = remember(now / 5_000) { !Protection.batteryExempt(ctx) }
+                if (sleepy) SectionCard(container = MaterialTheme.colorScheme.errorContainer) {
+                    Text(stringResource(R.string.battery_bg_title), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.battery_bg_desc), style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = {
+                        val tries = listOf(Protection.batteryIntent(ctx),
+                            android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                        tries.firstOrNull { runCatching { roleLauncher.launch(it) }.isSuccess }
+                    }, modifier = Modifier.fillMaxWidth().testTag("battery-allow")) { Text(stringResource(R.string.turn_on)) }
                 }
 
                 if (stalled) SectionCard(container = MaterialTheme.colorScheme.errorContainer) {
